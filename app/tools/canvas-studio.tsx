@@ -21,6 +21,32 @@ const CANVAS_CAPABILITIES = [
 
 const LIVE_DEMOS: { id: string; label: string; widget: ChatWidgetSpec }[] = [
   {
+    id: 'circuit_scene',
+    label: 'Scene Graph Circuit',
+    widget: {
+      type: 'scene_graph',
+      title: 'Parallel Resistor Circuit (Universal 12×8 Scene Graph)',
+      nodes: [
+        { id: 'bat', symbol: 'battery', col: 2, row: 4, label: '12V Cell', color: '#334155' },
+        { id: 'sw', symbol: 'switch_closed', col: 5, row: 2, label: 'Switch', color: '#16A34A' },
+        { id: 'amp', symbol: 'ammeter', col: 8, row: 2, label: 'Ammeter', color: '#16A34A' },
+        { id: 'r1', symbol: 'resistor', col: 10, row: 4, label: 'R1 = 6 Ω', color: '#7C3AED' },
+        { id: 'r2', symbol: 'resistor', col: 10, row: 7, label: 'R2 = 12 Ω', color: '#2563EB' },
+        { id: 'volt', symbol: 'voltmeter', col: 6, row: 6, label: 'Voltmeter', color: '#0284C7' },
+      ],
+      edges: [
+        { from: 'bat', to: 'sw', style: 'wire', color: '#16A34A', animate: true, label: 'I' },
+        { from: 'sw', to: 'amp', style: 'wire', color: '#16A34A', animate: true },
+        { from: 'amp', to: 'r1', style: 'wire', color: '#7C3AED', animate: true },
+        { from: 'amp', to: 'r2', style: 'wire', color: '#2563EB', animate: true },
+        { from: 'r1', to: 'bat', style: 'wire', color: '#475569' },
+        { from: 'r2', to: 'bat', style: 'wire', color: '#475569' },
+        { from: 'volt', to: 'r1', style: 'dashed', color: '#0284C7', label: 'Parallel V' },
+      ],
+      caption: 'Composed dynamically from 34 universal symbols on the 12×8 grid with animated current flow.',
+    },
+  },
+  {
     id: 'wave',
     label: 'Wave Simulator',
     widget: {

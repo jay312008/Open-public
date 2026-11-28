@@ -18,6 +18,7 @@ import { VisualErrorBoundary } from '@/components/visuals/VisualErrorBoundary';
 import { Interactive3DModelWidget, Preset3DModel } from '@/components/visuals/Interactive3DModelWidget';
 import { CodeSandboxModal, DEFAULT_PROJECTILE_CODE } from '@/components/visuals/CodeSandboxModal';
 import { AnimationKind, EDUCATIONAL_ASSETS } from '@/components/visuals/EducationalAssetLibrary';
+import { SceneEdge, SceneNode, UniversalSceneGraphWidget } from '@/components/visuals/UniversalSceneGraphWidget';
 
 export type ChatWidgetType =
   | 'function_plot'
@@ -31,7 +32,8 @@ export type ChatWidgetType =
   | 'asset_ref'
   | 'model_3d'
   | 'code_sim'
-  | 'logic_gates';
+  | 'logic_gates'
+  | 'scene_graph';
 
 export interface DiagramPrimitive {
   kind: 'line' | 'arrow' | 'polygon' | 'arc' | 'right_angle' | 'circle' | 'rect' | 'path' | 'text';
@@ -110,6 +112,9 @@ export interface ChatWidgetSpec {
   codeExplanation?: string;
   // parametric logic gates
   gates?: string[];
+  // universal composable 12x8 scene graph
+  nodes?: SceneNode[];
+  edges?: SceneEdge[];
 }
 
 export function ChatVisualWidget({ widget }: { widget: ChatWidgetSpec }) {
@@ -119,6 +124,17 @@ export function ChatVisualWidget({ widget }: { widget: ChatWidgetSpec }) {
         return <DynamicFunctionPlotWidget widget={widget} />;
       case 'canvas_diagram':
         return <DynamicCanvasDiagramWidget widget={widget} />;
+      case 'scene_graph':
+        return (
+          <UniversalSceneGraphWidget
+            spec={{
+              title: widget.title,
+              caption: widget.caption,
+              nodes: widget.nodes ?? [],
+              edges: widget.edges ?? [],
+            }}
+          />
+        );
       case 'logic_gates':
         return <ParametricLogicGatesWidget widget={widget} />;
       case 'asset_ref': {
