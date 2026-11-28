@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
@@ -107,7 +107,8 @@ export interface ChatWidgetSpec {
   assetId?: string;
   // interactive 3D model
   preset3d?: Preset3DModel;
-  // isolated code-based simulation
+  // isolated code-based simulation (2D by default, 3D when requested)
+  dimension?: '2d' | '3d';
   code?: string;
   codeExplanation?: string;
   // parametric logic gates
@@ -340,6 +341,8 @@ function ParametricLogicGatesWidget({ widget }: { widget: ChatWidgetSpec }) {
 function CodeSimulationCardWidget({ widget }: { widget: ChatWidgetSpec }) {
   const { colors, isDark } = useTheme();
   const [open, setOpen] = useState(false);
+  const srcDoc = widget.code && widget.code.trim().length > 20 ? widget.code : DEFAULT_PROJECTILE_CODE;
+  const dimLabel = widget.dimension === '3d' ? '3D Live Code' : '2D Live Code';
 
   return (
     <View
@@ -348,42 +351,81 @@ function CodeSimulationCardWidget({ widget }: { widget: ChatWidgetSpec }) {
         { backgroundColor: isDark ? '#16201C' : '#F8FBFF', borderColor: colors.border },
       ]}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-          <Ionicons name="code-slash" size={18} color={colors.coral} />
-          <Text style={[styles.boardTitle, { color: colors.text, textAlign: 'left', flex: 1 }]}>
-            {widget.title ?? 'Interactive Code Simulation'}
+          <Ionicons name={widget.dimension === '3d' ? 'cube-outline' : 'code-slash'} size={17} color={colors.coral} />
+          <Text style={[styles.boardTitle, { color: colors.text, textAlign: 'left', flex: 1 }]} numberOfLines={2}>
+            {widget.title ?? 'Interactive Visual Canvas'}
           </Text>
         </View>
-        <View style={[styles.miniPill, { backgroundColor: colors.surfacePurpleSoft }]}>
-          <Text style={{ color: colors.purple, fontSize: 10, fontWeight: '800' }}>Sandbox</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <View style={[styles.miniPill, { backgroundColor: colors.surfacePurpleSoft }]}>
+            <Text style={{ color: colors.purple, fontSize: 10, fontWeight: '800' }}>{dimLabel}</Text>
+          </View>
+          <AnimatedPressable
+            onPress={() => setOpen(true)}
+            style={[styles.miniPill, { backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', gap: 3 }]}
+          >
+            <Ionicons name="code-working" size={12} color={colors.text} />
+            <Text style={{ color: colors.text, fontSize: 10, fontWeight: '800' }}>Code</Text>
+          </AnimatedPressable>
         </View>
       </View>
-      <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}>
-        {widget.caption ?? 'Run this live interactive simulation, tweak parameters (velocity, angle, variables), and inspect the code safely inside the isolated sandbox.'}
-      </Text>
-      <AnimatedPressable
-        onPress={() => setOpen(true)}
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 7,
-          backgroundColor: colors.coral,
-          paddingVertical: 11,
-          borderRadius: 999,
-        }}
-      >
-        <Ionicons name="play" size={15} color="#FFFFFF" />
-        <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13.5 }}>
-          Launch Live Simulation & Code Editor
-        </Text>
-      </AnimatedPressable>
+
+      {/* Inline Sandboxed Live 2D / 3D Canvas Preview directly inside Chat */}
+      {Platform.OS === 'web' ? (
+        <View
+          style={{
+            width: '100%',
+            height: 265,
+            borderRadius: 12,
+            overflow: 'hidden',
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: '#FFFFFF',
+          }}
+        >
+          {React.createElement('iframe', {
+            title: widget.title ?? 'Live 2D/3D Visual Canvas',
+            sandbox: 'allow-scripts',
+            srcDoc,
+            style: {
+              width: '100%',
+              height: '100%',
+              border: 'none',
+              backgroundColor: '#FFFFFF',
+            },
+          })}
+        </View>
+      ) : (
+        <AnimatedPressable
+          onPress={() => setOpen(true)}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 7,
+            backgroundColor: colors.coral,
+            paddingVertical: 11,
+            borderRadius: 999,
+          }}
+        >
+          <Ionicons name="play" size={15} color="#FFFFFF" />
+          <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13.5 }}>
+            Open {dimLabel} Sandbox
+          </Text>
+        </AnimatedPressable>
+      )}
+
+      {widget.caption && (
+        <Text style={[styles.caption, { color: colors.purple }]}>{widget.caption}</Text>
+      )}
+
       <CodeSandboxModal
         visible={open}
         onClose={() => setOpen(false)}
-        initialTitle={widget.title ?? 'Interactive Simulation'}
-        initialCode={widget.code ?? DEFAULT_PROJECTILE_CODE}
+        initialTitle={widget.title ?? 'Interactive Code Visual'}
+        initialCode={srcDoc}
         explanation={widget.codeExplanation ?? widget.caption}
       />
     </View>

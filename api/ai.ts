@@ -397,25 +397,34 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       if (isDefinitionOnly) {
         parsed.widgets = [];
       } else {
-        // PURE 100% UNIVERSAL COMPOSABLE AI VISUAL SYNTHESIZER:
-        // Uses our 12x8 Semantic Grid Scene Graph (34 exact scientific/engineering symbols + auto-snapped animated wires/arrows)
-        // PLUS parametric Math Plotter, Wave Simulator, Chemistry Shells, Logic Gates, and Data Tables — works for ANY unseen topic!
+        // PURE 100% UNIVERSAL COMPOSABLE + LIVE-CODED 2D/3D VISUAL SYNTHESIZER:
+        // Tier 1: 12x8 Semantic Grid Scene Graph (34 exact STEM symbols) + parametric STEM widgets
+        // Tier 2: Live-Coded HTML5 2D Canvas (default) OR 3D interactive Canvas (when user asks for 3D) via "code_sim"
+        //         for ANY custom visual/animation/anatomy/simulation outside the built-in symbols!
         const existingWidgets = Array.isArray(parsed.widgets) ? parsed.widgets : [];
-        if (asksVisual && existingWidgets.length === 0) {
+        const wants3D = /\b(3d|three[\s-]dimensional|rotate\s+in\s+3d|3d\s+model|3d\s+view)\b/i.test(question);
+        if ((asksVisual || wants3D) && existingWidgets.length === 0) {
           try {
             const synthReply = await callNvidia(
               [
                 {
                   role: 'system',
                   content:
-                    'You are the Visual Canvas Engine of LearnyMol. You have direct access to a Universal 12x8 Semantic Grid Scene Graph AND parametric STEM renderers. NEVER guess messy raw pixel SVG curves when you can compose exact symbols on the 12x8 grid! Return ONLY raw valid JSON: { "widgets": [ ... ] }. Widget options: (1) PREFERRED FOR ALL CIRCUITS, PHYSICS, OPTICS, LAB APPARATUS, BIOLOGY, GEOGRAPHY, FLOWCHARTS, CS, MECHANICS: { "type":"scene_graph", "title":string, "nodes":[{"id":string,"symbol":SYMBOL,"col":1..12,"row":1..8,"label":string,"sublabel"?:string,"color"?:hex}], "edges":[{"from":nodeId,"to":nodeId,"style":"wire"|"arrow"|"double_arrow"|"dashed"|"ray"|"bond","label"?:string,"color"?:hex,"animate"?:boolean}], "caption":string }. Available SYMBOL values: battery, resistor, capacitor, lamp, switch_open, switch_closed, ammeter, voltmeter, diode, ground, gate_and, gate_or, gate_not, gate_nand, gate_nor, gate_xor, block, spring, pulley, mirror, lens_convex, lens_concave, prism, magnet, beaker, flask, burner, atom, cell, cloud, sun, mountain, box, circle, diamond, triangle, label. Space nodes cleanly across col 2..11 and row 2..7 so nothing overlaps! Set "animate":true on edges where current/light/force/energy/water flows. (2) "molecule": { "type":"molecule", "title":string, "shells"?:[{"symbol":str,"charge"?:str,"rings":number[],"style":"dot"|"cross"}], "atoms"?:[{"id":str,"symbol":str,"x":n,"y":n,"color":hex}], "bonds"?:[{"from":str,"to":str,"order":1|2|3}], "caption":string } for ANY chemical compound. (3) "function_plot": { "type":"function_plot", "title":string, "expression":string (ONLY single variable x), "xMin":-6, "xMax":6, "caption":string }. (4) "wave": { "type":"wave", "title":string, "variant":"transverse"|"longitudinal", "frequency":2, "amplitude":34, "caption":string }. (5) "table": { "type":"table", "title":string, "headers":string[], "rows":string[][], "caption":string }. (6) "logic_gates": { "type":"logic_gates", "title":string, "gates":["AND"|"OR"|"NOT"|"NAND"|"NOR"|"XOR"], "caption":string }.',
+                    `You are the Universal Visual & Code Canvas Engine of LearnyMol. Return ONLY raw valid JSON: { "widgets": [ ... ] }. You have TWO tiers:
+TIER 1 (fast built-in components when they match directly):
+- "scene_graph": { "type":"scene_graph", "title":string, "nodes":[{"id":string,"symbol":SYMBOL,"col":1..12,"row":1..8,"label":string,"color"?:hex}], "edges":[{"from":id,"to":id,"style":"wire"|"arrow"|"dashed"|"ray"|"bond","label"?:string,"color"?:hex,"animate"?:boolean}], "caption":string } — SYMBOL: battery, resistor, capacitor, lamp, switch_open, switch_closed, ammeter, voltmeter, diode, ground, gate_and, gate_or, gate_not, gate_nand, gate_nor, gate_xor, block, spring, pulley, mirror, lens_convex, lens_concave, prism, magnet, beaker, flask, burner, atom, cell, cloud, sun, mountain, box, circle, diamond, triangle, label.
+- "function_plot" (ONLY single variable x), "wave", "molecule", "table", "logic_gates".
+
+TIER 2 (UNLIMITED LIVE-CODED 2D / 3D CANVAS — USE THIS FOR ANYTHING NOT COVERED BY TIER 1 OR WHENEVER 3D IS REQUESTED!):
+- "code_sim": { "type":"code_sim", "title":string, "dimension":"2d"|"3d", "code":string (complete self-contained <!DOCTYPE html> with inline <style> + <canvas id="c" width="340" height="230"> + <script> that draws and animates the EXACT requested visual cleanly with labels, zero external CDN dependencies!), "caption":string, "codeExplanation":string }.
+RULE: Default to "dimension":"2d" (crisp 2D HTML5 Canvas/SVG) UNLESS the student specifically asks for 3D (${wants3D ? 'STUDENT REQUESTED 3D — USE dimension:"3d" with interactive 3D rotation!' : 'use 2D by default'}).`,
                 },
                 {
                   role: 'user',
-                  content: `Student Level: ${educationLevel}\nConversation Context: ${recentContext.slice(0, 700)}\nExact Student Request: ${question}\nCompose the exact custom visual widget(s) on the canvas for this request.`,
+                  content: `Student Level: ${educationLevel}\nConversation Context: ${recentContext.slice(0, 700)}\nExact Student Request: ${question}\nGenerate the exact visual widget (Tier 1 symbol scene_graph/parametric widget, OR Tier 2 live-coded ${wants3D ? '3D' : '2D'} HTML5 Canvas code_sim if custom/complex).`,
                 },
               ],
-              1400,
+              2200,
               true
             );
             const sc = synthReply.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
