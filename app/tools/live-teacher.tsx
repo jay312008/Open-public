@@ -24,6 +24,7 @@ import { ChatVisualWidget, ChatWidgetSpec } from '@/components/chat/ChatVisualWi
 import { CodeSandboxModal } from '@/components/visuals/CodeSandboxModal';
 import { getCompanionById } from '@/constants/assets';
 import { LiveBoardElement, LiveLessonStep } from '@/types/models';
+import { LessonStateManager } from '@/services/teaching/LessonStateManager';
 
 type BoardSurfaceId = 'white' | 'dark' | 'blue' | 'cream' | 'mint';
 type DrawTool = 'pen' | 'highlighter' | 'eraser';
@@ -131,6 +132,10 @@ export default function LiveTeacherScreen() {
   const [isPaused, setIsPaused] = useState(false);
   const [selectedCard, setSelectedCard] = useState<SemanticBoardCard | null>(null);
   const [transcript, setTranscript] = useState<string[]>([]);
+  const [speed, setSpeed] = useState<number>(1.0);
+  const speedRef = useRef<number>(1.0);
+  const [highlightedStepId, setHighlightedStepId] = useState<string | null>(null);
+  const lessonManagerRef = useRef<LessonStateManager | null>(null);
 
   // Live conversation bar
   const [liveInput, setLiveInput] = useState('');
@@ -221,10 +226,12 @@ export default function LiveTeacherScreen() {
     if (idx >= stepList.length) {
       setIsPlaying(false);
       setIsPaused(false);
+      setHighlightedStepId(null);
       return;
     }
     const step = stepList[idx];
     setCurrentStepIdx(idx);
+    setHighlightedStepId(step.boardElement.id);
     setTranscript((prev) => [...prev, step.speechText]);
     const card: SemanticBoardCard = {
       id: step.boardElement.id,
@@ -232,6 +239,7 @@ export default function LiveTeacherScreen() {
       label: step.boardElement.label,
       content: step.boardElement.content,
       explanation: step.boardElement.explanation,
+      widgets: step.boardElement.widgets,
     };
     setBoardCards((prev) => {
       if (prev.some((c) => c.id === card.id)) return prev;
@@ -239,18 +247,19 @@ export default function LiveTeacherScreen() {
     });
     addMollySketchForStep(idx, topicName);
 
+    const activeSpeed = speedRef.current;
     Speech.stop();
     Speech.speak(step.speechText, {
-      rate: 0.98,
+      rate: Math.min(1.5, Math.max(0.6, 0.98 * activeSpeed)),
       onDone: () => {
         timerRef.current = setTimeout(() => {
           speakStep(stepList, idx + 1, topicName);
-        }, 700);
+        }, Math.max(300, 700 / activeSpeed));
       },
       onError: () => {
         timerRef.current = setTimeout(() => {
           speakStep(stepList, idx + 1, topicName);
-        }, step.durationMs);
+        }, Math.max(500, (step.durationMs || 3000) / activeSpeed));
       },
     });
   };
@@ -267,6 +276,7 @@ export default function LiveTeacherScreen() {
     try {
       const res = await generateLiveLessonSteps(activeTopic);
       setSteps(res.data);
+      lessonManagerRef.current = new LessonStateManager(`live-${Date.now()}`, activeTopic);
       setIsPlaying(true);
       setIsPaused(false);
       speakStep(res.data, 0, activeTopic);
@@ -303,8 +313,70 @@ export default function LiveTeacherScreen() {
     if (!q || answeringLive) return;
     handlePauseOrInterrupt();
     setLiveInput('');
-    setAnsweringLive(true);
 
+    // Check for interactive teaching commands or step reference
+    const cmd = LessonStateManager.classifyCommand(q);
+    const stepRef = LessonStateManager.parseStepReference(q);
+
+    if (cmd === 'slower') {
+      const nextSpeed = Math.max(0.75, +(speedRef.current - 0.25).toFixed(2));
+      setSpeed(nextSpeed);
+      speedRef.current = nextSpeed;
+      lessonManagerRef.current?.setSpeed(nextSpeed);
+      Speech.stop();
+      Speech.speak(`Slowing down the teaching pace to ${nextSpeed}x for you.`, { rate: 0.95 * nextSpeed });
+      return;
+    }
+
+    if (cmd === 'continue') {
+      handleResume();
+      return;
+    }
+
+    if (cmd === 'restart') {
+      lessonManagerRef.current?.restart();
+      setCurrentStepIdx(0);
+      setBoardCards([]);
+      setIsPlaying(true);
+      setIsPaused(false);
+      speakStep(steps, 0, topic);
+      return;
+    }
+
+    if (cmd === 'repeat') {
+      if (currentStepIdx >= 0 && currentStepIdx < steps.length) {
+        setIsPlaying(true);
+        setIsPaused(false);
+        speakStep(steps, currentStepIdx, topic);
+      }
+      return;
+    }
+
+    if (cmd === 'back') {
+      const prevIdx = Math.max(0, currentStepIdx - 1);
+      setCurrentStepIdx(prevIdx);
+      setIsPlaying(true);
+      setIsPaused(false);
+      speakStep(steps, prevIdx, topic);
+      return;
+    }
+
+    if (stepRef !== undefined && stepRef >= 0 && stepRef < steps.length) {
+      lessonManagerRef.current?.interrupt(q, stepRef);
+      setCurrentStepIdx(stepRef);
+      setHighlightedStepId(steps[stepRef].boardElement.id);
+      setIsPlaying(false);
+      setIsPaused(true);
+
+      const targetStep = steps[stepRef];
+      const reExplanation = `Looking back at Step ${stepRef + 1} (${targetStep.boardElement.label}): ${targetStep.boardElement.explanation}. Notice how this step is essential for the solution. Whenever you are ready to continue, say "continue"!`;
+
+      Speech.stop();
+      Speech.speak(reExplanation, { rate: 0.98 * speedRef.current });
+      return;
+    }
+
+    setAnsweringLive(true);
     const qCard: SemanticBoardCard = {
       id: `q-${Date.now()}`,
       role: 'question',
@@ -338,7 +410,7 @@ export default function LiveTeacherScreen() {
       setBoardCards((prev) => [...prev, ansCard]);
       setTranscript((prev) => [...prev, `You: ${q}`, `Molly: ${res.data.text}`]);
       Speech.stop();
-      Speech.speak(res.data.text, { rate: 0.98 });
+      Speech.speak(res.data.text, { rate: 0.98 * speedRef.current });
     } finally {
       setAnsweringLive(false);
     }
@@ -739,7 +811,29 @@ export default function LiveTeacherScreen() {
               <Text style={[styles.canvasBadge, { color: surface.isDarkSurface ? '#86EFAC' : '#16A34A' }]}>
                 INTERACTIVE CANVAS · WRITE OR DRAW FREELY (E.G. 1 + 1 = 2)
               </Text>
-              <View style={{ flexDirection: 'row', gap: 6 }}>
+              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                <View style={{ flexDirection: 'row', gap: 3, backgroundColor: surface.isDarkSurface ? '#1F2937' : '#F1F5F9', borderRadius: 8, padding: 2 }}>
+                  {[0.75, 1.0, 1.25, 1.5].map((s) => (
+                    <AnimatedPressable
+                      key={s}
+                      onPress={() => {
+                        setSpeed(s);
+                        speedRef.current = s;
+                        lessonManagerRef.current?.setSpeed(s);
+                      }}
+                      style={{
+                        paddingHorizontal: 6,
+                        paddingVertical: 3,
+                        borderRadius: 6,
+                        backgroundColor: speed === s ? colors.coral : 'transparent',
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: speed === s ? '#FFFFFF' : (surface.isDarkSurface ? '#E5E7EB' : '#4B5563') }}>
+                        {s}x
+                      </Text>
+                    </AnimatedPressable>
+                  ))}
+                </View>
                 {isPlaying ? (
                   <AnimatedPressable onPress={handlePauseOrInterrupt} style={styles.miniControl}>
                     <Ionicons name="pause" size={13} color="#FFFFFF" />
@@ -823,6 +917,7 @@ export default function LiveTeacherScreen() {
                 boardCards.map((card) => {
                   const sem = getSemanticStyle(card.role, surface.isDarkSurface);
                   const active = selectedCard?.id === card.id;
+                  const isHighlighted = highlightedStepId === card.id;
                   return (
                     <AnimatedPressable
                       key={card.id}
@@ -830,17 +925,25 @@ export default function LiveTeacherScreen() {
                       style={[
                         styles.semanticCard,
                         {
-                          backgroundColor: sem.cardBg,
-                          borderLeftColor: sem.accent,
-                          borderColor: active ? colors.coral : 'transparent',
+                          backgroundColor: isHighlighted ? (surface.isDarkSurface ? '#312E1B' : '#FEF9C3') : sem.cardBg,
+                          borderLeftColor: isHighlighted ? '#F59E0B' : sem.accent,
+                          borderColor: isHighlighted ? '#F59E0B' : active ? colors.coral : 'transparent',
+                          borderWidth: isHighlighted ? 2 : 1,
                         },
                       ]}
                     >
                       <View style={styles.semanticTopRow}>
-                        <Ionicons name={sem.icon} size={14} color={sem.accent} />
-                        <Text style={[styles.semanticTag, { color: sem.accent }]}>
-                          {sem.tag} · {card.label}
-                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                          <Ionicons name={sem.icon} size={14} color={isHighlighted ? '#F59E0B' : sem.accent} />
+                          <Text style={[styles.semanticTag, { color: isHighlighted ? '#D97706' : sem.accent }]}>
+                            {sem.tag} · {card.label}
+                          </Text>
+                        </View>
+                        {isHighlighted && (
+                          <View style={{ backgroundColor: '#F59E0B', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                            <Text style={{ fontSize: 9, fontWeight: '800', color: '#FFFFFF' }}>ACTIVE STEP</Text>
+                          </View>
+                        )}
                       </View>
                       <Text style={[styles.semanticContent, { color: sem.textColor }]}>
                         {card.content}

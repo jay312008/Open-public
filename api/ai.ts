@@ -522,18 +522,20 @@ RULE: Default to 2D (sim_scene / scene_graph / 2D canvas) UNLESS the student spe
           {
             role: 'system',
             content:
-              'Return ONLY a raw JSON array (no markdown fences) of 4 lesson steps. Each step must have: { "id": string, "speechText": string, "durationMs": number, "boardElement": { "id": string, "type": "title"|"equation"|"diagram"|"example", "label": string, "content": string, "explanation": string } }.',
+              'You are Molly, the Live Teacher tutor in LearnyMol. Return ONLY a raw JSON array (no markdown fences) of 4 to 5 progressive teaching steps. RULES: (1) Molly speaks naturally and conversationally in "speechText" (explaining intuition and meaning, NOT reading board equations verbatim). (2) "boardElement" contains ONLY what belongs on a clean whiteboard: { "id": string, "type": "title"|"equation"|"diagram"|"example"|"step", "label": string, "content": string, "explanation": string, "highlight"?: string[], "widgets"?: Widget[] }. (3) Put equations on clean separate lines without LaTeX backslashes or markdown asterisks (use Unicode: ², ³, √, ±, →, ≠, π, Ω). (4) If teaching physics, circuits, biology, or math graphing, you may include an appropriate widget ("sim_scene", "scene_graph", or "function_plot") in the relevant step.',
           },
           {
             role: 'user',
-            content: `Create a 4-step interactive Live Teacher whiteboard lesson on: ${topic}`,
+            content: `Create a progressive Live Teacher whiteboard lesson on: ${topic}. Step 1 should state the problem/topic, Step 2 should begin the core working, Step 3 should continue the solution, and Step 4 should state the conclusion/answer.`,
           },
         ],
-        1100
+        1400
       );
 
       const cleaned = reply.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-      const parsed = JSON.parse(cleaned);
+      const fb = cleaned.indexOf('[');
+      const lb = cleaned.lastIndexOf(']');
+      const parsed = JSON.parse(fb >= 0 && lb > fb ? cleaned.slice(fb, lb + 1) : cleaned);
       res.status(200).json(parsed);
       return;
     }

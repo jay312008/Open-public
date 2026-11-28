@@ -247,6 +247,8 @@ export interface LiveBoardElement {
   label: string;
   content: string;
   explanation: string;
+  widgets?: any[];
+  highlight?: string[];
 }
 
 export interface LiveLessonStep {
