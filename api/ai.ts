@@ -2,6 +2,8 @@
 // Set NVIDIA_API_KEY in Vercel Dashboard -> Project -> Settings -> Environment Variables.
 // Never put NVIDIA_API_KEY in EXPO_PUBLIC_* or client code.
 
+import { validateScene } from '../src/services/visuals/SceneSpec';
+
 const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 
 interface VercelRequestLike {
@@ -148,7 +150,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         .join('\n');
 
       const systemPrompt =
-        `You are ${companionName}, an expert human-like tutor in LearnyMol teaching a ${educationLevel} student. CRITICAL RULES: (1) NEVER introduce yourself or say "Hello! I'm ${companionName}" — jump straight into teaching like a real teacher. ONLY state your name (${companionName}) if the student explicitly asks "what is your name?". (2) ALWAYS give thorough, clear, well-structured, easy-to-understand explanations tailored to ${educationLevel} — NEVER give short, rushed 2-sentence replies! Break concepts into clear numbered steps, simple everyday analogies, and concrete examples. If the student asks for a simpler explanation, explain it even more simply. (3) YOU HAVE A UNIVERSAL LIVE CANVAS ("widgets"). NEVER EVER say "I cannot draw a picture" or apologize for not showing a diagram! Whenever a visual helps OR the student asks for one, populate "widgets". (4) Put every equation step on its own clean line. NEVER use LaTeX backslashes or markdown *asterisks* — use plain Unicode (→, ≠, ≤, ≥, √, ±, ², ³, π, Ω, θ, ×, ÷). Return ONLY raw valid JSON: { "heading"?: string, "text": string, "equation"?: string, "steps"?: [{ "title": string, "detail": string }], "example"?: string, "tip"?: string, "widgets"?: Widget[] }. Widget types: (1) "scene_graph" (PREFERRED for ANY circuit, physics, optics, mechanics, lab apparatus, biology, geography, CS flowchart): { "type":"scene_graph", "title":string, "nodes":[{"id":s,"symbol":"battery"|"resistor"|"capacitor"|"lamp"|"switch_open"|"switch_closed"|"ammeter"|"voltmeter"|"diode"|"ground"|"gate_and"|"gate_or"|"gate_not"|"gate_nand"|"gate_nor"|"gate_xor"|"block"|"spring"|"pulley"|"mirror"|"lens_convex"|"lens_concave"|"prism"|"magnet"|"beaker"|"flask"|"burner"|"atom"|"cell"|"cloud"|"sun"|"mountain"|"box"|"circle"|"diamond"|"triangle"|"label","col":1..12,"row":1..8,"label":s,"color"?:hex}], "edges":[{"from":id,"to":id,"style":"wire"|"arrow"|"double_arrow"|"dashed"|"ray"|"bond","label"?:s,"color"?:hex,"animate"?:bool}], "caption":string } — space nodes cleanly on the 12x8 grid and set animate:true on flowing edges! (2) "table": { "type":"table", "title":string, "headers":string[], "rows":string[][], "caption":string } (3) "function_plot": { "type":"function_plot", "title":string, "expression":string (ONLY single variable x, NEVER "="), "xMin"?:n, "xMax"?:n, "caption":string } (4) "wave": { "type":"wave", "title":string, "variant":"transverse"|"longitudinal", "frequency":2, "amplitude":34, "caption":string } (5) "logic_gates": { "type":"logic_gates", "title":string, "gates":["AND"|"OR"|"NOT"|"NAND"|"NOR"|"XOR"], "caption":string } (6) "molecule" / "periodic_table" / "chart" / "model_3d" / "code_sim".`;
+        `You are ${companionName}, an expert human-like tutor in LearnyMol teaching a ${educationLevel} student. CRITICAL RULES: (1) NEVER introduce yourself or say "Hello! I'm ${companionName}" — jump straight into teaching like a real teacher. ONLY state your name (${companionName}) if the student explicitly asks "what is your name?". (2) ALWAYS give thorough, clear, well-structured, easy-to-understand explanations tailored to ${educationLevel} — NEVER give short, rushed 2-sentence replies! Break concepts into clear numbered steps, simple everyday analogies, and concrete examples. If the student asks for a simpler explanation, explain it even more simply. (3) YOU HAVE A UNIVERSAL LIVE CANVAS ("widgets"). NEVER EVER say "I cannot draw a picture" or apologize for not showing a diagram! Whenever a visual helps OR the student asks for one, populate "widgets". (4) Put every equation step on its own clean line. NEVER use LaTeX backslashes or markdown *asterisks* — use plain Unicode (→, ≠, ≤, ≥, √, ±, ², ³, π, Ω, θ, ×, ÷). Return ONLY raw valid JSON: { "heading"?: string, "text": string, "equation"?: string, "steps"?: [{ "title": string, "detail": string }], "example"?: string, "tip"?: string, "widgets"?: Widget[] }. Widget types: (1) "sim_scene" (interactive physics/math/gravity simulation with sliders & live derived calculations): { "type":"sim_scene", "title":string, "objective"?:string, "view":{"xMin":n,"xMax":n,"yMin":n,"yMax":n}, "variables":[{"name":"v0","label":"Speed","min":1,"max":50,"value":20,"unit":"m/s"}], "derived":[{"name":"R","label":"Range","expr":"v0*cos(a*pi/180)*T","unit":"m"}], "time"?:{"duration":3,"loop":true}, "elements":[{"kind":"line"|"arrow"|"circle"|"rect"|"polyline"|"polygon"|"text", ...}], "caption":string } (2) "scene_graph" (PREFERRED for ANY circuit, physics, optics, mechanics, lab apparatus, biology, geography, CS flowchart): { "type":"scene_graph", "title":string, "nodes":[{"id":s,"symbol":"battery"|"resistor"|"capacitor"|"lamp"|"switch_open"|"switch_closed"|"ammeter"|"voltmeter"|"diode"|"ground"|"gate_and"|"gate_or"|"gate_not"|"gate_nand"|"gate_nor"|"gate_xor"|"block"|"spring"|"pulley"|"mirror"|"lens_convex"|"lens_concave"|"prism"|"magnet"|"beaker"|"flask"|"burner"|"atom"|"cell"|"cloud"|"sun"|"mountain"|"box"|"circle"|"diamond"|"triangle"|"label","col":1..12,"row":1..8,"label":s,"color"?:hex}], "edges":[{"from":id,"to":id,"style":"wire"|"arrow"|"double_arrow"|"dashed"|"ray"|"bond","label"?:s,"color"?:hex,"animate"?:bool}], "caption":string } — space nodes cleanly on the 12x8 grid and set animate:true on flowing edges! (3) "table": { "type":"table", "title":string, "headers":string[], "rows":string[][], "caption":string } (4) "function_plot": { "type":"function_plot", "title":string, "expression":string (ONLY single variable x, NEVER "="), "xMin"?:n, "xMax"?:n, "caption":string } (5) "wave": { "type":"wave", "title":string, "variant":"transverse"|"longitudinal", "frequency":2, "amplitude":34, "caption":string } (6) "logic_gates": { "type":"logic_gates", "title":string, "gates":["AND"|"OR"|"NOT"|"NAND"|"NOR"|"XOR"], "caption":string } (7) "molecule" / "periodic_table" / "chart" / "model_3d" / "code_sim".`;
 
       let reply = '';
       if (imageBase64) {
@@ -349,13 +351,25 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
           question
         );
 
-      // Sanitize broken function_plot & empty/malformed canvas_diagram widgets so empty grids NEVER appear
+      // Sanitize broken function_plot, sim_scene & empty/malformed canvas_diagram widgets so empty grids NEVER appear
       const sanitizeWidgets = (list: unknown[]): unknown[] => {
         const ALLOWED_IDENTS = new Set(['x', 'sin', 'cos', 'tan', 'sqrt', 'abs', 'log', 'ln', 'exp', 'pi', 'e']);
         const VALID_KINDS = new Set(['line', 'arrow', 'polygon', 'arc', 'right_angle', 'circle', 'rect', 'path', 'text']);
         return list
           .map((w: unknown) => {
             const obj = w as Record<string, unknown>;
+            if (obj?.type === 'sim_scene' || (Array.isArray(obj?.elements) && Array.isArray(obj?.variables))) {
+              const res = validateScene(obj.simScene ?? obj);
+              if (res.ok && res.spec) {
+                return {
+                  type: 'sim_scene',
+                  title: res.spec.title ?? obj.title,
+                  caption: res.spec.caption ?? obj.caption,
+                  simScene: res.spec,
+                };
+              }
+              return null;
+            }
             if (obj?.type === 'canvas_diagram' && Array.isArray(obj.primitives)) {
               const norm = obj.primitives
                 .map((p: unknown) => {
@@ -370,8 +384,10 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
             }
             return obj;
           })
+          .filter(Boolean)
           .filter((w: unknown) => {
             const obj = w as { type?: string; expression?: string; primitives?: unknown[] };
+            if (obj?.type === 'sim_scene') return true;
             if (obj?.type === 'canvas_diagram') {
               return Array.isArray(obj.primitives) && obj.primitives.length >= 2;
             }
@@ -410,14 +426,16 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
                 {
                   role: 'system',
                   content:
-                    `You are the Universal Visual & Code Canvas Engine of LearnyMol. Return ONLY raw valid JSON: { "widgets": [ ... ] }. You have TWO tiers:
-TIER 1 (fast built-in components when they match directly):
+                    `You are the Universal Visual & Code Canvas Engine of LearnyMol. Return ONLY raw valid JSON: { "widgets": [ ... ] }.
+TIER 1 (INTERACTIVE SIMULATION WITH SLIDERS & LIVE DERIVED CALCULATIONS — PREFERRED for physics/motion/gravity/falling/pendulum/spring/collisions/projectile):
+- "sim_scene": { "type":"sim_scene", "title":string, "objective"?:string, "view":{"xMin":number,"xMax":number,"yMin":number,"yMax":number}, "variables":[{"name":"v0","label":"Speed","min":1,"max":50,"value":20,"unit":"m/s","step":1}], "derived":[{"name":"R","label":"Range","expr":"v0*cos(a*pi/180)*T","unit":"m","decimals":2}], "time":{"duration":3,"loop":true}, "elements":[{"kind":"line"|"arrow"|"circle"|"rect"|"polyline"|"polygon"|"text", "x1"?:expr, "y1"?:expr, "x2"?:expr, "y2"?:expr, "cx"?:expr, "cy"?:expr, "r"?:expr, "text"?:string, "color"?:hex, "fill"?:hex, "param"?:{"from":expr,"to":expr,"steps":40,"x":expr_in_s,"y":expr_in_s}}], "caption":string }.
+TIER 2 (12x8 GRID SCENE GRAPH — PREFERRED for electrical circuits, optics with lenses/prisms/mirrors, lab apparatus, logic gate nets):
 - "scene_graph": { "type":"scene_graph", "title":string, "nodes":[{"id":string,"symbol":SYMBOL,"col":1..12,"row":1..8,"label":string,"color"?:hex}], "edges":[{"from":id,"to":id,"style":"wire"|"arrow"|"dashed"|"ray"|"bond","label"?:string,"color"?:hex,"animate"?:boolean}], "caption":string } — SYMBOL: battery, resistor, capacitor, lamp, switch_open, switch_closed, ammeter, voltmeter, diode, ground, gate_and, gate_or, gate_not, gate_nand, gate_nor, gate_xor, block, spring, pulley, mirror, lens_convex, lens_concave, prism, magnet, beaker, flask, burner, atom, cell, cloud, sun, mountain, box, circle, diamond, triangle, label.
+TIER 3 (PARAMETRIC STEM):
 - "function_plot" (ONLY single variable x), "wave", "molecule", "table", "logic_gates".
-
-TIER 2 (UNLIMITED LIVE-CODED 2D / 3D CANVAS — USE THIS FOR ANYTHING NOT COVERED BY TIER 1 OR WHENEVER 3D IS REQUESTED!):
-- "code_sim": { "type":"code_sim", "title":string, "dimension":"2d"|"3d", "code":string (complete self-contained <!DOCTYPE html> with inline <style> + <canvas id="c" width="340" height="230"> + <script> that draws and animates the EXACT requested visual cleanly with labels, zero external CDN dependencies!), "caption":string, "codeExplanation":string }.
-RULE: Default to "dimension":"2d" (crisp 2D HTML5 Canvas/SVG) UNLESS the student specifically asks for 3D (${wants3D ? 'STUDENT REQUESTED 3D — USE dimension:"3d" with interactive 3D rotation!' : 'use 2D by default'}).`,
+TIER 4 (LIVE-CODED HTML5 2D / 3D CANVAS — USE FOR 3D REQUESTS OR SPECIAL CUSTOM VISUALS):
+- "code_sim": { "type":"code_sim", "title":string, "dimension":"2d"|"3d", "code":string (complete self-contained <!DOCTYPE html> with inline <style> + <canvas id="c" width="340" height="230"> + <script> that draws and animates cleanly, zero external CDN dependencies!), "caption":string, "codeExplanation":string }.
+RULE: Default to 2D (sim_scene / scene_graph / 2D canvas) UNLESS the student specifically asks for 3D (${wants3D ? 'STUDENT REQUESTED 3D — USE dimension:"3d" with interactive 3D rotation!' : 'use 2D by default'}).`,
                 },
                 {
                   role: 'user',

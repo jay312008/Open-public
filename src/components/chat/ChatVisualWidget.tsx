@@ -19,6 +19,8 @@ import { Interactive3DModelWidget, Preset3DModel } from '@/components/visuals/In
 import { CodeSandboxModal, DEFAULT_PROJECTILE_CODE } from '@/components/visuals/CodeSandboxModal';
 import { AnimationKind, EDUCATIONAL_ASSETS } from '@/components/visuals/EducationalAssetLibrary';
 import { SceneEdge, SceneNode, UniversalSceneGraphWidget } from '@/components/visuals/UniversalSceneGraphWidget';
+import { SimSceneWidget } from '@/components/visuals/SimSceneWidget';
+import { SimScene } from '@/services/visuals/SceneSpec';
 
 export type ChatWidgetType =
   | 'function_plot'
@@ -33,7 +35,8 @@ export type ChatWidgetType =
   | 'model_3d'
   | 'code_sim'
   | 'logic_gates'
-  | 'scene_graph';
+  | 'scene_graph'
+  | 'sim_scene';
 
 export interface DiagramPrimitive {
   kind: 'line' | 'arrow' | 'polygon' | 'arc' | 'right_angle' | 'circle' | 'rect' | 'path' | 'text';
@@ -116,11 +119,23 @@ export interface ChatWidgetSpec {
   // universal composable 12x8 scene graph
   nodes?: SceneNode[];
   edges?: SceneEdge[];
+  // generative dynamic 2D visual/physics/math simulation scene
+  simScene?: SimScene;
 }
 
-export function ChatVisualWidget({ widget }: { widget: ChatWidgetSpec }) {
+export function ChatVisualWidget({
+  widget,
+  onStateChange,
+}: {
+  widget: ChatWidgetSpec;
+  onStateChange?: (ctx: string) => void;
+}) {
   const renderInner = () => {
     switch (widget.type) {
+      case 'sim_scene':
+        return widget.simScene ? (
+          <SimSceneWidget spec={widget.simScene} onStateChange={onStateChange} />
+        ) : null;
       case 'function_plot':
         return <DynamicFunctionPlotWidget widget={widget} />;
       case 'canvas_diagram':

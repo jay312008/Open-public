@@ -94,6 +94,7 @@ export default function AskMollyScreen() {
   const [isListening, setIsListening] = useState(false);
   const [messages, setMessages] = useState<ChatMsg[]>([makeWelcomeMsg()]);
   const restoredRef = useRef<string | null>(null);
+  const activeVisualStateRef = useRef<string | null>(null);
 
   // Auto-resume either the selected conversationId from History OR the most recent Ask Molly chat!
   useEffect(() => {
@@ -178,13 +179,19 @@ export default function AskMollyScreen() {
 
     logStudyActivity(`Asked ${companion.name}: ${promptToShow.slice(0, 60)}`);
     consumeCredits(1, `Chat with ${companion.name}: ${promptToShow.slice(0, 32)}`, 'ai-chat');
-    const memContext = learningMemory.shareContextWithAI
-      ? `Education level: ${profile.educationLevel}.${
-          learningMemory.weakTopics.length > 0
-            ? ` Weak topics needing extra clarity: ${learningMemory.weakTopics.join(', ')}.`
-            : ''
-        }`
-      : undefined;
+    const activeVis = activeVisualStateRef.current;
+    const memContext = [
+      learningMemory.shareContextWithAI
+        ? `Education level: ${profile.educationLevel}.${
+            learningMemory.weakTopics.length > 0
+              ? ` Weak topics needing extra clarity: ${learningMemory.weakTopics.join(', ')}.`
+              : ''
+          }`
+        : '',
+      activeVis ? `[Current Visual State on student screen: ${activeVis}]` : '',
+    ]
+      .filter(Boolean)
+      .join('\n') || undefined;
 
     const historyPayload = messages
       .filter((m) => m.id !== 'welcome')
@@ -432,7 +439,13 @@ export default function AskMollyScreen() {
                     {msg.widgets && msg.widgets.length > 0 && (
                       <View style={{ gap: 10 }}>
                         {msg.widgets.map((w, wIdx) => (
-                          <ChatVisualWidget key={`${msg.id}-w-${wIdx}`} widget={w} />
+                          <ChatVisualWidget
+                            key={`${msg.id}-w-${wIdx}`}
+                            widget={w}
+                            onStateChange={(ctx) => {
+                              activeVisualStateRef.current = ctx;
+                            }}
+                          />
                         ))}
                       </View>
                     )}
