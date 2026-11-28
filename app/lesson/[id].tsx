@@ -12,30 +12,19 @@ import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { getCompanionById } from '@/constants/assets';
 import {
+  isLessonGenerating,
+  loadSavedLessonNotes,
+  startBackgroundNoteGeneration,
+  subscribeLessonNotes,
+} from '@/lib/backgroundNotes';
+import {
   EssayGradeResult,
   GeneratedTopicNotes,
   generateFlashcardsAPI,
-  generateTopicNotesAPI,
   gradeEssayAnswerAPI,
 } from '@/lib/aiGateway';
 
-const NOTES_KEY_PREFIX = '@learnymol_notes_v1:';
 const CARDS_KEY_PREFIX = '@learnymol_flashcards_v1:';
-const SAVED_NOTE_IDS_KEY = '@learnymol_saved_note_ids_v1';
-
-async function persistLessonNotes(lessonId: string, blocks: GeneratedTopicNotes[]) {
-  try {
-    await AsyncStorage.setItem(`${NOTES_KEY_PREFIX}${lessonId}`, JSON.stringify(blocks));
-    const rawIds = await AsyncStorage.getItem(SAVED_NOTE_IDS_KEY);
-    const ids: string[] = rawIds ? JSON.parse(rawIds) : [];
-    if (!ids.includes(lessonId)) {
-      ids.push(lessonId);
-      await AsyncStorage.setItem(SAVED_NOTE_IDS_KEY, JSON.stringify(ids));
-    }
-  } catch {
-    // non-fatal storage error
-  }
-}
 
 type LessonTab = 'notes' | 'flashcards' | 'exercise';
 
@@ -113,47 +102,44 @@ export default function LessonViewerScreen() {
     return allText ? allText.split(/\s+/).length : 0;
   }, [aiNoteBlocks]);
 
-  // Load permanently saved notes & flashcards FIRST; only generate via AI if never generated before!
+  // Background-safe loader: loads saved notes immediately; if generating, continues even when you leave the page!
   useEffect(() => {
     if (!match) return;
-    if (initializedForId.current === match.lesson.id) return;
-    initializedForId.current = match.lesson.id;
-    let cancelled = false;
-
-    (async () => {
-      try {
-        const [savedNotesRaw, savedCardsRaw] = await Promise.all([
-          AsyncStorage.getItem(`${NOTES_KEY_PREFIX}${match.lesson.id}`),
-          AsyncStorage.getItem(`${CARDS_KEY_PREFIX}${match.lesson.id}`),
-        ]);
-        if (cancelled) return;
-
-        if (savedCardsRaw) {
-          const parsedCards = JSON.parse(savedCardsRaw);
-          if (Array.isArray(parsedCards) && parsedCards.length > 0) {
-            setCustomFlashcards(parsedCards);
-          }
-        }
-
-        if (savedNotesRaw) {
-          const parsedNotes = JSON.parse(savedNotesRaw);
-          if (Array.isArray(parsedNotes) && parsedNotes.length > 0) {
-            setAiNoteBlocks(parsedNotes);
-            setNotesRestoredFromSave(true);
-            setLoadingNotes(false);
-            return;
-          }
-        }
-      } catch {
-        // fall through to generate
+    const lessonId = match.lesson.id;
+    const unsub = subscribeLessonNotes(lessonId, (blocks, isLoading) => {
+      if (blocks.length > 0) {
+        setAiNoteBlocks(blocks);
+        setNotesRestoredFromSave(true);
       }
+      setLoadingNotes(isLoading);
+    });
 
-      if (cancelled) return;
-      setAiNoteBlocks([]);
-      setNotesRestoredFromSave(false);
-      setLoadingNotes(true);
-      try {
-        const res = await generateTopicNotesAPI({
+    if (initializedForId.current !== lessonId) {
+      initializedForId.current = lessonId;
+      (async () => {
+        try {
+          const savedCardsRaw = await AsyncStorage.getItem(`${CARDS_KEY_PREFIX}${lessonId}`);
+          if (savedCardsRaw) {
+            const parsedCards = JSON.parse(savedCardsRaw);
+            if (Array.isArray(parsedCards) && parsedCards.length > 0) {
+              setCustomFlashcards(parsedCards);
+            }
+          }
+        } catch {
+          // ignore
+        }
+
+        const saved = await loadSavedLessonNotes(lessonId);
+        if (saved && saved.length > 0) {
+          setAiNoteBlocks(saved);
+          setNotesRestoredFromSave(true);
+          setLoadingNotes(isLessonGenerating(lessonId));
+          return;
+        }
+
+        setLoadingNotes(true);
+        startBackgroundNoteGeneration({
+          lessonId,
           subject: match.subject.name,
           level: match.subject.level,
           topic:
@@ -161,21 +147,15 @@ export default function LessonViewerScreen() {
               ? match.topic.title
               : `${match.topic.title}: ${match.lesson.title}`,
           mode: 'initial',
+          onCompleteNotify: (_t, body) => logStudyActivity(body),
         });
-        if (cancelled) return;
-        const fresh = [res.data];
-        setAiNoteBlocks(fresh);
-        setNotesRestoredFromSave(true);
-        await persistLessonNotes(match.lesson.id, fresh);
-      } finally {
-        if (!cancelled) setLoadingNotes(false);
-      }
-    })();
+      })();
+    }
 
     return () => {
-      cancelled = true;
+      unsub();
     };
-  }, [match]);
+  }, [match, logStudyActivity]);
 
   if (!match) {
     return (
@@ -214,25 +194,15 @@ export default function LessonViewerScreen() {
     setLoadingNotes(true);
     consumeCredits(1, `AI Notes: ${lesson.title}`, 'ai-chat');
     logStudyActivity(`Generated AI Notes for ${subject.name} — ${lesson.title}`);
-    const alreadyCovered =
-      mode === 'continue'
-        ? aiNoteBlocks.flatMap((b) => [b.title, ...b.sections.map((s) => s.heading)])
-        : [];
-    try {
-      const res = await generateTopicNotesAPI({
-        subject: subject.name,
-        level: subject.level,
-        topic: topic.title === lesson.title ? topic.title : `${topic.title}: ${lesson.title}`,
-        mode,
-        previousSections: alreadyCovered,
-      });
-      const updated = mode === 'initial' ? [res.data] : [...aiNoteBlocks, res.data];
-      setAiNoteBlocks(updated);
-      setNotesRestoredFromSave(true);
-      await persistLessonNotes(lesson.id, updated);
-    } finally {
-      setLoadingNotes(false);
-    }
+    await startBackgroundNoteGeneration({
+      lessonId: lesson.id,
+      subject: subject.name,
+      level: subject.level,
+      topic: topic.title === lesson.title ? topic.title : `${topic.title}: ${lesson.title}`,
+      mode,
+      existingBlocks: aiNoteBlocks,
+      onCompleteNotify: (_t, body) => logStudyActivity(body),
+    });
   };
 
   const handleGenerateFlashcards = async (count: 10 | 20) => {

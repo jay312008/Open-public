@@ -30,7 +30,8 @@ export type ChatWidgetType =
   | 'molecule'
   | 'asset_ref'
   | 'model_3d'
-  | 'code_sim';
+  | 'code_sim'
+  | 'logic_gates';
 
 export interface DiagramPrimitive {
   kind: 'line' | 'arrow' | 'polygon' | 'arc' | 'right_angle' | 'circle' | 'rect' | 'path' | 'text';
@@ -107,6 +108,8 @@ export interface ChatWidgetSpec {
   // isolated code-based simulation
   code?: string;
   codeExplanation?: string;
+  // parametric logic gates
+  gates?: string[];
 }
 
 export function ChatVisualWidget({ widget }: { widget: ChatWidgetSpec }) {
@@ -116,6 +119,8 @@ export function ChatVisualWidget({ widget }: { widget: ChatWidgetSpec }) {
         return <DynamicFunctionPlotWidget widget={widget} />;
       case 'canvas_diagram':
         return <DynamicCanvasDiagramWidget widget={widget} />;
+      case 'logic_gates':
+        return <ParametricLogicGatesWidget widget={widget} />;
       case 'asset_ref': {
         const asset = widget.assetId ? EDUCATIONAL_ASSETS[widget.assetId] : undefined;
         if (!asset) return null;
@@ -177,6 +182,142 @@ export function ChatVisualWidget({ widget }: { widget: ChatWidgetSpec }) {
     <VisualErrorBoundary title={widget.title}>
       {renderInner()}
     </VisualErrorBoundary>
+  );
+}
+
+function ParametricLogicGatesWidget({ widget }: { widget: ChatWidgetSpec }) {
+  const { colors, isDark } = useTheme();
+  const gates = (widget.gates && widget.gates.length > 0 ? widget.gates : ['AND', 'OR', 'NOT'])
+    .map((g) => g.toUpperCase())
+    .slice(0, 6);
+
+  const cols = gates.length <= 3 ? gates.length : 3;
+  const rows = Math.ceil(gates.length / cols);
+  const cellW = 112;
+  const cellH = 110;
+  const W = Math.max(220, cols * cellW);
+  const H = rows * cellH + 14;
+
+  const gateMeta: Record<string, { formula: string; color: string; fill: string }> = {
+    AND: { formula: 'Y = A · B', color: '#2563EB', fill: 'rgba(37,99,235,0.14)' },
+    NAND: { formula: 'Y = NOT(A·B)', color: '#1D4ED8', fill: 'rgba(29,78,216,0.14)' },
+    OR: { formula: 'Y = A + B', color: '#7C3AED', fill: 'rgba(124,92,250,0.14)' },
+    NOR: { formula: 'Y = NOT(A+B)', color: '#6D28D9', fill: 'rgba(109,40,217,0.14)' },
+    XOR: { formula: 'Y = A ⊕ B', color: '#0D9488', fill: 'rgba(13,148,136,0.14)' },
+    NOT: { formula: 'Y = NOT A', color: '#EA580C', fill: 'rgba(234,88,12,0.14)' },
+  };
+
+  return (
+    <View
+      style={[
+        styles.boardWrap,
+        { backgroundColor: isDark ? '#16201C' : '#F8FBFF', borderColor: colors.border },
+      ]}
+    >
+      <Text style={[styles.boardTitle, { color: colors.text }]}>
+        {widget.title ?? `Logic Gate Symbols (${gates.join(', ')})`}
+      </Text>
+      <Svg width="100%" height={rows === 1 ? 150 : 240} viewBox={`0 0 ${W} ${H}`}>
+        {gates.map((g, i) => {
+          const col = i % cols;
+          const row = Math.floor(i / cols);
+          const ox = col * cellW;
+          const oy = row * cellH + 10;
+          const meta = gateMeta[g] ?? gateMeta.AND;
+          const hasBubble = g === 'NOT' || g === 'NAND' || g === 'NOR';
+          const isSingleIn = g === 'NOT';
+
+          return (
+            <React.Fragment key={`${g}-${i}`}>
+              {/* Title */}
+              <SvgText x={ox + 56} y={oy + 14} fontSize={10.5} fontWeight="bold" textAnchor="middle" fill={meta.color}>
+                {g} Gate
+              </SvgText>
+
+              {/* Input wires */}
+              {isSingleIn ? (
+                <>
+                  <Line x1={ox + 12} y1={oy + 52} x2={ox + 34} y2={oy + 52} stroke={meta.color} strokeWidth={2.2} />
+                  <SvgText x={ox + 8} y={oy + 55} fontSize={9} fontWeight="bold" fill={colors.textSecondary}>A</SvgText>
+                </>
+              ) : (
+                <>
+                  <Line x1={ox + 12} y1={oy + 40} x2={ox + 34} y2={oy + 40} stroke={meta.color} strokeWidth={2.2} />
+                  <Line x1={ox + 12} y1={oy + 64} x2={ox + 34} y2={oy + 64} stroke={meta.color} strokeWidth={2.2} />
+                  <SvgText x={ox + 7} y={oy + 43} fontSize={8.5} fontWeight="bold" fill={colors.textSecondary}>A</SvgText>
+                  <SvgText x={ox + 7} y={oy + 67} fontSize={8.5} fontWeight="bold" fill={colors.textSecondary}>B</SvgText>
+                </>
+              )}
+
+              {/* Gate IEEE Body */}
+              {(g === 'AND' || g === 'NAND') && (
+                <Path
+                  d={`M ${ox + 32} ${oy + 30} L ${ox + 54} ${oy + 30} A 22 22 0 0 1 ${ox + 54} ${oy + 74} L ${ox + 32} ${oy + 74} Z`}
+                  stroke={meta.color}
+                  strokeWidth={2.3}
+                  fill={meta.fill}
+                />
+              )}
+              {(g === 'OR' || g === 'NOR' || g === 'XOR') && (
+                <>
+                  {g === 'XOR' && (
+                    <Path
+                      d={`M ${ox + 26} ${oy + 30} Q ${ox + 38} ${oy + 52} ${ox + 26} ${oy + 74}`}
+                      stroke={meta.color}
+                      strokeWidth={2.2}
+                      fill="none"
+                    />
+                  )}
+                  <Path
+                    d={`M ${ox + 32} ${oy + 30} Q ${ox + 44} ${oy + 52} ${ox + 32} ${oy + 74} Q ${ox + 64} ${oy + 74} ${ox + 78} ${oy + 52} Q ${ox + 64} ${oy + 30} ${ox + 32} ${oy + 30} Z`}
+                    stroke={meta.color}
+                    strokeWidth={2.3}
+                    fill={meta.fill}
+                  />
+                </>
+              )}
+              {g === 'NOT' && (
+                <Polygon
+                  points={`${ox + 34},${oy + 32} ${ox + 34},${oy + 72} ${ox + 72},${oy + 52}`}
+                  stroke={meta.color}
+                  strokeWidth={2.3}
+                  fill={meta.fill}
+                />
+              )}
+
+              {/* Inversion Bubble */}
+              {hasBubble && (
+                <Circle
+                  cx={g === 'NOT' ? ox + 77 : ox + 82}
+                  cy={oy + 52}
+                  r={4.5}
+                  stroke={meta.color}
+                  strokeWidth={2}
+                  fill="#FFFFFF"
+                />
+              )}
+
+              {/* Output wire */}
+              <Line
+                x1={hasBubble ? (g === 'NOT' ? ox + 82 : ox + 87) : ox + 77}
+                y1={oy + 52}
+                x2={ox + 98}
+                y2={oy + 52}
+                stroke={meta.color}
+                strokeWidth={2.2}
+              />
+              <SvgText x={ox + 104} y={oy + 55} fontSize={9} fontWeight="bold" fill={colors.textSecondary}>Y</SvgText>
+
+              {/* Boolean Formula */}
+              <SvgText x={ox + 56} y={oy + 94} fontSize={9.5} fontWeight="bold" textAnchor="middle" fill={colors.text}>
+                {meta.formula}
+              </SvgText>
+            </React.Fragment>
+          );
+        })}
+      </Svg>
+      {widget.caption && <Text style={[styles.caption, { color: colors.purple }]}>{widget.caption}</Text>}
+    </View>
   );
 }
 

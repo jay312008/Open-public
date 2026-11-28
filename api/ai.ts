@@ -435,6 +435,46 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
           }
         }
 
+        // Parametric component upgrade: replace crude 4B raw-coordinate guesses with exact parametric renderers
+        // (configured dynamically with the EXACT gates or wave type the student asked about!)
+        if (asksVisual) {
+          const cur = Array.isArray(parsed.widgets) ? parsed.widgets : [];
+          if (/\b(logic\s+gate|and\s+gate|or\s+gate|not\s+gate|nand|nor|xor)\b/i.test(recentContext)) {
+            const hasGates = cur.some((w: unknown) => (w as { type?: string })?.type === 'logic_gates');
+            if (!hasGates) {
+              const mentioned = ['AND', 'OR', 'NOT', 'NAND', 'NOR', 'XOR'].filter((g) =>
+                new RegExp(`\\b${g}\\b`, 'i').test(recentContext)
+              );
+              const gates = mentioned.length > 0 ? mentioned : ['AND', 'OR', 'NOT'];
+              parsed.widgets = [
+                {
+                  type: 'logic_gates',
+                  title: `IEEE Logic Gate Symbols (${gates.join(', ')})`,
+                  gates,
+                  caption: 'Parametric IEEE symbols rendered for the exact gates discussed.',
+                },
+                ...cur.filter((w: unknown) => (w as { type?: string })?.type !== 'canvas_diagram'),
+              ];
+            }
+          } else if (/\b(transverse|longitudinal|wavelength|crest|trough|wave\s+speed|types\s+of\s+waves)\b/i.test(recentContext)) {
+            const hasWave = cur.some((w: unknown) => (w as { type?: string })?.type === 'wave');
+            if (!hasWave) {
+              const isLong = /\blongitudinal\b/i.test(question) && !/\btransverse\b/i.test(question);
+              parsed.widgets = [
+                {
+                  type: 'wave',
+                  title: isLong ? 'Interactive Longitudinal Wave' : 'Interactive Transverse Wave',
+                  variant: isLong ? 'longitudinal' : 'transverse',
+                  frequency: 2,
+                  amplitude: 34,
+                  caption: 'Adjust frequency and amplitude live to observe wavelength and wave height.',
+                },
+                ...cur.filter((w: unknown) => (w as { type?: string })?.type !== 'canvas_diagram'),
+              ];
+            }
+          }
+        }
+
         // Clean any leftover "I can't draw" apology sentence if a real visual widget is attached
         if (Array.isArray(parsed.widgets) && parsed.widgets.length > 0 && typeof parsed.text === 'string') {
           parsed.text = parsed.text
@@ -579,11 +619,11 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
             role: 'user',
             content:
               mode === 'continue'
-                ? `Write the NEXT FULL CONTINUATION CHAPTER of the ${level} ${subject} textbook notes on "${topic}". STRICTLY DO NOT repeat any already-covered sections: [${previousSections.join(', ')}]. Include: a 2-paragraph bridge introduction, 4 new objectives, 4 new key terms, 4 deeply explained subtopic sections (each 2-3 detailed paragraphs with real-world examples and formulas), 1 full 9-step worked example, examiner mistakes, 5 summary points, and 3 exam-standard practice exercises with solutions.`
-                : `Write COMPLETE, THOROUGH ${level} ${subject} school textbook notes on "${topic}" aligned strictly to ${level} syllabus depth. Include: (1) rich 2-paragraph introduction; (2) 4-5 learning objectives; (3) 5-6 thorough key terms & definitions; (4) 5 comprehensive subtopic sections where EVERY section has 2-3 detailed paragraphs with real-world examples and formulas on separate lines; (5) 1 complete 9-step worked example; (6) common mistakes & examiner warnings; (7) high-yield exam tip; (8) 5-6 summary points; (9) 4 practice exercises with full step-by-step solutions.`,
+                ? `Write the NEXT continuation chapter of the ${level} ${subject} notes on "${topic}". DO NOT repeat: [${previousSections.join(', ')}]. Include 3 brand-new detailed subtopics (2 clear paragraphs each), 1 worked example, and 2 practice exercises with solutions.`
+                : `Write clear, thorough ${level} ${subject} classroom notes on "${topic}" (fast, crisp Part 1 — student can tap Continue for deeper chapters). Include: 1-paragraph intro, 3 objectives, 4 key terms, 3 well-explained subtopics (2 clear paragraphs each with formulas on separate lines), 1 worked example, 1 exam tip, 3 summary points, and 2 practice exercises with solutions.`,
           },
         ],
-        2600,
+        1400,
         true
       );
       const cleaned = reply
