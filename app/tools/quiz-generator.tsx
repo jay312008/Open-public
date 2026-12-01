@@ -44,7 +44,7 @@ interface SavedQuizPack {
 export default function QuizGeneratorScreen() {
   const { colors } = useTheme();
   const router = useRouter();
-  const { profile, recordQuizCompletion, logStudyActivity } = useApp();
+  const { profile, learningMemory, updateLearningMemory, recordQuizCompletion, logStudyActivity } = useApp();
   const companion = getCompanionById(profile.companionId);
 
   const [viewMode, setViewMode] = useState<QuizViewMode>('setup');
@@ -54,6 +54,8 @@ export default function QuizGeneratorScreen() {
   const [level, setLevel] = useState<AcademicLevel>('O-Level');
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('Medium');
   const [count, setCount] = useState<number>(5);
+  const [timedExam, setTimedExam] = useState<boolean>(false);
+  const [secondsLeft, setSecondsLeft] = useState<number>(0);
 
   const [loading, setLoading] = useState(false);
   const [savedQuizzes, setSavedQuizzes] = useState<SavedQuizPack[]>([]);
@@ -104,10 +106,23 @@ export default function QuizGeneratorScreen() {
       setActiveQuiz(pack);
       persistQuizzes([pack, ...savedQuizzes].slice(0, 30));
       logStudyActivity(`Generated ${level} ${format} quiz (${res.data.length} Qs): ${subject} — ${topic}`);
+      if (timedExam) {
+        setSecondsLeft(Math.max(60, res.data.length * 60));
+      } else {
+        setSecondsLeft(0);
+      }
       // Cleanly transition to the dedicated Quiz Taking view (setup disappears!)
       setViewMode('taking');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const flagWeakTopicIfNeeded = (pct: number, quizTopic: string) => {
+    if (pct < 70 && quizTopic.trim() && !learningMemory.weakTopics.includes(quizTopic.trim())) {
+      updateLearningMemory({
+        weakTopics: [quizTopic.trim(), ...learningMemory.weakTopics].slice(0, 12),
+      });
     }
   };
 
@@ -117,10 +132,30 @@ export default function QuizGeneratorScreen() {
     const pct = Math.round((right / Math.max(1, activeQuiz.questions.length)) * 100);
     setCorrectCount(right);
     setFinalScorePct(pct);
+    flagWeakTopicIfNeeded(pct, `${activeQuiz.subject}: ${activeQuiz.topic}`);
     recordQuizCompletion(`${activeQuiz.topic}-${Date.now()}`, pct, `${activeQuiz.subject}: ${activeQuiz.topic}`);
     persistQuizzes(savedQuizzes.map((sq) => (sq.id === activeQuiz.id ? { ...sq, lastScore: pct } : sq)));
     setViewMode('results');
   };
+
+  // Countdown tick when Timed Exam Mode is active
+  useEffect(() => {
+    if (viewMode !== 'taking' || !timedExam || secondsLeft <= 0) return;
+    const t = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(t);
+          if (activeQuiz?.format === 'MCQ') {
+            handleSubmitMCQ();
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, timedExam, secondsLeft > 0]);
 
   const handleSubmitEssay = async () => {
     if (!activeQuiz || loading) return;
@@ -212,7 +247,11 @@ export default function QuizGeneratorScreen() {
             viewMode === 'setup'
               ? 'Quiz Generator'
               : viewMode === 'taking'
-                ? `${activeQuiz?.subject ?? 'Quiz'} (${activeQuiz?.questions.length ?? 0} Qs)`
+                ? `${activeQuiz?.subject ?? 'Quiz'} (${activeQuiz?.questions.length ?? 0} Qs)${
+                    timedExam && secondsLeft > 0
+                      ? ` · ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`
+                      : ''
+                  }`
                 : 'Quiz Results'
           }
         />
@@ -278,6 +317,26 @@ export default function QuizGeneratorScreen() {
                   >
                     <Text style={{ color: difficulty === d ? '#FFFFFF' : colors.text, fontWeight: '800', fontSize: 12 }}>
                       {d}
+                    </Text>
+                  </AnimatedPressable>
+                ))}
+              </View>
+
+              <Text style={[styles.label, { color: colors.textSecondary }]}>Exam Simulation Mode</Text>
+              <View style={styles.row}>
+                {(
+                  [
+                    { timed: false, label: 'Relaxed Study' },
+                    { timed: true, label: `Timed Exam (${count}m)` },
+                  ] as const
+                ).map((m) => (
+                  <AnimatedPressable
+                    key={m.label}
+                    onPress={() => setTimedExam(m.timed)}
+                    style={[styles.pill, { backgroundColor: timedExam === m.timed ? colors.purple : colors.surfaceMuted }]}
+                  >
+                    <Text style={{ color: timedExam === m.timed ? '#FFFFFF' : colors.text, fontWeight: '800', fontSize: 12 }}>
+                      {m.label}
                     </Text>
                   </AnimatedPressable>
                 ))}

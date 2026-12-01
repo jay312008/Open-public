@@ -109,6 +109,12 @@ export default function SettingsScreen() {
                 route: '/timetable' as const,
               },
               {
+                icon: 'timer-outline' as const,
+                title: 'Focus Study Timer',
+                sub: 'Pomodoro 15m / 25m / 50m distraction-free exam sprints',
+                route: '/tools/focus-timer' as const,
+              },
+              {
                 icon: 'person-outline' as const,
                 title: 'Account & Profile',
                 sub: `${profile.displayName} · @${profile.username}`,

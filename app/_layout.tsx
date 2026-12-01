@@ -33,6 +33,7 @@ function RootNavigator() {
         <Stack.Screen name="tools/ask-molly" />
         <Stack.Screen name="tools/live-teacher" />
         <Stack.Screen name="tools/teacher-settings" />
+        <Stack.Screen name="tools/focus-timer" />
         <Stack.Screen name="tools/exam-predictor" />
         <Stack.Screen name="tools/quiz-generator" />
         <Stack.Screen name="tools/book-analyzer" />
