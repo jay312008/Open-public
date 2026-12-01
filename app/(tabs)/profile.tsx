@@ -9,12 +9,13 @@ import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { CompanionAvatar } from '@/components/CompanionAvatar';
 import { StudentAvatar } from '@/components/StudentAvatar';
+import { ProfileSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 
 export default function ProfileScreen() {
   const { colors, reducedMotion } = useTheme();
-  const { profile, journeyPlan, badges, publicStudents, toggleFollowUser, conversations } = useApp();
+  const { hydrated, profile, journeyPlan, badges, publicStudents, toggleFollowUser, conversations } = useApp();
   const router = useRouter();
 
   const [socialModal, setSocialModal] = useState<'followers' | 'following' | null>(null);
@@ -35,6 +36,16 @@ export default function ProfileScreen() {
       { scale: avatarScale.value },
     ],
   }));
+
+  if (!hydrated) {
+    return (
+      <AppBackground>
+        <SafeAreaView style={styles.safe} edges={['top']}>
+          <ProfileSkeleton />
+        </SafeAreaView>
+      </AppBackground>
+    );
+  }
 
   const levels = journeyPlan?.levels ?? [];
   const totalLessons = levels.reduce((a, l) => a + l.lessons.length, 0);

@@ -8,17 +8,28 @@ import { AppBackground } from '@/components/AppBackground';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { LayeredFeatureCard } from '@/components/LayeredFeatureCard';
 import { StudentAvatar } from '@/components/StudentAvatar';
+import { HomeSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { CompanionAssets, getCompanionById, HomeCardAssets } from '@/constants/assets';
 
 export default function HomeScreen() {
   const { colors, isDark } = useTheme();
-  const { profile, journeyPlan, subjects, completedLessonIds, notifications, timetableSlots } = useApp();
+  const { hydrated, profile, journeyPlan, subjects, completedLessonIds, notifications, timetableSlots } = useApp();
   const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
   const router = useRouter();
   const [question, setQuestion] = useState('');
   const [focusExpanded, setFocusExpanded] = useState(false);
+
+  if (!hydrated) {
+    return (
+      <AppBackground>
+        <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+          <HomeSkeleton />
+        </SafeAreaView>
+      </AppBackground>
+    );
+  }
 
   const companion = getCompanionById(profile.companionId);
   const firstName = profile.displayName.split(' ')[0];

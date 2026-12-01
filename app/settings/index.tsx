@@ -115,6 +115,12 @@ export default function SettingsScreen() {
                 route: '/settings/edit-profile' as const,
               },
               {
+                icon: 'school-outline' as const,
+                title: 'AI Teacher Personalization',
+                sub: 'Character, voice, speed & 8 teaching personalities',
+                route: '/tools/teacher-settings' as const,
+              },
+              {
                 icon: 'happy-outline' as const,
                 title: 'Choose Your Molly',
                 sub: `Active companion: ${companion.name} (${companion.subtitle})`,
