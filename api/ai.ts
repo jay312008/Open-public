@@ -561,21 +561,40 @@ RULE: Default to 2D (sim_scene / scene_graph / 2D canvas) UNLESS the student spe
           {
             role: 'system',
             content:
-              'You are Molly, the Live Teacher tutor in LearnyMol. Return ONLY a raw JSON array (no markdown fences) of 4 to 5 progressive teaching steps with EXACT schema: [{ "id": "s1", "speechText": string, "durationMs": 4500, "boardElement": { "id": "b1", "type": "title"|"equation"|"step"|"note"|"diagram", "label": string, "content": string, "explanation": string, "highlight"?: string[] } }]. RULES: (1) Put Molly\'s spoken conversational explanation in "speechText" (1-2 clear sentences). (2) Put ONLY concise whiteboard math/steps (NO long paragraphs!) in "boardElement.content". (3) Put colored variable callouts like ["a = 2", "b = 5", "c = -3"] in "boardElement.highlight" when helpful. (4) Never use LaTeX backslashes or markdown asterisks — use clean Unicode (², ³, √, ±, →, ≠, π, Ω).',
+              'You are Molly, the Live Teacher tutor in LearnyMol. Return ONLY raw valid JSON object (no markdown fences) with EXACT schema: { "steps": [{ "id": "s1", "speechText": string, "durationMs": 4500, "boardElement": { "id": "b1", "type": "title"|"equation"|"step"|"note"|"diagram", "label": string, "content": string, "explanation": string, "highlight"?: string[] } }] }. RULES: (1) Include 4 to 5 progressive steps. (2) Put Molly\'s spoken conversational explanation in "speechText" (1-2 clear sentences). (3) Put ONLY concise whiteboard math/steps (NO long paragraphs!) in "boardElement.content". (4) Put colored variable callouts like ["a = 2", "b = 5", "c = -3"] in "boardElement.highlight" when helpful. (5) Never use LaTeX backslashes or markdown asterisks — use clean Unicode (², ³, √, ±, →, ≠, π, Ω).',
           },
           {
             role: 'user',
             content: `Create a progressive Live Teacher whiteboard lesson on: ${topic}. Step 1 states the problem/equation, Step 2 identifies key values or formula, Step 3 shows substitution/working, Step 4 simplifies, Step 5 gives the final answer.`,
           },
         ],
-        1500
+        1800,
+        true
       );
 
-      const cleaned = reply.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
-      const fb = cleaned.indexOf('[');
-      const lb = cleaned.lastIndexOf(']');
-      const rawArr = JSON.parse(fb >= 0 && lb > fb ? cleaned.slice(fb, lb + 1) : cleaned);
-      const list = Array.isArray(rawArr) ? rawArr : [];
+      const cleaned = reply
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/```$/i, '')
+        .trim()
+        .replace(/\\(?!["\\/bfnrtu])/g, '\\\\')
+        .replace(/,\s*([}\]])/g, '$1');
+      const firstBrace = cleaned.indexOf('{');
+      const firstBracket = cleaned.indexOf('[');
+      let rawParsed: unknown;
+      if (firstBracket >= 0 && (firstBrace < 0 || firstBracket < firstBrace)) {
+        const lastBracket = cleaned.lastIndexOf(']');
+        rawParsed = JSON.parse(lastBracket > firstBracket ? cleaned.slice(firstBracket, lastBracket + 1) : cleaned);
+      } else if (firstBrace >= 0) {
+        const lastBrace = cleaned.lastIndexOf('}');
+        rawParsed = JSON.parse(lastBrace > firstBrace ? cleaned.slice(firstBrace, lastBrace + 1) : cleaned);
+      } else {
+        rawParsed = JSON.parse(cleaned);
+      }
+      const list = Array.isArray(rawParsed)
+        ? rawParsed
+        : Array.isArray((rawParsed as { steps?: unknown[] })?.steps)
+          ? (rawParsed as { steps: unknown[] }).steps
+          : [];
       const normalized = list
         .filter((item: unknown) => item && typeof item === 'object')
         .map((item: Record<string, unknown>, idx: number) => {
