@@ -533,6 +533,83 @@ export default function LiveTeacherScreen() {
     }
   };
 
+  const [handsFree, setHandsFree] = useState(false);
+  const handsFreeRecRef = useRef<{ stop: () => void; abort: () => void } | null>(null);
+
+  const stopHandsFree = () => {
+    try {
+      handsFreeRecRef.current?.abort();
+    } catch {}
+    handsFreeRecRef.current = null;
+    setHandsFree(false);
+    setIsListening(false);
+  };
+
+  const toggleHandsFree = () => {
+    if (handsFree) {
+      stopHandsFree();
+      return;
+    }
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const SR =
+        (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
+          .SpeechRecognition ||
+        (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
+      if (!SR) {
+        Alert.alert(
+          'Hands-Free Unavailable',
+          'Your browser does not support continuous Web Speech Recognition. Use the text bar below to interrupt Molly live.'
+        );
+        return;
+      }
+      const rec = new SR() as {
+        lang: string;
+        continuous: boolean;
+        interimResults: boolean;
+        onstart: () => void;
+        onend: () => void;
+        onerror: () => void;
+        onresult: (ev: { resultIndex: number; results: { length: number; [i: number]: { isFinal: boolean; [j: number]: { transcript: string } } } }) => void;
+        start: () => void;
+        stop: () => void;
+        abort: () => void;
+      };
+      rec.lang = 'en-US';
+      rec.continuous = true;
+      rec.interimResults = false;
+      rec.onstart = () => {
+        setHandsFree(true);
+        setIsListening(true);
+      };
+      rec.onend = () => {
+        setIsListening(false);
+        setHandsFree(false);
+      };
+      rec.onerror = () => {
+        setIsListening(false);
+        setHandsFree(false);
+      };
+      rec.onresult = (ev) => {
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const res = ev.results[i];
+          if (res?.isFinal && res[0]?.transcript) {
+            const spoken = res[0].transcript.trim();
+            if (spoken.length >= 2) {
+              handleAskLiveQuestion(spoken);
+            }
+          }
+        }
+      };
+      handsFreeRecRef.current = rec;
+      rec.start();
+      return;
+    }
+    Alert.alert(
+      'Hands-Free Voice',
+      'Continuous hands-free voice interruption is active on Web/Chrome. On mobile builds, type your question or command below to interrupt Molly immediately.'
+    );
+  };
+
   const handleVoiceMic = () => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       const SR =
@@ -572,7 +649,7 @@ export default function LiveTeacherScreen() {
     }
     Alert.alert(
       'Voice Input',
-      'Type your question below to interrupt Molly live, or connect Google Gemini Live / OpenAI Realtime for native duplex voice.'
+      'Type your question below to interrupt Molly live, or use LearnyMol Web on Chrome for live microphone interruption.'
     );
   };
 
@@ -1115,20 +1192,40 @@ export default function LiveTeacherScreen() {
             onPress={handleVoiceMic}
             style={[
               styles.micBtn,
-              { backgroundColor: isListening ? colors.coral : colors.surfaceMint },
+              { backgroundColor: isListening && !handsFree ? colors.coral : colors.surfaceMint },
             ]}
-            accessibilityLabel="Speak to interrupt Molly"
+            accessibilityLabel="Tap to speak and interrupt Molly"
           >
             <Ionicons
-              name={isListening ? 'radio' : 'mic'}
+              name={isListening && !handsFree ? 'radio' : 'mic'}
               size={19}
-              color={isListening ? '#FFFFFF' : colors.mintDark}
+              color={isListening && !handsFree ? '#FFFFFF' : colors.mintDark}
+            />
+          </AnimatedPressable>
+          <AnimatedPressable
+            onPress={toggleHandsFree}
+            style={[
+              styles.micBtn,
+              { backgroundColor: handsFree ? colors.coral : colors.surfacePurpleSoft },
+            ]}
+            accessibilityLabel={handsFree ? 'Disable hands-free voice interruption' : 'Enable hands-free voice interruption'}
+          >
+            <Ionicons
+              name={handsFree ? 'ear' : 'ear-outline'}
+              size={18}
+              color={handsFree ? '#FFFFFF' : colors.purple}
             />
           </AnimatedPressable>
           <TextInput
             value={liveInput}
             onChangeText={setLiveInput}
-            placeholder={isListening ? 'Listening...' : 'Interrupt or ask Molly live on the board...'}
+            placeholder={
+              handsFree
+                ? 'Hands-Free ON · Speak anytime to interrupt Molly...'
+                : isListening
+                  ? 'Listening...'
+                  : 'Interrupt or ask Molly live on the board...'
+            }
             placeholderTextColor={colors.textMuted}
             style={[styles.liveInput, { color: colors.text }]}
             onSubmitEditing={() => handleAskLiveQuestion()}

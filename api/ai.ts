@@ -369,7 +369,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         String(parsed.heading ?? ''),
       ].join(' ');
       const asksVisual =
-        /\b(draw|diagram|visual|graph|sketch|illustrat|represent|show\s+me|symbol|dot[\s-]and[\s-]cross|shell|table|chart|plot|structure|where\s+is\s+the\s+(diagram|symbol|graph|visual|picture|drawing))\b/i.test(
+        /\b(draw|diagram|visual|graph|sketch|illustrat|represent|show\s+me|symbol|dot[\s-]and[\s-]cross|shell|table|chart|plot|structure|simulat|interactive|animat|slider|model|projectile|refraction|snell|pendulum|circuit|where\s+is\s+the\s+(diagram|symbol|graph|visual|picture|drawing|simulation))\b/i.test(
           question
         );
 
@@ -479,6 +479,15 @@ RULE: Default to 2D (sim_scene / scene_graph / 2D canvas) UNLESS the student spe
             const validList = sanitizeWidgets(rawList);
             if (validList.length > 0) {
               parsed.widgets = validList;
+              if (
+                typeof parsed.text === 'string' &&
+                /(cannot\s+(directly\s+)?(show|draw|display|render|create)|as\s+an\s+ai\s+text|text-based\s+ai)/i.test(
+                  parsed.text
+                )
+              ) {
+                parsed.text =
+                  'Here is an interactive visual simulation below. Adjust the controls to observe the cause-and-effect changes live, and ask me if you want to explore any part of it further!';
+              }
             }
           } catch {
             // non-fatal; written explanation still returned

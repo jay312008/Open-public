@@ -71,7 +71,7 @@ export default function SavedResourcesScreen() {
                     style={[styles.radarChip, { backgroundColor: 'rgba(255, 107, 74, 0.14)' }]}
                   >
                     <Text style={{ color: colors.coral, fontSize: 12, fontWeight: '800' }}>
-                      🎯 Fix: {topic}
+                      Fix: {topic}
                     </Text>
                   </AnimatedPressable>
                 ))}
@@ -169,7 +169,10 @@ export default function SavedResourcesScreen() {
                     onPress={() =>
                       router.push(
                         c.tool === 'live-teacher'
-                          ? ('/tools/live-teacher' as never)
+                          ? ({
+                              pathname: '/tools/live-teacher',
+                              params: { replayId: c.id },
+                            } as never)
                           : ({
                               pathname: '/tools/ask-molly',
                               params: { conversationId: c.id },
@@ -179,7 +182,7 @@ export default function SavedResourcesScreen() {
                     style={[styles.resumeBtn, { backgroundColor: colors.surfaceMint }]}
                   >
                     <Text style={{ color: colors.mintDark, fontSize: 12, fontWeight: '800' }}>
-                      Resume Session →
+                      {c.tool === 'live-teacher' && c.boardReplay ? 'Replay Live Board →' : 'Resume Session →'}
                     </Text>
                   </AnimatedPressable>
                 </View>
