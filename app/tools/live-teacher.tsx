@@ -13,7 +13,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import * as Speech from 'expo-speech';
 import Svg, { Line } from 'react-native-svg';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { CompanionAvatar } from '@/components/CompanionAvatar';
@@ -27,12 +26,16 @@ import { askMollyAI, generateLiveLessonSteps } from '@/lib/aiGateway';
 import { getCompanionById } from '@/constants/assets';
 import { LiveBoardElement, LiveLessonStep } from '@/types/models';
 import { LessonStateManager } from '@/services/teaching/LessonStateManager';
-import { formatSpeechForMath } from '@/services/voice/MathPronunciationHelper';
 import {
   buildPersonalityPromptContext,
   getPersonalityById,
   getVoiceById,
 } from '@/services/teaching/TeacherPersonalityConfig';
+import {
+  speakTextEngine,
+  stopSpeechEngine,
+  unlockSpeechEngine,
+} from '@/services/voice/WebAudioSpeech';
 
 type SemanticRole = 'question' | 'explanation' | 'formula' | 'example' | 'tip' | 'solution';
 
@@ -204,7 +207,7 @@ export default function LiveTeacherScreen() {
 
   useEffect(() => {
     return () => {
-      Speech.stop();
+      stopSpeechEngine();
       try {
         handsFreeRecRef.current?.abort();
       } catch {}
@@ -213,7 +216,7 @@ export default function LiveTeacherScreen() {
   }, []);
 
   const stopTeacherSpeech = () => {
-    Speech.stop();
+    stopSpeechEngine();
     setIsSpeaking(false);
   };
 
@@ -221,20 +224,18 @@ export default function LiveTeacherScreen() {
     rawText: string,
     opts?: { rateMultiplier?: number; onDone?: () => void; onError?: () => void }
   ) => {
-    setSpeechBubbleText(firstShortSentence(rawText));
-    const spoken = formatSpeechForMath(rawText);
     const activeSpeed = opts?.rateMultiplier ?? speedRef.current;
-    Speech.stop();
     setIsSpeaking(true);
-    Speech.speak(spoken, {
+    speakTextEngine(rawText, {
       language: voice.language,
       pitch: Math.max(0.75, Math.min(1.35, (voice.pitch + personality.defaultPitch) / 2)),
       rate: Math.min(1.5, Math.max(0.6, (personality.defaultRate + voice.rateOffset) * activeSpeed)),
+      onStart: () => setIsSpeaking(true),
+      onSentence: (sentence) => setSpeechBubbleText(sentence.length > 115 ? `${sentence.slice(0, 112)}...` : sentence),
       onDone: () => {
         setIsSpeaking(false);
         opts?.onDone?.();
       },
-      onStopped: () => setIsSpeaking(false),
       onError: () => {
         setIsSpeaking(false);
         opts?.onError?.();
@@ -290,26 +291,31 @@ export default function LiveTeacherScreen() {
     });
   };
 
-  const handleStartLesson = async () => {
+  const startProgressiveTopic = async (targetTopic: string) => {
+    unlockSpeechEngine();
     stopTeacherSpeech();
     if (timerRef.current) clearTimeout(timerRef.current);
+    setTopic(targetTopic);
     setTranscript([]);
     setBoardItems([]);
     setPracticeReady(false);
     setLoadingPlan(true);
     setTopicEditorOpen(false);
-    const activeTopic = topic.trim() || 'Quadratic Equations';
-    setSpeechBubbleText(`Preparing your visual board for ${activeTopic}...`);
+    setSpeechBubbleText(`Let's work through ${targetTopic} step by step!`);
     try {
-      const res = await generateLiveLessonSteps(activeTopic);
+      const res = await generateLiveLessonSteps(targetTopic);
       setSteps(res.data);
-      lessonManagerRef.current = new LessonStateManager(`live-${Date.now()}`, activeTopic);
+      lessonManagerRef.current = new LessonStateManager(`live-${Date.now()}`, targetTopic);
       setIsPlaying(true);
       setIsPaused(false);
-      speakStep(res.data, 0, activeTopic);
+      speakStep(res.data, 0, targetTopic);
     } finally {
       setLoadingPlan(false);
     }
+  };
+
+  const handleStartLesson = async () => {
+    await startProgressiveTopic(topic.trim() || 'Quadratic Equations');
   };
 
   const handlePauseOrInterrupt = () => {
@@ -320,6 +326,7 @@ export default function LiveTeacherScreen() {
   };
 
   const handleResume = () => {
+    unlockSpeechEngine();
     if (steps.length === 0) return;
     setIsPlaying(true);
     setIsPaused(false);
@@ -328,6 +335,7 @@ export default function LiveTeacherScreen() {
   };
 
   const handleStepNav = (delta: number) => {
+    unlockSpeechEngine();
     if (steps.length === 0) return;
     handlePauseOrInterrupt();
     const target = Math.max(0, Math.min(steps.length - 1, currentStepIdx + delta));
@@ -337,12 +345,14 @@ export default function LiveTeacherScreen() {
   };
 
   const handleTapBoardItem = (item: BoardVisualItem) => {
+    unlockSpeechEngine();
     handlePauseOrInterrupt();
     setHighlightedId(item.id);
     speakTeacherText(item.explanation, { rateMultiplier: speedRef.current });
   };
 
   const handleAskLiveQuestion = async (promptOverride?: string) => {
+    unlockSpeechEngine();
     const q = (promptOverride ?? liveInput).trim();
     if (!q || answeringLive) return;
     handlePauseOrInterrupt();
@@ -394,20 +404,29 @@ export default function LiveTeacherScreen() {
       return;
     }
 
+    // If the student asks to teach/solve a topic or equation, run a progressive step-by-step board lesson!
+    if (
+      boardItems.length === 0 ||
+      /^(teach|solve|explain|show\s+me\s+how\s+to\s+solve|work\s+out)\b/i.test(q)
+    ) {
+      await startProgressiveTopic(q);
+      return;
+    }
+
     setAnsweringLive(true);
-    setSpeechBubbleText(`Great question! Let me show you on the board...`);
+    setSpeechBubbleText(`Great question! Let me show you...`);
     try {
       const personalityPrompt = buildPersonalityPromptContext(teacherConfig);
       const res = await askMollyAI(`${personalityPrompt}\nStudent interrupted during "${topic}": ${q}`, topic);
+      // Keep the board crisp: equation or 1 short line ONLY — spoken explanation goes in the floating bubble!
       const conciseBoardText =
         res.data.equation ||
-        res.data.steps?.map((s, i) => `${i + 1}. ${s.title}: ${s.detail}`).join('\n') ||
-        firstShortSentence(res.data.text);
+        (res.data.steps?.[0] ? `${res.data.steps[0].title}` : firstShortSentence(res.data.text));
 
       const ansItem: BoardVisualItem = {
         id: `ans-${Date.now()}`,
         role: res.data.equation ? 'formula' : 'solution',
-        label: res.data.heading ?? 'Live Clarification',
+        label: res.data.heading ?? 'Board Note',
         content: conciseBoardText,
         explanation: res.data.text,
         widgets: res.data.widgets,
@@ -703,73 +722,96 @@ export default function LiveTeacherScreen() {
           boardItems.map((item, idx) => {
             const style = getBadgeColors(item.role, isDark);
             const isActive = highlightedId === item.id;
+            const isSolution = item.role === 'solution';
             return (
-              <AnimatedPressable
-                key={item.id}
-                onPress={() => handleTapBoardItem(item)}
-                style={[
-                  styles.boardItem,
-                  {
-                    backgroundColor: isActive ? (isDark ? 'rgba(245,158,11,0.16)' : '#FEF9C3') : style.bg,
-                    borderColor: isActive ? '#F59E0B' : style.accent,
-                    borderWidth: isActive ? 2 : 1,
-                  },
-                ]}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-                    <Ionicons name={style.icon} size={14} color={isActive ? '#D97706' : style.accent} />
-                    <Text style={{ fontSize: 11, fontWeight: '900', color: isActive ? '#D97706' : style.accent }}>
-                      STEP {idx + 1} · {item.label.toUpperCase()}
-                    </Text>
-                  </View>
-                  {isActive && (
-                    <View style={{ backgroundColor: '#F59E0B', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
-                      <Text style={{ fontSize: 9, fontWeight: '900', color: '#FFFFFF' }}>ACTIVE</Text>
-                    </View>
-                  )}
-                </View>
-
-                {/* Crisp mathematical/visual working — NOT a wall of spoken transcript */}
-                <Text
+              <View key={item.id} style={{ alignItems: 'center', gap: 4 }}>
+                {idx > 0 && (
+                  <Ionicons
+                    name="arrow-down"
+                    size={16}
+                    color={isActive ? '#EC4899' : isDark ? '#64748B' : '#94A3B8'}
+                  />
+                )}
+                <AnimatedPressable
+                  onPress={() => handleTapBoardItem(item)}
                   style={[
-                    styles.boardMathText,
-                    { color: isDark ? '#F8FAFC' : '#1E1B18' },
+                    styles.boardItem,
+                    isSolution
+                      ? {
+                          backgroundColor: isDark ? 'rgba(22,163,74,0.28)' : '#65C466',
+                          borderColor: '#16A34A',
+                          borderWidth: 1.5,
+                          alignSelf: 'stretch',
+                        }
+                      : {
+                          backgroundColor: isActive
+                            ? isDark
+                              ? 'rgba(236,72,153,0.12)'
+                              : 'rgba(254,240,138,0.35)'
+                            : 'transparent',
+                          borderColor: isActive ? '#EC4899' : 'transparent',
+                          borderWidth: isActive ? 1.5 : 0,
+                          alignSelf: 'stretch',
+                        },
                   ]}
                 >
-                  {item.content}
-                </Text>
+                  <Text
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: '800',
+                      color: isSolution ? '#FFFFFF' : isActive ? '#DB2777' : style.accent,
+                      textAlign: 'center',
+                      letterSpacing: 0.3,
+                    }}
+                  >
+                    {item.label}
+                  </Text>
 
-                {/* Colored Highlight Pills (e.g. a = 2, b = 5, c = -3) */}
-                {item.highlight && item.highlight.length > 0 && (
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-                    {item.highlight.map((h, hIdx) => {
-                      const pillColors = ['#FDE047', '#67E8F9', '#FDBA74', '#86EFAC'];
-                      return (
-                        <View
-                          key={`${item.id}-h-${hIdx}`}
-                          style={{
-                            backgroundColor: pillColors[hIdx % pillColors.length],
-                            paddingHorizontal: 8,
-                            paddingVertical: 3,
-                            borderRadius: 8,
-                          }}
-                        >
-                          <Text style={{ fontSize: 12, fontWeight: '900', color: '#1E293B' }}>{h}</Text>
-                        </View>
-                      );
-                    })}
-                  </View>
-                )}
+                  {/* Crisp mathematical/visual working directly on the graph paper */}
+                  <Text
+                    style={[
+                      styles.boardMathText,
+                      {
+                        color: isSolution ? '#FFFFFF' : isDark ? '#F8FAFC' : '#1E1B18',
+                        textAlign: 'center',
+                        fontSize: item.role === 'formula' || isSolution ? 18 : 16,
+                      },
+                    ]}
+                  >
+                    {item.content}
+                  </Text>
 
-                {item.widgets && item.widgets.length > 0 && (
-                  <View style={{ marginTop: 8, gap: 8 }}>
-                    {item.widgets.map((w, wIdx) => (
-                      <ChatVisualWidget key={`${item.id}-w-${wIdx}`} widget={w} />
-                    ))}
-                  </View>
-                )}
-              </AnimatedPressable>
+                  {/* Colored Highlight Pills (e.g. a = 2, b = 5, c = -3) */}
+                  {item.highlight && item.highlight.length > 0 && (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 4 }}>
+                      {item.highlight.map((h, hIdx) => {
+                        const pillColors = ['#FDE047', '#67E8F9', '#FDBA74', '#86EFAC'];
+                        return (
+                          <View
+                            key={`${item.id}-h-${hIdx}`}
+                            style={{
+                              backgroundColor: pillColors[hIdx % pillColors.length],
+                              paddingHorizontal: 10,
+                              paddingVertical: 3,
+                              borderRadius: 8,
+                            }}
+                          >
+                            <Text style={{ fontSize: 13, fontWeight: '900', color: '#1E293B' }}>{h}</Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+
+                  {item.widgets && item.widgets.length > 0 && (
+                    <View style={{ marginTop: 8, gap: 8 }}>
+                      {item.widgets.map((w, wIdx) => (
+                        <ChatVisualWidget key={`${item.id}-w-${wIdx}`} widget={w} />
+                      ))}
+                    </View>
+                  )}
+                </AnimatedPressable>
+              </View>
             );
           })
         )}

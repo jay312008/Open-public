@@ -3,7 +3,6 @@ import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import * as Speech from 'expo-speech';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
@@ -19,6 +18,11 @@ import {
   TeacherConfig,
   TeacherPersonalityId,
 } from '@/services/teaching/TeacherPersonalityConfig';
+import {
+  speakTextEngine,
+  stopSpeechEngine,
+  unlockSpeechEngine,
+} from '@/services/voice/WebAudioSpeech';
 
 export default function TeacherSettingsScreen() {
   const { colors } = useTheme();
@@ -37,18 +41,18 @@ export default function TeacherSettingsScreen() {
     vId: string = draft.voiceId,
     spd: number = draft.speakingSpeed
   ) => {
+    unlockSpeechEngine();
     const p = getPersonalityById(pId);
     const v = getVoiceById(vId);
-    Speech.stop();
-    Speech.speak(p.previewLine, {
+    speakTextEngine(p.previewLine, {
       language: v.language,
-      pitch: Math.max(0.7, Math.min(1.4, (v.pitch + p.defaultPitch) / 2)),
+      pitch: Math.max(0.75, Math.min(1.35, (v.pitch + p.defaultPitch) / 2)),
       rate: Math.max(0.65, Math.min(1.5, (p.defaultRate + v.rateOffset) * spd)),
     });
   };
 
   const handleSave = () => {
-    Speech.stop();
+    stopSpeechEngine();
     const finalCfg: TeacherConfig = { ...draft, onboardingCompleted: true };
     updateTeacherConfig(finalCfg);
     setCompanion(finalCfg.characterId);

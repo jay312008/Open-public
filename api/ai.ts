@@ -408,8 +408,15 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
           })
           .filter(Boolean)
           .filter((w: unknown) => {
-            const obj = w as { type?: string; expression?: string; primitives?: unknown[] };
+            const obj = w as { type?: string; title?: string; expression?: string; primitives?: unknown[] };
             if (obj?.type === 'sim_scene') return true;
+            if (obj?.type === 'scene_graph') {
+              const title = String(obj.title ?? '').toLowerCase();
+              if (/parabola|quadratic|polynomial|linear\s+graph|function\s+graph|curve/i.test(title)) {
+                return false;
+              }
+              return true;
+            }
             if (obj?.type === 'canvas_diagram') {
               return Array.isArray(obj.primitives) && obj.primitives.length >= 2;
             }
