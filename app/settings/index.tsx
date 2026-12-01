@@ -127,6 +127,12 @@ export default function SettingsScreen() {
                 route: '/tools/teacher-settings' as const,
               },
               {
+                icon: 'sparkles-outline' as const,
+                title: 'Replay Welcome Onboarding',
+                sub: 'Revisit the 4-step student setup wizard',
+                route: '/onboarding' as const,
+              },
+              {
                 icon: 'happy-outline' as const,
                 title: 'Choose Your Molly',
                 sub: `Active companion: ${companion.name} (${companion.subtitle})`,

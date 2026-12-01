@@ -78,7 +78,7 @@ const INITIAL_PROFILE: StudentProfile = {
   credits: Number.isFinite(DEFAULT_CREDITS) ? DEFAULT_CREDITS : 250,
   followers: ['stu-amaka', 'stu-kevin'],
   following: ['stu-amaka'],
-  onboardingComplete: true,
+  onboardingComplete: false,
 };
 
 function computeLevel(xp: number): { level: number; levelTitle: string } {

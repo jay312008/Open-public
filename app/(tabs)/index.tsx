@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,7 +21,13 @@ export default function HomeScreen() {
   const [question, setQuestion] = useState('');
   const [focusExpanded, setFocusExpanded] = useState(false);
 
-  if (!hydrated) {
+  useEffect(() => {
+    if (hydrated && !profile.onboardingComplete) {
+      router.replace('/onboarding' as never);
+    }
+  }, [hydrated, profile.onboardingComplete, router]);
+
+  if (!hydrated || !profile.onboardingComplete) {
     return (
       <AppBackground>
         <SafeAreaView style={{ flex: 1 }} edges={['top']}>
