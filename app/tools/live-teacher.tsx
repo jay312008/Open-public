@@ -2,35 +2,52 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
-  PanResponder,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Speech from 'expo-speech';
-import Svg, { Path } from 'react-native-svg';
-import { AppBackground } from '@/components/AppBackground';
-import { BrandHeader } from '@/components/BrandHeader';
+import Svg, { Line } from 'react-native-svg';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { CompanionAvatar } from '@/components/CompanionAvatar';
-import { useTheme } from '@/theme/ThemeContext';
-import { useApp } from '@/store/AppContext';
-import { askMollyAI, generateLiveLessonSteps, isLiveAIGatewayConfigured } from '@/lib/aiGateway';
 import { ChatVisualWidget, ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
 import { CodeSandboxModal } from '@/components/visuals/CodeSandboxModal';
+import { PracticeWorkspaceModal } from '@/components/teaching/PracticeWorkspaceModal';
+import { LiveBoardSkeleton } from '@/components/SkeletonLoader';
+import { useTheme } from '@/theme/ThemeContext';
+import { useApp } from '@/store/AppContext';
+import { askMollyAI, generateLiveLessonSteps } from '@/lib/aiGateway';
 import { getCompanionById } from '@/constants/assets';
 import { LiveBoardElement, LiveLessonStep } from '@/types/models';
 import { LessonStateManager } from '@/services/teaching/LessonStateManager';
 import { formatSpeechForMath } from '@/services/voice/MathPronunciationHelper';
+import {
+  buildPersonalityPromptContext,
+  getPersonalityById,
+  getVoiceById,
+} from '@/services/teaching/TeacherPersonalityConfig';
+
+type SemanticRole = 'question' | 'explanation' | 'formula' | 'example' | 'tip' | 'solution';
+
+interface BoardVisualItem {
+  id: string;
+  role: SemanticRole;
+  label: string;
+  content: string;
+  explanation: string;
+  highlight?: string[];
+  widgets?: ChatWidgetSpec[];
+}
 
 function VoiceWaveIndicator({ active, color }: { active: boolean; color: string }) {
-  const bars = useRef([0, 1, 2, 3, 4].map(() => new Animated.Value(0.3))).current;
+  const bars = useRef([0, 1, 2, 3].map(() => new Animated.Value(0.3))).current;
 
   useEffect(() => {
     if (!active) {
@@ -40,47 +57,27 @@ function VoiceWaveIndicator({ active, color }: { active: boolean; color: string 
     const loops = bars.map((bar, idx) =>
       Animated.loop(
         Animated.sequence([
-          Animated.delay(idx * 90),
-          Animated.timing(bar, {
-            toValue: 1,
-            duration: 280 + idx * 45,
-            useNativeDriver: false,
-          }),
-          Animated.timing(bar, {
-            toValue: 0.25,
-            duration: 280 + idx * 45,
-            useNativeDriver: false,
-          }),
+          Animated.delay(idx * 85),
+          Animated.timing(bar, { toValue: 1, duration: 260 + idx * 40, useNativeDriver: false }),
+          Animated.timing(bar, { toValue: 0.25, duration: 260 + idx * 40, useNativeDriver: false }),
         ])
       )
     );
     loops.forEach((l) => l.start());
-    return () => {
-      loops.forEach((l) => l.stop());
-    };
+    return () => loops.forEach((l) => l.stop());
   }, [active, bars]);
 
   if (!active) return null;
-
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 2.5,
-        height: 16,
-        paddingHorizontal: 6,
-      }}
-      accessibilityLabel="Molly is speaking"
-    >
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2.5, height: 14 }}>
       {bars.map((val, i) => (
         <Animated.View
           key={i}
           style={{
-            width: 3,
+            width: 2.5,
             borderRadius: 2,
             backgroundColor: color,
-            height: val.interpolate({ inputRange: [0, 1], outputRange: [4, 15] }),
+            height: val.interpolate({ inputRange: [0, 1], outputRange: [4, 13] }),
           }}
         />
       ))}
@@ -88,52 +85,21 @@ function VoiceWaveIndicator({ active, color }: { active: boolean; color: string 
   );
 }
 
-type BoardSurfaceId = 'white' | 'dark' | 'blue' | 'cream' | 'mint';
-type DrawTool = 'pen' | 'highlighter' | 'eraser';
-type SemanticRole = 'question' | 'explanation' | 'formula' | 'example' | 'tip' | 'solution';
-
-interface CanvasStroke {
-  id: string;
-  d: string;
-  color: string;
-  width: number;
-  opacity: number;
-  author: 'student' | 'molly';
+function GraphPaperGrid({ isDark }: { isDark: boolean }) {
+  const stroke = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(180,150,130,0.16)';
+  const cols = Array.from({ length: 18 }, (_, i) => i * 24);
+  const rows = Array.from({ length: 26 }, (_, i) => i * 24);
+  return (
+    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
+      {cols.map((x) => (
+        <Line key={`v-${x}`} x1={x} y1={0} x2={x} y2={700} stroke={stroke} strokeWidth={1} />
+      ))}
+      {rows.map((y) => (
+        <Line key={`h-${y}`} x1={0} y1={y} x2={500} y2={y} stroke={stroke} strokeWidth={1} />
+      ))}
+    </Svg>
+  );
 }
-
-interface SemanticBoardCard {
-  id: string;
-  role: SemanticRole;
-  label: string;
-  content: string;
-  explanation: string;
-  widgets?: ChatWidgetSpec[];
-}
-
-const BOARD_SURFACES: {
-  id: BoardSurfaceId;
-  label: string;
-  swatch: string;
-  bg: string;
-  border: string;
-  grid: string;
-  isDarkSurface: boolean;
-}[] = [
-  { id: 'white', label: 'White', swatch: '#FFFFFF', bg: '#FFFFFF', border: '#E2E8F0', grid: '#F1F5F9', isDarkSurface: false },
-  { id: 'dark', label: 'Dark', swatch: '#16241E', bg: '#16241E', border: '#2E473B', grid: '#1F332B', isDarkSurface: true },
-  { id: 'blue', label: 'Blue', swatch: '#132743', bg: '#132743', border: '#264975', grid: '#1B365C', isDarkSurface: true },
-  { id: 'cream', label: 'Cream', swatch: '#FFF8EA', bg: '#FFF8EA', border: '#E8D7B9', grid: '#F5EAD4', isDarkSurface: false },
-  { id: 'mint', label: 'Mint', swatch: '#EEFBF3', bg: '#EEFBF3', border: '#C7EBD5', grid: '#DCF5E6', isDarkSurface: false },
-];
-
-const PEN_COLORS = [
-  { id: 'auto', label: 'Ink', light: '#1E2430', dark: '#F8FAFC' },
-  { id: 'coral', label: 'Coral', light: '#EF4444', dark: '#FF7B6B' },
-  { id: 'blue', label: 'Blue', light: '#2563EB', dark: '#60A5FA' },
-  { id: 'green', label: 'Mint', light: '#16A34A', dark: '#4ADE80' },
-  { id: 'purple', label: 'Purple', light: '#7C3AED', dark: '#C084FC' },
-  { id: 'gold', label: 'Amber', light: '#D97706', dark: '#FBBF24' },
-];
 
 function mapElementTypeToRole(el: LiveBoardElement): SemanticRole {
   const lbl = el.label.toLowerCase();
@@ -145,69 +111,71 @@ function mapElementTypeToRole(el: LiveBoardElement): SemanticRole {
   return 'explanation';
 }
 
-function getSemanticStyle(role: SemanticRole, isDarkSurface: boolean) {
-  const map: Record<
-    SemanticRole,
-    { tag: string; colorLight: string; colorDark: string; bgLight: string; bgDark: string; icon: keyof typeof Ionicons.glyphMap }
-  > = {
-    question: { tag: 'QUESTION', colorLight: '#2563EB', colorDark: '#60A5FA', bgLight: '#EFF6FF', bgDark: 'rgba(59,130,246,0.16)', icon: 'help-circle' },
-    explanation: { tag: 'EXPLANATION', colorLight: '#1E293B', colorDark: '#E2E8F0', bgLight: '#F8FAFC', bgDark: 'rgba(255,255,255,0.08)', icon: 'book-outline' },
-    formula: { tag: 'FORMULA', colorLight: '#7C3AED', colorDark: '#C4B5FD', bgLight: '#F5F3FF', bgDark: 'rgba(139,92,246,0.2)', icon: 'calculator-outline' },
-    example: { tag: 'EXAMPLE', colorLight: '#B45309', colorDark: '#FCD34D', bgLight: '#FFFBEB', bgDark: 'rgba(245,158,11,0.18)', icon: 'bulb-outline' },
-    tip: { tag: 'PRO TIP', colorLight: '#15803D', colorDark: '#86EFAC', bgLight: '#F0FDF4', bgDark: 'rgba(34,197,94,0.18)', icon: 'sparkles-outline' },
-    solution: { tag: 'SOLUTION', colorLight: '#E11D48', colorDark: '#FDA4AF', bgLight: '#FFF1F2', bgDark: 'rgba(244,63,94,0.2)', icon: 'checkmark-circle-outline' },
+function getBadgeColors(role: SemanticRole, isDark: boolean) {
+  const map: Record<SemanticRole, { accent: string; bg: string; icon: keyof typeof Ionicons.glyphMap }> = {
+    question: { accent: '#2563EB', bg: isDark ? 'rgba(37,99,235,0.18)' : '#EFF6FF', icon: 'help-circle' },
+    explanation: { accent: '#475569', bg: isDark ? 'rgba(255,255,255,0.07)' : '#F8FAFC', icon: 'bulb-outline' },
+    formula: { accent: '#7C3AED', bg: isDark ? 'rgba(124,58,237,0.2)' : '#F5F3FF', icon: 'calculator-outline' },
+    example: { accent: '#D97706', bg: isDark ? 'rgba(217,119,6,0.18)' : '#FFFBEB', icon: 'create-outline' },
+    tip: { accent: '#16A34A', bg: isDark ? 'rgba(22,163,74,0.18)' : '#F0FDF4', icon: 'sparkles-outline' },
+    solution: { accent: '#15803D', bg: isDark ? 'rgba(22,163,74,0.24)' : '#DCFCE7', icon: 'checkmark-circle' },
   };
-  const cfg = map[role];
-  return {
-    tag: cfg.tag,
-    icon: cfg.icon,
-    accent: isDarkSurface ? cfg.colorDark : cfg.colorLight,
-    cardBg: isDarkSurface ? cfg.bgDark : cfg.bgLight,
-    textColor: isDarkSurface ? '#F8FAFC' : '#1E2430',
-  };
+  return map[role];
+}
+
+function firstShortSentence(text: string): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  const match = clean.match(/^[^.!?]+[.!?]/);
+  const sentence = match ? match[0] : clean;
+  return sentence.length > 115 ? `${sentence.slice(0, 112)}...` : sentence;
 }
 
 export default function LiveTeacherScreen() {
-  const { colors } = useTheme();
-  const { profile, saveConversation, conversations } = useApp();
+  const { colors, isDark } = useTheme();
+  const router = useRouter();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height && width >= 640;
+
+  const { hydrated, profile, teacherConfig, saveConversation, conversations } = useApp();
   const { replayId } = useLocalSearchParams<{ replayId?: string }>();
-  const companion = getCompanionById(profile.companionId);
+
+  const activeCompanionId = teacherConfig.characterId || profile.companionId;
+  const companion = getCompanionById(activeCompanionId);
+  const personality = getPersonalityById(teacherConfig.personalityId);
+  const voice = getVoiceById(teacherConfig.voiceId);
 
   const [topic, setTopic] = useState('Quadratic Equations');
+  const [topicEditorOpen, setTopicEditorOpen] = useState(false);
   const [codeSandboxOpen, setCodeSandboxOpen] = useState(false);
-  const [boardSurfaceId, setBoardSurfaceId] = useState<BoardSurfaceId>('white');
-  const [writeMode, setWriteMode] = useState<'pen' | 'type'>('pen');
-  const [drawTool, setDrawTool] = useState<DrawTool>('pen');
-  const [penColorId, setPenColorId] = useState<string>('blue');
-  const [strokeWidth, setStrokeWidth] = useState<number>(3);
-  const [drawMode, setDrawMode] = useState<boolean>(true);
-  const [strokes, setStrokes] = useState<CanvasStroke[]>([]);
-  const [redoStack, setRedoStack] = useState<CanvasStroke[]>([]);
-  const [activePath, setActivePath] = useState<string>('');
-  const [typedBoardText, setTypedBoardText] = useState<string>('');
-  const [typedBoardRole, setTypedBoardRole] = useState<SemanticRole>('formula');
+  const [practiceOpen, setPracticeOpen] = useState(false);
+  const [practiceQuestion, setPracticeQuestion] = useState(
+    'Solve 2x² + 5x − 3 = 0 using the quadratic formula. Show your values for a, b, c and each step.'
+  );
+  const [practiceReady, setPracticeReady] = useState(false);
 
   const [loadingPlan, setLoadingPlan] = useState(false);
   const [steps, setSteps] = useState<LiveLessonStep[]>([]);
-  const [boardCards, setBoardCards] = useState<SemanticBoardCard[]>([]);
+  const [boardItems, setBoardItems] = useState<BoardVisualItem[]>([]);
   const [currentStepIdx, setCurrentStepIdx] = useState(-1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [selectedCard, setSelectedCard] = useState<SemanticBoardCard | null>(null);
+  const [speechBubbleText, setSpeechBubbleText] = useState(
+    'Tap Teach to start a live step-by-step whiteboard lesson!'
+  );
   const [transcript, setTranscript] = useState<string[]>([]);
-  const [speed, setSpeed] = useState<number>(1.0);
-  const speedRef = useRef<number>(1.0);
-  const [highlightedStepId, setHighlightedStepId] = useState<string | null>(null);
+  const [speed, setSpeed] = useState<number>(teacherConfig.speakingSpeed || 1.0);
+  const speedRef = useRef<number>(teacherConfig.speakingSpeed || 1.0);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const lessonManagerRef = useRef<LessonStateManager | null>(null);
 
-  // Live conversation bar
+  // Live voice & interruption controls
   const [liveInput, setLiveInput] = useState('');
   const [answeringLive, setAnsweringLive] = useState(false);
   const [isListening, setIsListening] = useState(false);
-
+  const [handsFree, setHandsFree] = useState(false);
+  const handsFreeRecRef = useRef<{ stop: () => void; abort: () => void } | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const currentPathRef = useRef<string>('');
 
   // Hydrate saved whiteboard replay if opened via replayId
   useEffect(() => {
@@ -218,7 +186,7 @@ export default function LiveTeacherScreen() {
     setSpeed(saved.boardReplay.speed || 1.0);
     speedRef.current = saved.boardReplay.speed || 1.0;
     setSteps(saved.boardReplay.steps || []);
-    setBoardCards(
+    setBoardItems(
       (saved.boardReplay.cards || []).map((c) => ({
         id: c.id,
         role: (c.role as SemanticRole) || 'explanation',
@@ -229,86 +197,20 @@ export default function LiveTeacherScreen() {
       }))
     );
     setTranscript(saved.messages.map((m) => m.text));
+    setSpeechBubbleText('Loaded your saved Live Board! Tap any step or press Play to review.');
     setIsPaused(true);
     setCurrentStepIdx(Math.max(0, (saved.boardReplay.steps?.length ?? 1) - 1));
   }, [replayId, conversations]);
 
-  const surface = useMemo(
-    () => BOARD_SURFACES.find((s) => s.id === boardSurfaceId) ?? BOARD_SURFACES[0],
-    [boardSurfaceId]
-  );
-
-  const resolvedPenColor = useMemo(() => {
-    const found = PEN_COLORS.find((c) => c.id === penColorId) ?? PEN_COLORS[0];
-    return surface.isDarkSurface ? found.dark : found.light;
-  }, [penColorId, surface.isDarkSurface]);
-
-  // Keep latest drawing config in refs for PanResponder
-  const drawCfgRef = useRef({
-    drawMode,
-    drawTool,
-    resolvedPenColor,
-    strokeWidth,
-    surfaceBg: surface.bg,
-  });
-  drawCfgRef.current = {
-    drawMode,
-    drawTool,
-    resolvedPenColor,
-    strokeWidth,
-    surfaceBg: surface.bg,
-  };
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => drawCfgRef.current.drawMode,
-        onMoveShouldSetPanResponder: () => drawCfgRef.current.drawMode,
-        onPanResponderGrant: (evt) => {
-          if (!drawCfgRef.current.drawMode) return;
-          const { locationX, locationY } = evt.nativeEvent;
-          const start = `M ${locationX.toFixed(1)} ${locationY.toFixed(1)}`;
-          currentPathRef.current = start;
-          setActivePath(start);
-        },
-        onPanResponderMove: (evt) => {
-          if (!drawCfgRef.current.drawMode) return;
-          const { locationX, locationY } = evt.nativeEvent;
-          const next = `${currentPathRef.current} L ${locationX.toFixed(1)} ${locationY.toFixed(1)}`;
-          currentPathRef.current = next;
-          setActivePath(next);
-        },
-        onPanResponderRelease: () => {
-          if (!drawCfgRef.current.drawMode || !currentPathRef.current) return;
-          const cfg = drawCfgRef.current;
-          const isEraser = cfg.drawTool === 'eraser';
-          const isHighlighter = cfg.drawTool === 'highlighter';
-          const finished: CanvasStroke = {
-            id: `stroke-${Date.now()}-${Math.random()}`,
-            d: currentPathRef.current,
-            color: isEraser ? cfg.surfaceBg : cfg.resolvedPenColor,
-            width: isEraser ? 20 : isHighlighter ? 14 : cfg.strokeWidth,
-            opacity: isHighlighter ? 0.34 : 1,
-            author: 'student',
-          };
-          setStrokes((prev) => [...prev, finished]);
-          currentPathRef.current = '';
-          setActivePath('');
-        },
-      }),
-    []
-  );
-
   useEffect(() => {
     return () => {
       Speech.stop();
+      try {
+        handsFreeRecRef.current?.abort();
+      } catch {}
       if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, []);
-
-  // Keep the freehand board clean by default — dynamic graphs, rulers, and diagrams
-  // are rendered from real AI widget specs instead of any hardcoded parabola!
-  const addMollySketchForStep = (_stepIdx: number, _topicName: string) => {};
 
   const stopTeacherSpeech = () => {
     Speech.stop();
@@ -319,21 +221,20 @@ export default function LiveTeacherScreen() {
     rawText: string,
     opts?: { rateMultiplier?: number; onDone?: () => void; onError?: () => void }
   ) => {
+    setSpeechBubbleText(firstShortSentence(rawText));
     const spoken = formatSpeechForMath(rawText);
     const activeSpeed = opts?.rateMultiplier ?? speedRef.current;
     Speech.stop();
     setIsSpeaking(true);
     Speech.speak(spoken, {
-      language: 'en-US',
-      pitch: 1.02,
-      rate: Math.min(1.5, Math.max(0.6, 0.98 * activeSpeed)),
+      language: voice.language,
+      pitch: Math.max(0.75, Math.min(1.35, (voice.pitch + personality.defaultPitch) / 2)),
+      rate: Math.min(1.5, Math.max(0.6, (personality.defaultRate + voice.rateOffset) * activeSpeed)),
       onDone: () => {
         setIsSpeaking(false);
         opts?.onDone?.();
       },
-      onStopped: () => {
-        setIsSpeaking(false);
-      },
+      onStopped: () => setIsSpeaking(false),
       onError: () => {
         setIsSpeaking(false);
         opts?.onError?.();
@@ -346,26 +247,32 @@ export default function LiveTeacherScreen() {
       setIsPlaying(false);
       setIsPaused(false);
       setIsSpeaking(false);
-      setHighlightedStepId(null);
+      setHighlightedId(null);
+      if (teacherConfig.autoPracticeQuestion) {
+        setPracticeQuestion(
+          `Now try one yourself on "${topicName}": write down the formula, substitute your values step by step, and submit to ${companion.name} for marking!`
+        );
+        setPracticeReady(true);
+        setSpeechBubbleText(
+          'Great work! Tap the + button on the board to try a practice question yourself.'
+        );
+      }
       return;
     }
     const step = stepList[idx];
     setCurrentStepIdx(idx);
-    setHighlightedStepId(step.boardElement.id);
+    setHighlightedId(step.boardElement.id);
     setTranscript((prev) => [...prev, step.speechText]);
-    const card: SemanticBoardCard = {
+    const item: BoardVisualItem = {
       id: step.boardElement.id,
       role: mapElementTypeToRole(step.boardElement),
       label: step.boardElement.label,
       content: step.boardElement.content,
       explanation: step.boardElement.explanation,
+      highlight: step.boardElement.highlight,
       widgets: step.boardElement.widgets,
     };
-    setBoardCards((prev) => {
-      if (prev.some((c) => c.id === card.id)) return prev;
-      return [...prev, card];
-    });
-    addMollySketchForStep(idx, topicName);
+    setBoardItems((prev) => (prev.some((c) => c.id === item.id) ? prev : [...prev, item]));
 
     const activeSpeed = speedRef.current;
     speakTeacherText(step.speechText, {
@@ -373,7 +280,7 @@ export default function LiveTeacherScreen() {
       onDone: () => {
         timerRef.current = setTimeout(() => {
           speakStep(stepList, idx + 1, topicName);
-        }, Math.max(300, 700 / activeSpeed));
+        }, Math.max(300, 650 / activeSpeed));
       },
       onError: () => {
         timerRef.current = setTimeout(() => {
@@ -386,12 +293,13 @@ export default function LiveTeacherScreen() {
   const handleStartLesson = async () => {
     stopTeacherSpeech();
     if (timerRef.current) clearTimeout(timerRef.current);
-    setSelectedCard(null);
     setTranscript([]);
-    setBoardCards([]);
-    setStrokes((prev) => prev.filter((s) => s.author === 'student'));
+    setBoardItems([]);
+    setPracticeReady(false);
     setLoadingPlan(true);
+    setTopicEditorOpen(false);
     const activeTopic = topic.trim() || 'Quadratic Equations';
+    setSpeechBubbleText(`Preparing your visual board for ${activeTopic}...`);
     try {
       const res = await generateLiveLessonSteps(activeTopic);
       setSteps(res.data);
@@ -419,20 +327,27 @@ export default function LiveTeacherScreen() {
     speakStep(steps, nextIdx, topic.trim() || 'Quadratic Equations');
   };
 
-  const handleTapBoardCard = (card: SemanticBoardCard) => {
+  const handleStepNav = (delta: number) => {
+    if (steps.length === 0) return;
     handlePauseOrInterrupt();
-    setSelectedCard(card);
-    speakTeacherText(card.explanation, { rateMultiplier: speedRef.current });
+    const target = Math.max(0, Math.min(steps.length - 1, currentStepIdx + delta));
+    setIsPlaying(true);
+    setIsPaused(false);
+    speakStep(steps, target, topic.trim() || 'Quadratic Equations');
   };
 
-  // Live interruptible question to Molly while on the board
+  const handleTapBoardItem = (item: BoardVisualItem) => {
+    handlePauseOrInterrupt();
+    setHighlightedId(item.id);
+    speakTeacherText(item.explanation, { rateMultiplier: speedRef.current });
+  };
+
   const handleAskLiveQuestion = async (promptOverride?: string) => {
     const q = (promptOverride ?? liveInput).trim();
     if (!q || answeringLive) return;
     handlePauseOrInterrupt();
     setLiveInput('');
 
-    // Check for interactive teaching commands or step reference
     const cmd = LessonStateManager.classifyCommand(q);
     const stepRef = LessonStateManager.parseStepReference(q);
 
@@ -441,113 +356,79 @@ export default function LiveTeacherScreen() {
       setSpeed(nextSpeed);
       speedRef.current = nextSpeed;
       lessonManagerRef.current?.setSpeed(nextSpeed);
-      speakTeacherText(`Slowing down the teaching pace to ${nextSpeed}x for you.`, {
-        rateMultiplier: nextSpeed,
-      });
+      speakTeacherText(`Slowing down to ${nextSpeed}x for you.`, { rateMultiplier: nextSpeed });
       return;
     }
-
     if (cmd === 'continue') {
       handleResume();
       return;
     }
-
     if (cmd === 'restart') {
       lessonManagerRef.current?.restart();
       setCurrentStepIdx(0);
-      setBoardCards([]);
+      setBoardItems([]);
       setIsPlaying(true);
       setIsPaused(false);
       speakStep(steps, 0, topic);
       return;
     }
-
-    if (cmd === 'repeat') {
-      if (currentStepIdx >= 0 && currentStepIdx < steps.length) {
-        setIsPlaying(true);
-        setIsPaused(false);
-        speakStep(steps, currentStepIdx, topic);
-      }
-      return;
-    }
-
-    if (cmd === 'back') {
-      const prevIdx = Math.max(0, currentStepIdx - 1);
-      setCurrentStepIdx(prevIdx);
+    if (cmd === 'repeat' && currentStepIdx >= 0 && currentStepIdx < steps.length) {
       setIsPlaying(true);
       setIsPaused(false);
-      speakStep(steps, prevIdx, topic);
+      speakStep(steps, currentStepIdx, topic);
       return;
     }
-
+    if (cmd === 'back') {
+      handleStepNav(-1);
+      return;
+    }
     if (stepRef !== undefined && stepRef >= 0 && stepRef < steps.length) {
       lessonManagerRef.current?.interrupt(q, stepRef);
       setCurrentStepIdx(stepRef);
-      setHighlightedStepId(steps[stepRef].boardElement.id);
-      setIsPlaying(false);
-      setIsPaused(true);
-
+      setHighlightedId(steps[stepRef].boardElement.id);
       const targetStep = steps[stepRef];
-      const reExplanation = `Looking back at Step ${stepRef + 1} (${targetStep.boardElement.label}): ${targetStep.boardElement.explanation}. Notice how this step is essential for the solution. Whenever you are ready to continue, say "continue"!`;
-
-      speakTeacherText(reExplanation, { rateMultiplier: speedRef.current });
+      speakTeacherText(
+        `Looking back at Step ${stepRef + 1} (${targetStep.boardElement.label}): ${targetStep.boardElement.explanation}`,
+        { rateMultiplier: speedRef.current }
+      );
       return;
     }
 
     setAnsweringLive(true);
-    const qCard: SemanticBoardCard = {
-      id: `q-${Date.now()}`,
-      role: 'question',
-      label: 'You Asked',
-      content: q,
-      explanation: `Student question: ${q}`,
-    };
-    setBoardCards((prev) => [...prev, qCard]);
-
+    setSpeechBubbleText(`Great question! Let me show you on the board...`);
     try {
-      const res = await askMollyAI(q, topic);
-      const formattedBody = [
-        res.data.text,
-        res.data.equation ? `Formula: ${res.data.equation}` : '',
-        res.data.steps?.length
-          ? res.data.steps.map((s, i) => `${i + 1}. ${s.title}: ${s.detail}`).join('\n')
-          : '',
-        res.data.example ? `Example: ${res.data.example}` : '',
-        res.data.tip ? `Tip: ${res.data.tip}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n\n');
-      const ansCard: SemanticBoardCard = {
+      const personalityPrompt = buildPersonalityPromptContext(teacherConfig);
+      const res = await askMollyAI(`${personalityPrompt}\nStudent interrupted during "${topic}": ${q}`, topic);
+      const conciseBoardText =
+        res.data.equation ||
+        res.data.steps?.map((s, i) => `${i + 1}. ${s.title}: ${s.detail}`).join('\n') ||
+        firstShortSentence(res.data.text);
+
+      const ansItem: BoardVisualItem = {
         id: `ans-${Date.now()}`,
         role: res.data.equation ? 'formula' : 'solution',
-        label: res.data.heading ?? (res.data.equation ? 'Molly · Formula & Answer' : 'Molly · Live Answer'),
-        content: formattedBody,
+        label: res.data.heading ?? 'Live Clarification',
+        content: conciseBoardText,
         explanation: res.data.text,
         widgets: res.data.widgets,
       };
-      setBoardCards((prev) => [...prev, ansCard]);
-      setTranscript((prev) => [...prev, `You: ${q}`, `Molly: ${res.data.text}`]);
+      setBoardItems((prev) => [...prev, ansItem]);
+      setHighlightedId(ansItem.id);
+      setTranscript((prev) => [...prev, `You: ${q}`, `${companion.name}: ${res.data.text}`]);
       speakTeacherText(res.data.text, { rateMultiplier: speedRef.current });
     } finally {
       setAnsweringLive(false);
     }
   };
 
-  const [handsFree, setHandsFree] = useState(false);
-  const handsFreeRecRef = useRef<{ stop: () => void; abort: () => void } | null>(null);
-
-  const stopHandsFree = () => {
-    try {
-      handsFreeRecRef.current?.abort();
-    } catch {}
-    handsFreeRecRef.current = null;
-    setHandsFree(false);
-    setIsListening(false);
-  };
-
   const toggleHandsFree = () => {
     if (handsFree) {
-      stopHandsFree();
+      try {
+        handsFreeRecRef.current?.abort();
+      } catch {}
+      handsFreeRecRef.current = null;
+      setHandsFree(false);
+      setIsListening(false);
       return;
     }
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -556,10 +437,7 @@ export default function LiveTeacherScreen() {
           .SpeechRecognition ||
         (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
       if (!SR) {
-        Alert.alert(
-          'Hands-Free Unavailable',
-          'Your browser does not support continuous Web Speech Recognition. Use the text bar below to interrupt Molly live.'
-        );
+        Alert.alert('Hands-Free Unavailable', 'Your browser does not support continuous Web Speech Recognition.');
         return;
       }
       const rec = new SR() as {
@@ -574,7 +452,7 @@ export default function LiveTeacherScreen() {
         stop: () => void;
         abort: () => void;
       };
-      rec.lang = 'en-US';
+      rec.lang = voice.language;
       rec.continuous = true;
       rec.interimResults = false;
       rec.onstart = () => {
@@ -582,21 +460,18 @@ export default function LiveTeacherScreen() {
         setIsListening(true);
       };
       rec.onend = () => {
-        setIsListening(false);
         setHandsFree(false);
+        setIsListening(false);
       };
       rec.onerror = () => {
-        setIsListening(false);
         setHandsFree(false);
+        setIsListening(false);
       };
       rec.onresult = (ev) => {
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          const res = ev.results[i];
-          if (res?.isFinal && res[0]?.transcript) {
-            const spoken = res[0].transcript.trim();
-            if (spoken.length >= 2) {
-              handleAskLiveQuestion(spoken);
-            }
+          const r = ev.results[i];
+          if (r?.isFinal && r[0]?.transcript?.trim()) {
+            handleAskLiveQuestion(r[0].transcript.trim());
           }
         }
       };
@@ -604,10 +479,7 @@ export default function LiveTeacherScreen() {
       rec.start();
       return;
     }
-    Alert.alert(
-      'Hands-Free Voice',
-      'Continuous hands-free voice interruption is active on Web/Chrome. On mobile builds, type your question or command below to interrupt Molly immediately.'
-    );
+    Alert.alert('Hands-Free Voice', 'Continuous voice barge-in is available on Web/Chrome. Type below on mobile.');
   };
 
   const handleVoiceMic = () => {
@@ -617,10 +489,7 @@ export default function LiveTeacherScreen() {
           .SpeechRecognition ||
         (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
       if (!SR) {
-        Alert.alert(
-          'Voice Input Unavailable',
-          'Your browser does not support Web Speech Recognition. Type your question below to interrupt Molly live.'
-        );
+        Alert.alert('Voice Unavailable', 'Type your question below to interrupt Molly live.');
         return;
       }
       handlePauseOrInterrupt();
@@ -633,28 +502,23 @@ export default function LiveTeacherScreen() {
         onresult: (ev: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void;
         start: () => void;
       };
-      rec.lang = 'en-US';
+      rec.lang = voice.language;
       rec.interimResults = false;
       rec.onstart = () => setIsListening(true);
       rec.onend = () => setIsListening(false);
       rec.onerror = () => setIsListening(false);
       rec.onresult = (ev) => {
         const spoken = ev.results?.[0]?.[0]?.transcript;
-        if (spoken) {
-          handleAskLiveQuestion(spoken);
-        }
+        if (spoken) handleAskLiveQuestion(spoken);
       };
       rec.start();
       return;
     }
-    Alert.alert(
-      'Voice Input',
-      'Type your question below to interrupt Molly live, or use LearnyMol Web on Chrome for live microphone interruption.'
-    );
+    Alert.alert('Voice Input', 'Type your question below to interrupt Molly live, or use LearnyMol Web on Chrome.');
   };
 
   const handleSaveSession = () => {
-    if (boardCards.length === 0) return;
+    if (boardItems.length === 0) return;
     const snap = lessonManagerRef.current?.state;
     saveConversation({
       id: `live-${Date.now()}`,
@@ -666,13 +530,13 @@ export default function LiveTeacherScreen() {
         id: `m-${i}`,
         role: t.startsWith('You:') ? 'user' : 'assistant',
         text: t,
-        widgets: boardCards[i]?.widgets,
+        widgets: boardItems[i]?.widgets,
         createdAt: `Step ${i + 1}`,
       })),
       boardReplay: {
         version: (snap?.versions?.length ?? 0) + 1,
         speed: speedRef.current,
-        cards: boardCards.map((c) => ({
+        cards: boardItems.map((c) => ({
           id: c.id,
           role: c.role,
           label: c.label,
@@ -683,708 +547,616 @@ export default function LiveTeacherScreen() {
         steps,
       },
     });
-    Alert.alert('Saved', 'Full whiteboard lesson & visual replay saved to Saved Resources.');
+    Alert.alert('Saved', 'Live Board lesson saved to Saved & History for replay.');
   };
 
-  return (
-    <AppBackground>
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <BrandHeader showBack title={`${companion.name} Live Board`} />
+  if (!hydrated) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: isDark ? '#14171F' : '#FBE4E1' }}>
+        <LiveBoardSkeleton />
+      </SafeAreaView>
+    );
+  }
 
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-          {/* Honest AI Engine Status */}
-          <View
-            style={[
-              styles.modePill,
-              { backgroundColor: isLiveAIGatewayConfigured ? colors.surfaceMint : colors.surfaceBlueSoft },
-            ]}
+  const totalSteps = Math.max(steps.length, 1);
+  const displayStepNum = currentStepIdx >= 0 ? currentStepIdx + 1 : 0;
+  const activeStepLabel =
+    currentStepIdx >= 0 && steps[currentStepIdx]
+      ? steps[currentStepIdx].boardElement.label
+      : topic;
+  const progressPct = steps.length > 0 ? Math.min(100, Math.round((displayStepNum / totalSteps) * 100)) : 0;
+
+  const pageBg = isDark ? '#14171F' : '#FBE4E1';
+  const boardBg = isDark ? '#1B202C' : '#FFFBF5';
+  const boardBorder = isDark ? '#2E3648' : '#EFE1D6';
+
+  const SpeechLayer = (
+    <View style={isLandscape ? styles.speechLayerLandscape : styles.speechLayerPortrait}>
+      <View
+        style={[
+          styles.speechBubble,
+          {
+            backgroundColor: isDark ? '#252B3B' : '#FFFFFF',
+            borderColor: isDark ? '#3B4256' : '#F1D9D5',
+          },
+        ]}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+          <Text style={{ fontSize: 10.5, fontWeight: '800', color: colors.coral }}>
+            {companion.name} · {personality.name.replace(' Teacher', '')}
+          </Text>
+          <VoiceWaveIndicator active={isSpeaking} color={colors.coral} />
+        </View>
+        <Text style={[styles.speechText, { color: colors.text }]} numberOfLines={3}>
+          {speechBubbleText}
+        </Text>
+      </View>
+      <AnimatedPressable
+        onPress={() => router.push('/tools/teacher-settings' as never)}
+        accessibilityLabel="Teacher settings"
+      >
+        <CompanionAvatar
+          companionId={activeCompanionId}
+          mood={isSpeaking ? 'happy' : loadingPlan ? 'thinking' : 'default'}
+          size={50}
+        />
+      </AnimatedPressable>
+    </View>
+  );
+
+  const BoardLayer = (
+    <View style={[styles.boardShell, { backgroundColor: boardBg, borderColor: boardBorder }]}>
+      <GraphPaperGrid isDark={isDark} />
+
+      {/* Compact Board Top Strip */}
+      <View style={styles.boardTopStrip}>
+        <AnimatedPressable
+          onPress={() => setTopicEditorOpen((v) => !v)}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}
+        >
+          <Text style={[styles.boardTitle, { color: isDark ? '#F8FAFC' : '#1E1B18' }]} numberOfLines={1}>
+            {topic}
+          </Text>
+          <Ionicons name="pencil" size={13} color={colors.textMuted} />
+        </AnimatedPressable>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          {steps.length > 0 && (
+            <>
+              <AnimatedPressable onPress={() => handleStepNav(-1)} style={[styles.boardMiniBtn, { backgroundColor: colors.surfaceMuted }]}>
+                <Ionicons name="play-skip-back" size={12} color={colors.text} />
+              </AnimatedPressable>
+              <AnimatedPressable
+                onPress={isPlaying ? handlePauseOrInterrupt : handleResume}
+                style={[styles.boardMiniBtn, { backgroundColor: colors.coral }]}
+              >
+                <Ionicons name={isPlaying ? 'pause' : 'play'} size={12} color="#FFFFFF" />
+              </AnimatedPressable>
+              <AnimatedPressable onPress={() => handleStepNav(1)} style={[styles.boardMiniBtn, { backgroundColor: colors.surfaceMuted }]}>
+                <Ionicons name="play-skip-forward" size={12} color={colors.text} />
+              </AnimatedPressable>
+            </>
+          )}
+          <AnimatedPressable
+            onPress={handleStartLesson}
+            disabled={loadingPlan}
+            style={[styles.teachChip, { backgroundColor: colors.coral }]}
           >
-            <Ionicons
-              name={isSpeaking ? 'volume-high' : 'radio'}
-              size={14}
-              color={isSpeaking ? colors.coral : isLiveAIGatewayConfigured ? colors.mintDark : colors.blue}
-            />
-            <Text
-              style={[
-                styles.modeText,
-                { color: isSpeaking ? colors.coral : isLiveAIGatewayConfigured ? colors.mintDark : colors.blue },
-              ]}
-            >
-              {isSpeaking
-                ? `${companion.name} is teaching live (${speed}x) · Tap Mic or Type to interrupt`
-                : isLiveAIGatewayConfigured
-                  ? 'Live AI Visual Classroom · Tap Mic or Type to Interrupt Live'
-                  : 'Interactive Canvas & Speech Prototype (Connect Vercel / Gemini Live for real-time audio)'}
+            <Ionicons name="play" size={11} color="#FFFFFF" />
+            <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>
+              {loadingPlan ? '...' : steps.length > 0 ? 'Replay' : 'Teach'}
             </Text>
-            <VoiceWaveIndicator active={isSpeaking} color={colors.coral} />
-          </View>
-
-          {/* Compact Topic + Companion Row */}
-          <View style={[styles.topicRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <CompanionAvatar companionId={profile.companionId} size={46} />
-            <TextInput
-              value={topic}
-              onChangeText={setTopic}
-              placeholder="Lesson topic (e.g. Quadratic Equations)"
-              placeholderTextColor={colors.textMuted}
-              style={[styles.topicInput, { color: colors.text }]}
-            />
-            <AnimatedPressable
-              onPress={handleStartLesson}
-              disabled={loadingPlan}
-              style={[styles.startPill, { backgroundColor: colors.coral }]}
-            >
-              <Ionicons name="play" size={14} color="#FFFFFF" />
-              <Text style={styles.startPillText}>{loadingPlan ? '...' : 'Teach'}</Text>
+          </AnimatedPressable>
+          {boardItems.length > 0 && (
+            <AnimatedPressable onPress={handleSaveSession} style={[styles.boardMiniBtn, { backgroundColor: colors.surfacePurpleSoft }]}>
+              <Ionicons name="bookmark" size={12} color={colors.purple} />
             </AnimatedPressable>
+          )}
+        </View>
+      </View>
+
+      {topicEditorOpen && (
+        <View style={[styles.topicEditorRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <TextInput
+            value={topic}
+            onChangeText={setTopic}
+            placeholder="Enter any topic (e.g. Quadratic Equations, Human Heart, Ohm's Law)..."
+            placeholderTextColor={colors.textMuted}
+            style={{ flex: 1, fontSize: 13.5, fontWeight: '700', color: colors.text }}
+            onSubmitEditing={handleStartLesson}
+          />
+          <AnimatedPressable onPress={handleStartLesson} style={[styles.teachChip, { backgroundColor: colors.coral }]}>
+            <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' }}>Go</Text>
+          </AnimatedPressable>
+        </View>
+      )}
+
+      {/* Visual Teaching Elements on the Graph-Paper Board */}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 14, paddingBottom: 72, gap: 12 }}
+        showsVerticalScrollIndicator={false}
+      >
+        {!teacherConfig.onboardingCompleted && boardItems.length === 0 && (
+          <AnimatedPressable
+            onPress={() => router.push('/tools/teacher-settings?onboarding=1' as never)}
+            style={[styles.onboardingBanner, { backgroundColor: colors.surfacePurpleSoft, borderColor: colors.purple }]}
+          >
+            <Ionicons name="sparkles" size={16} color={colors.purple} />
+            <Text style={{ flex: 1, fontSize: 12.5, fontWeight: '700', color: colors.text }}>
+              First time here? Personalize your AI teacher&apos;s character, voice &amp; personality →
+            </Text>
+          </AnimatedPressable>
+        )}
+
+        {boardItems.length === 0 ? (
+          <View style={styles.emptyBoard}>
+            <Ionicons name="easel-outline" size={38} color={colors.coral} />
+            <Text style={{ fontSize: 16, fontWeight: '900', color: colors.text, textAlign: 'center' }}>
+              Ready to Teach: {topic}
+            </Text>
+            <Text style={{ fontSize: 13, color: colors.textSecondary, textAlign: 'center', lineHeight: 19 }}>
+              Tap Teach above — {companion.name} will speak in the floating bubble while writing clean equations, diagrams, and step-by-step highlights on this board.
+            </Text>
+          </View>
+        ) : (
+          boardItems.map((item, idx) => {
+            const style = getBadgeColors(item.role, isDark);
+            const isActive = highlightedId === item.id;
+            return (
+              <AnimatedPressable
+                key={item.id}
+                onPress={() => handleTapBoardItem(item)}
+                style={[
+                  styles.boardItem,
+                  {
+                    backgroundColor: isActive ? (isDark ? 'rgba(245,158,11,0.16)' : '#FEF9C3') : style.bg,
+                    borderColor: isActive ? '#F59E0B' : style.accent,
+                    borderWidth: isActive ? 2 : 1,
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                    <Ionicons name={style.icon} size={14} color={isActive ? '#D97706' : style.accent} />
+                    <Text style={{ fontSize: 11, fontWeight: '900', color: isActive ? '#D97706' : style.accent }}>
+                      STEP {idx + 1} · {item.label.toUpperCase()}
+                    </Text>
+                  </View>
+                  {isActive && (
+                    <View style={{ backgroundColor: '#F59E0B', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                      <Text style={{ fontSize: 9, fontWeight: '900', color: '#FFFFFF' }}>ACTIVE</Text>
+                    </View>
+                  )}
+                </View>
+
+                {/* Crisp mathematical/visual working — NOT a wall of spoken transcript */}
+                <Text
+                  style={[
+                    styles.boardMathText,
+                    { color: isDark ? '#F8FAFC' : '#1E1B18' },
+                  ]}
+                >
+                  {item.content}
+                </Text>
+
+                {/* Colored Highlight Pills (e.g. a = 2, b = 5, c = -3) */}
+                {item.highlight && item.highlight.length > 0 && (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                    {item.highlight.map((h, hIdx) => {
+                      const pillColors = ['#FDE047', '#67E8F9', '#FDBA74', '#86EFAC'];
+                      return (
+                        <View
+                          key={`${item.id}-h-${hIdx}`}
+                          style={{
+                            backgroundColor: pillColors[hIdx % pillColors.length],
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                            borderRadius: 8,
+                          }}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: '900', color: '#1E293B' }}>{h}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+
+                {item.widgets && item.widgets.length > 0 && (
+                  <View style={{ marginTop: 8, gap: 8 }}>
+                    {item.widgets.map((w, wIdx) => (
+                      <ChatVisualWidget key={`${item.id}-w-${wIdx}`} widget={w} />
+                    ))}
+                  </View>
+                )}
+              </AnimatedPressable>
+            );
+          })
+        )}
+      </ScrollView>
+
+      {/* Floating + Practice Workspace Button */}
+      <AnimatedPressable
+        onPress={() => {
+          handlePauseOrInterrupt();
+          setPracticeOpen(true);
+        }}
+        style={[styles.fabPractice, { backgroundColor: colors.coral }]}
+        accessibilityLabel="Open Student Practice Workspace"
+      >
+        <Ionicons name="add" size={24} color="#FFFFFF" />
+        {practiceReady && <View style={styles.fabDot} />}
+      </AnimatedPressable>
+    </View>
+  );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: pageBg }}>
+      <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
+        {/* Compact Reference-Style Header */}
+        <View style={styles.header}>
+          <AnimatedPressable
+            onPress={() => router.back()}
+            style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="chevron-back" size={20} color={colors.text} />
+          </AnimatedPressable>
+
+          <View style={styles.headerCenter}>
+            <Text style={[styles.headerTitle, { color: isDark ? '#F8FAFC' : '#5B3232' }]} numberOfLines={1}>
+              {companion.name} Live Board
+            </Text>
+            <View style={styles.livePill}>
+              <Ionicons name="radio" size={11} color="#166534" />
+              <Text style={styles.livePillText}>LIVE</Text>
+            </View>
           </View>
 
-          {/* Workspace Modes: Freehand Pen | Type on Board | Code Sandbox */}
-          <View style={[styles.toolbarCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <View style={{ flexDirection: 'row', gap: 6 }}>
-              {(
-                [
-                  { id: 'pen', label: 'Freehand', icon: 'brush-outline' },
-                  { id: 'type', label: 'Type Board', icon: 'text-outline' },
-                ] as const
-              ).map((m) => {
-                const active = writeMode === m.id;
-                return (
-                  <AnimatedPressable
-                    key={m.id}
-                    onPress={() => {
-                      setWriteMode(m.id);
-                      setDrawMode(m.id === 'pen');
-                    }}
-                    style={{
-                      flex: 1,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 5,
-                      paddingVertical: 8,
-                      borderRadius: 12,
-                      backgroundColor: active ? colors.coral : colors.surfaceMuted,
-                    }}
-                  >
-                    <Ionicons name={m.icon} size={14} color={active ? '#FFFFFF' : colors.text} />
-                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: active ? '#FFFFFF' : colors.text }}>
-                      {m.label}
-                    </Text>
-                  </AnimatedPressable>
-                );
-              })}
+          <AnimatedPressable
+            onPress={() => router.push('/tools/teacher-settings' as never)}
+            style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
+            accessibilityLabel="Teacher settings and personalization"
+          >
+            <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
+          </AnimatedPressable>
+        </View>
+
+        {/* Step Progress Row */}
+        <View style={styles.progressWrap}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={{ fontSize: 12.5, fontWeight: '700', color: isDark ? '#E2E8F0' : '#4A2C2A' }} numberOfLines={1}>
+              {steps.length > 0
+                ? `Step ${displayStepNum} of ${totalSteps}: ${activeStepLabel}`
+                : `Topic: ${topic}`}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 4 }}>
+              {[0.75, 1.0, 1.25, 1.5].map((s) => (
+                <AnimatedPressable
+                  key={s}
+                  onPress={() => {
+                    setSpeed(s);
+                    speedRef.current = s;
+                    lessonManagerRef.current?.setSpeed(s);
+                  }}
+                  style={{
+                    paddingHorizontal: 5,
+                    paddingVertical: 2,
+                    borderRadius: 6,
+                    backgroundColor: speed === s ? colors.coral : 'transparent',
+                  }}
+                >
+                  <Text style={{ fontSize: 10, fontWeight: '800', color: speed === s ? '#FFFFFF' : colors.textSecondary }}>
+                    {s}x
+                  </Text>
+                </AnimatedPressable>
+              ))}
+            </View>
+          </View>
+          <View style={[styles.progressTrack, { backgroundColor: isDark ? '#2A3040' : '#FFFFFF' }]}>
+            <View style={[styles.progressFill, { width: `${progressPct}%`, backgroundColor: '#F26B7A' }]} />
+          </View>
+        </View>
+
+        {/* Responsive Main Area: Portrait vs Landscape */}
+        {isLandscape ? (
+          <View style={styles.landscapeBody}>
+            <View style={{ flex: 7 }}>{BoardLayer}</View>
+            <View style={{ flex: 3, gap: 10, justifyContent: 'space-between' }}>
+              {SpeechLayer}
               <AnimatedPressable
                 onPress={() => setCodeSandboxOpen(true)}
-                style={{
-                  flex: 1,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 5,
-                  paddingVertical: 8,
-                  borderRadius: 12,
-                  backgroundColor: colors.surfacePurpleSoft,
-                }}
+                style={[styles.sideAction, { backgroundColor: colors.surfacePurpleSoft }]}
               >
-                <Ionicons name="code-slash-outline" size={14} color={colors.purple} />
-                <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.purple }}>
-                  Code Lab
-                </Text>
+                <Ionicons name="code-slash" size={15} color={colors.purple} />
+                <Text style={{ fontSize: 12, fontWeight: '800', color: colors.purple }}>Code Lab</Text>
               </AnimatedPressable>
             </View>
-            <CodeSandboxModal
-              visible={codeSandboxOpen}
-              onClose={() => setCodeSandboxOpen(false)}
-              initialTitle={`${topic || 'Interactive'} — Visual Code Sandbox`}
-            />
-
-            <View style={styles.toolRow}>
-              <Text style={[styles.toolSectionLbl, { color: colors.textSecondary }]}>Board:</Text>
-              <View style={styles.swatchRow}>
-                {BOARD_SURFACES.map((s) => {
-                  const active = s.id === boardSurfaceId;
-                  return (
-                    <AnimatedPressable
-                      key={s.id}
-                      onPress={() => setBoardSurfaceId(s.id)}
-                      style={[
-                        styles.boardSwatch,
-                        {
-                          backgroundColor: s.swatch,
-                          borderColor: active ? colors.coral : colors.border,
-                          borderWidth: active ? 2.5 : 1,
-                        },
-                      ]}
-                      accessibilityLabel={`${s.label} board`}
-                    >
-                      <View />
-                    </AnimatedPressable>
-                  );
-                })}
-              </View>
-
-              {writeMode === 'pen' && (
-                <AnimatedPressable
-                  onPress={() => setDrawMode((v) => !v)}
-                  style={[
-                    styles.modeToggle,
-                    {
-                      backgroundColor: drawMode ? colors.brandGreen : colors.surfaceMuted,
-                    },
-                  ]}
-                >
-                  <Ionicons name={drawMode ? 'pencil' : 'hand-left-outline'} size={13} color={drawMode ? '#FFFFFF' : colors.text} />
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: drawMode ? '#FFFFFF' : colors.text }}>
-                    {drawMode ? 'Draw' : 'Scroll'}
-                  </Text>
-                </AnimatedPressable>
-              )}
-            </View>
-
-            {writeMode === 'pen' ? (
-              <View style={styles.toolRow}>
-                {(['pen', 'highlighter', 'eraser'] as DrawTool[]).map((t) => {
-                  const active = drawTool === t;
-                  const icon = t === 'pen' ? 'brush-outline' : t === 'highlighter' ? 'color-wand-outline' : 'backspace-outline';
-                  return (
-                    <AnimatedPressable
-                      key={t}
-                      onPress={() => {
-                        setDrawTool(t);
-                        setDrawMode(true);
-                      }}
-                      style={[
-                        styles.toolIconBtn,
-                        {
-                          backgroundColor: active ? colors.surfaceCoralSoft : colors.surfaceMuted,
-                          borderColor: active ? colors.coral : 'transparent',
-                        },
-                      ]}
-                      accessibilityLabel={t}
-                    >
-                      <Ionicons name={icon} size={16} color={active ? colors.coral : colors.text} />
-                    </AnimatedPressable>
-                  );
-                })}
-
-                <View style={styles.swatchRow}>
-                  {PEN_COLORS.map((c) => {
-                    const swatchColor = surface.isDarkSurface ? c.dark : c.light;
-                    const active = penColorId === c.id && drawTool !== 'eraser';
-                    return (
-                      <AnimatedPressable
-                        key={c.id}
-                        onPress={() => {
-                          setPenColorId(c.id);
-                          if (drawTool === 'eraser') setDrawTool('pen');
-                          setDrawMode(true);
-                        }}
-                        style={[
-                          styles.penSwatch,
-                          {
-                            backgroundColor: swatchColor,
-                            borderColor: active ? colors.coral : 'transparent',
-                            borderWidth: active ? 2.5 : 0,
-                          },
-                        ]}
-                        accessibilityLabel={`${c.label} pen`}
-                      >
-                        <View />
-                      </AnimatedPressable>
-                    );
-                  })}
-                </View>
-
-                <AnimatedPressable
-                  onPress={() => setStrokeWidth((w) => (w === 3 ? 6 : w === 6 ? 1.8 : 3))}
-                  style={[styles.toolIconBtn, { backgroundColor: colors.surfaceMuted }]}
-                  accessibilityLabel="Stroke thickness"
-                >
-                  <Text style={{ fontSize: 11, fontWeight: '800', color: colors.text }}>
-                    {strokeWidth < 2.5 ? 'S' : strokeWidth < 5 ? 'M' : 'L'}
-                  </Text>
-                </AnimatedPressable>
-
-                <AnimatedPressable
-                  onPress={() => {
-                    setStrokes((prev) => {
-                      if (prev.length === 0) return prev;
-                      const last = prev[prev.length - 1];
-                      setRedoStack((r) => [...r, last]);
-                      return prev.slice(0, -1);
-                    });
-                  }}
-                  style={[styles.toolIconBtn, { backgroundColor: colors.surfaceMuted }]}
-                  accessibilityLabel="Undo stroke"
-                >
-                  <Ionicons name="arrow-undo" size={15} color={colors.text} />
-                </AnimatedPressable>
-
-                <AnimatedPressable
-                  onPress={() => {
-                    setRedoStack((r) => {
-                      if (r.length === 0) return r;
-                      const restored = r[r.length - 1];
-                      setStrokes((prev) => [...prev, restored]);
-                      return r.slice(0, -1);
-                    });
-                  }}
-                  style={[styles.toolIconBtn, { backgroundColor: colors.surfaceMuted }]}
-                  accessibilityLabel="Redo stroke"
-                >
-                  <Ionicons name="arrow-redo" size={15} color={colors.text} />
-                </AnimatedPressable>
-
-                <AnimatedPressable
-                  onPress={() => {
-                    setStrokes([]);
-                    setRedoStack([]);
-                  }}
-                  style={[styles.toolIconBtn, { backgroundColor: colors.surfaceMuted }]}
-                  accessibilityLabel="Clear drawings"
-                >
-                  <Ionicons name="trash-outline" size={15} color={colors.text} />
-                </AnimatedPressable>
-              </View>
-            ) : (
-              <View style={{ gap: 8 }}>
-                <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-                  {(['formula', 'question', 'example', 'tip', 'solution'] as SemanticRole[]).map((r) => {
-                    const active = typedBoardRole === r;
-                    return (
-                      <AnimatedPressable
-                        key={r}
-                        onPress={() => setTypedBoardRole(r)}
-                        style={{
-                          paddingHorizontal: 10,
-                          paddingVertical: 5,
-                          borderRadius: 999,
-                          backgroundColor: active ? colors.purple : colors.surfaceMuted,
-                        }}
-                      >
-                        <Text style={{ fontSize: 11, fontWeight: '800', color: active ? '#FFFFFF' : colors.text, textTransform: 'capitalize' }}>
-                          {r}
-                        </Text>
-                      </AnimatedPressable>
-                    );
-                  })}
-                </View>
-                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                  <TextInput
-                    value={typedBoardText}
-                    onChangeText={setTypedBoardText}
-                    placeholder="Type an equation or note directly onto the board (e.g. 2x + 3 = 7)..."
-                    placeholderTextColor={colors.textMuted}
-                    style={{
-                      flex: 1,
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                      borderRadius: 12,
-                      paddingHorizontal: 12,
-                      paddingVertical: 8,
-                      fontSize: 13.5,
-                      color: colors.text,
-                    }}
-                  />
-                  <AnimatedPressable
-                    onPress={() => {
-                      const clean = typedBoardText.trim();
-                      if (!clean) return;
-                      setBoardCards((prev) => [
-                        ...prev,
-                        {
-                          id: `typed-${Date.now()}`,
-                          role: typedBoardRole,
-                          label: `Your ${typedBoardRole}`,
-                          content: clean,
-                          explanation: `You wrote on the board: ${clean}`,
-                        },
-                      ]);
-                      setTypedBoardText('');
-                    }}
-                    style={[styles.startPill, { backgroundColor: colors.purple }]}
-                  >
-                    <Text style={styles.startPillText}>Add</Text>
-                  </AnimatedPressable>
-                </View>
-              </View>
-            )}
           </View>
-
-          {/* REAL INTERACTIVE DRAWING CANVAS (Student + Molly Vector Strokes) */}
-          <View
-            style={[
-              styles.canvasBox,
-              { backgroundColor: surface.bg, borderColor: surface.border },
-            ]}
-          >
-            <View style={styles.canvasHeaderRow}>
-              <Text style={[styles.canvasBadge, { color: surface.isDarkSurface ? '#86EFAC' : '#16A34A' }]}>
-                INTERACTIVE CANVAS · WRITE OR DRAW FREELY (E.G. 1 + 1 = 2)
-              </Text>
-              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-                <View style={{ flexDirection: 'row', gap: 3, backgroundColor: surface.isDarkSurface ? '#1F2937' : '#F1F5F9', borderRadius: 8, padding: 2 }}>
-                  {[0.75, 1.0, 1.25, 1.5].map((s) => (
-                    <AnimatedPressable
-                      key={s}
-                      onPress={() => {
-                        setSpeed(s);
-                        speedRef.current = s;
-                        lessonManagerRef.current?.setSpeed(s);
-                      }}
-                      style={{
-                        paddingHorizontal: 6,
-                        paddingVertical: 3,
-                        borderRadius: 6,
-                        backgroundColor: speed === s ? colors.coral : 'transparent',
-                      }}
-                    >
-                      <Text style={{ fontSize: 10, fontWeight: '700', color: speed === s ? '#FFFFFF' : (surface.isDarkSurface ? '#E5E7EB' : '#4B5563') }}>
-                        {s}x
-                      </Text>
-                    </AnimatedPressable>
-                  ))}
-                </View>
-                {isPlaying ? (
-                  <AnimatedPressable onPress={handlePauseOrInterrupt} style={styles.miniControl}>
-                    <Ionicons name="pause" size={13} color="#FFFFFF" />
-                    <Text style={styles.miniControlText}>Pause</Text>
-                  </AnimatedPressable>
-                ) : isPaused ? (
-                  <AnimatedPressable
-                    onPress={handleResume}
-                    style={[styles.miniControl, { backgroundColor: '#16A34A' }]}
-                  >
-                    <Ionicons name="play" size={13} color="#FFFFFF" />
-                    <Text style={styles.miniControlText}>Resume</Text>
-                  </AnimatedPressable>
-                ) : null}
-                {boardCards.length > 0 && (
-                  <AnimatedPressable
-                    onPress={handleSaveSession}
-                    style={[styles.miniControl, { backgroundColor: '#6366F1' }]}
-                  >
-                    <Ionicons name="bookmark" size={12} color="#FFFFFF" />
-                  </AnimatedPressable>
-                )}
-              </View>
-            </View>
-
-            {/* Freehand Touch/Mouse SVG Drawing Surface */}
-            <View
-              {...panResponder.panHandlers}
-              style={[styles.drawingPad, { borderColor: surface.grid }]}
-            >
-              <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-                {strokes.map((s) => (
-                  <Path
-                    key={s.id}
-                    d={s.d}
-                    stroke={s.color}
-                    strokeWidth={s.width}
-                    strokeOpacity={s.opacity}
-                    fill="none"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                ))}
-                {activePath ? (
-                  <Path
-                    d={activePath}
-                    stroke={drawTool === 'eraser' ? surface.bg : resolvedPenColor}
-                    strokeWidth={drawTool === 'eraser' ? 20 : drawTool === 'highlighter' ? 14 : strokeWidth}
-                    strokeOpacity={drawTool === 'highlighter' ? 0.34 : 1}
-                    fill="none"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                ) : null}
-              </Svg>
-              {strokes.length === 0 && !activePath && (
-                <Text
-                  pointerEvents="none"
-                  style={[
-                    styles.canvasPlaceholder,
-                    { color: surface.isDarkSurface ? 'rgba(255,255,255,0.35)' : 'rgba(30,41,59,0.32)' },
-                  ]}
-                >
-                  Draw equations, diagrams, or notes here with your finger or mouse
-                </Text>
-              )}
-            </View>
-
-            {/* Multi-Color Semantic AI Teaching Notes on the Board */}
-            <View style={styles.semanticList}>
-              {boardCards.length === 0 ? (
-                <Text
-                  style={[
-                    styles.emptyNotes,
-                    { color: surface.isDarkSurface ? 'rgba(255,255,255,0.55)' : '#64748B' },
-                  ]}
-                >
-                  Tap “Teach” above or ask Molly below — her explanations, formulas, tips, examples & solutions appear here in color-coded blocks.
-                </Text>
-              ) : (
-                boardCards.map((card) => {
-                  const sem = getSemanticStyle(card.role, surface.isDarkSurface);
-                  const active = selectedCard?.id === card.id;
-                  const isHighlighted = highlightedStepId === card.id;
-                  return (
-                    <AnimatedPressable
-                      key={card.id}
-                      onPress={() => handleTapBoardCard(card)}
-                      style={[
-                        styles.semanticCard,
-                        {
-                          backgroundColor: isHighlighted ? (surface.isDarkSurface ? '#312E1B' : '#FEF9C3') : sem.cardBg,
-                          borderLeftColor: isHighlighted ? '#F59E0B' : sem.accent,
-                          borderColor: isHighlighted ? '#F59E0B' : active ? colors.coral : 'transparent',
-                          borderWidth: isHighlighted ? 2 : 1,
-                        },
-                      ]}
-                    >
-                      <View style={styles.semanticTopRow}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-                          <Ionicons name={sem.icon} size={14} color={isHighlighted ? '#F59E0B' : sem.accent} />
-                          <Text style={[styles.semanticTag, { color: isHighlighted ? '#D97706' : sem.accent }]}>
-                            {sem.tag} · {card.label}
-                          </Text>
-                        </View>
-                        {isHighlighted && (
-                          <View style={{ backgroundColor: '#F59E0B', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
-                            <Text style={{ fontSize: 9, fontWeight: '800', color: '#FFFFFF' }}>ACTIVE STEP</Text>
-                          </View>
-                        )}
-                      </View>
-                      <Text style={[styles.semanticContent, { color: sem.textColor }]}>
-                        {card.content}
-                      </Text>
-                      {card.widgets && card.widgets.length > 0 && (
-                        <View style={{ marginTop: 10, gap: 8 }}>
-                          {card.widgets.map((w, wIdx) => (
-                            <ChatVisualWidget key={`${card.id}-w-${wIdx}`} widget={w} />
-                          ))}
-                        </View>
-                      )}
-                    </AnimatedPressable>
-                  );
-                })
-              )}
-            </View>
+        ) : (
+          <View style={styles.portraitBody}>
+            {SpeechLayer}
+            {BoardLayer}
           </View>
+        )}
 
-          {selectedCard && (
-            <View style={[styles.reexplainBox, { backgroundColor: colors.surface, borderColor: colors.coral }]}>
-              <Text style={[styles.reexplainTitle, { color: colors.coral }]}>
-                Molly re-explaining: {selectedCard.label}
-              </Text>
-              <Text style={[styles.reexplainText, { color: colors.text }]}>
-                {selectedCard.explanation}
-              </Text>
-            </View>
-          )}
-        </ScrollView>
-
-        {/* Persistent Live Interrupt & Talk Bar */}
-        <View style={[styles.liveComposer, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
+        {/* Bottom Voice Interruption & Ask Bar */}
+        <View style={styles.bottomBar}>
           <AnimatedPressable
             onPress={handleVoiceMic}
             style={[
-              styles.micBtn,
-              { backgroundColor: isListening && !handsFree ? colors.coral : colors.surfaceMint },
+              styles.voiceBtn,
+              { backgroundColor: isListening && !handsFree ? colors.coral : '#8E4A55' },
             ]}
             accessibilityLabel="Tap to speak and interrupt Molly"
           >
-            <Ionicons
-              name={isListening && !handsFree ? 'radio' : 'mic'}
-              size={19}
-              color={isListening && !handsFree ? '#FFFFFF' : colors.mintDark}
-            />
+            <Ionicons name={isListening && !handsFree ? 'radio' : 'mic'} size={20} color="#FFFFFF" />
           </AnimatedPressable>
+
           <AnimatedPressable
             onPress={toggleHandsFree}
             style={[
-              styles.micBtn,
-              { backgroundColor: handsFree ? colors.coral : colors.surfacePurpleSoft },
+              styles.handsFreeBtn,
+              { backgroundColor: handsFree ? colors.coral : isDark ? '#252B3B' : '#FFFFFF' },
             ]}
-            accessibilityLabel={handsFree ? 'Disable hands-free voice interruption' : 'Enable hands-free voice interruption'}
+            accessibilityLabel="Toggle hands-free voice interruption"
           >
-            <Ionicons
-              name={handsFree ? 'ear' : 'ear-outline'}
-              size={18}
-              color={handsFree ? '#FFFFFF' : colors.purple}
+            <Ionicons name={handsFree ? 'ear' : 'ear-outline'} size={17} color={handsFree ? '#FFFFFF' : '#8E4A55'} />
+          </AnimatedPressable>
+
+          <View style={[styles.inputPill, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}>
+            <TextInput
+              value={liveInput}
+              onChangeText={setLiveInput}
+              placeholder={
+                handsFree
+                  ? 'Hands-Free ON · Speak anytime...'
+                  : isListening
+                    ? 'Listening...'
+                    : `Interrupt or ask ${companion.name}...`
+              }
+              placeholderTextColor={colors.textMuted}
+              style={{ flex: 1, fontSize: 14, color: colors.text }}
+              onSubmitEditing={() => handleAskLiveQuestion()}
             />
-          </AnimatedPressable>
-          <TextInput
-            value={liveInput}
-            onChangeText={setLiveInput}
-            placeholder={
-              handsFree
-                ? 'Hands-Free ON · Speak anytime to interrupt Molly...'
-                : isListening
-                  ? 'Listening...'
-                  : 'Interrupt or ask Molly live on the board...'
-            }
-            placeholderTextColor={colors.textMuted}
-            style={[styles.liveInput, { color: colors.text }]}
-            onSubmitEditing={() => handleAskLiveQuestion()}
-          />
-          <AnimatedPressable
-            onPress={() => handleAskLiveQuestion()}
-            disabled={answeringLive}
-            style={[styles.sendBtn, { backgroundColor: colors.coral }]}
-          >
-            <Ionicons name="send" size={16} color="#FFFFFF" />
-          </AnimatedPressable>
+            <AnimatedPressable onPress={() => handleAskLiveQuestion()} disabled={answeringLive}>
+              <Ionicons name="send" size={18} color="#8E4A55" />
+            </AnimatedPressable>
+          </View>
         </View>
+
+        <PracticeWorkspaceModal
+          visible={practiceOpen}
+          onClose={() => setPracticeOpen(false)}
+          topic={topic}
+          practiceQuestion={practiceQuestion}
+          teacherConfig={teacherConfig}
+          onFeedbackSpoken={(txt) => speakTeacherText(txt)}
+        />
+
+        <CodeSandboxModal
+          visible={codeSandboxOpen}
+          onClose={() => setCodeSandboxOpen(false)}
+          initialTitle={`${topic} — Visual Code Lab`}
+        />
       </SafeAreaView>
-    </AppBackground>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  scroll: { paddingHorizontal: 14, paddingBottom: 18, gap: 10 },
-  modePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 14,
-  },
-  modeText: { fontSize: 11.5, fontWeight: '700', flex: 1 },
-  topicRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 10,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  topicInput: { flex: 1, fontSize: 14.5, fontWeight: '700', paddingVertical: 4 },
-  startPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 999,
-  },
-  startPillText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
-  toolbarCard: {
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 10,
-    gap: 8,
-  },
-  toolRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    flexWrap: 'wrap',
-  },
-  toolSectionLbl: { fontSize: 11.5, fontWeight: '700' },
-  swatchRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 },
-  boardSwatch: { width: 24, height: 24, borderRadius: 12 },
-  penSwatch: { width: 20, height: 20, borderRadius: 10 },
-  modeToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  toolIconBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  canvasBox: {
-    borderRadius: 22,
-    borderWidth: 1.5,
-    padding: 12,
-    gap: 10,
-  },
-  canvasHeaderRow: {
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    paddingHorizontal: 14,
+    paddingTop: 4,
+    paddingBottom: 6,
   },
-  canvasBadge: { fontSize: 10, fontWeight: '900', letterSpacing: 0.4, flex: 1 },
-  miniControl: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FF6B4A',
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  miniControlText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-  drawingPad: {
-    height: 175,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  canvasPlaceholder: {
-    fontSize: 12,
-    fontWeight: '600',
-    textAlign: 'center',
-    paddingHorizontal: 20,
-  },
-  semanticList: { gap: 8 },
-  emptyNotes: { fontSize: 12.5, lineHeight: 18, textAlign: 'center', paddingVertical: 8 },
-  semanticCard: {
-    borderRadius: 14,
-    borderLeftWidth: 4,
-    borderWidth: 1,
-    padding: 11,
-    gap: 4,
-  },
-  semanticTopRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  semanticTag: { fontSize: 10.5, fontWeight: '900', letterSpacing: 0.4, textTransform: 'uppercase' },
-  semanticContent: { fontSize: 14, fontWeight: '600', lineHeight: 20 },
-  reexplainBox: {
-    borderRadius: 16,
-    borderWidth: 1.5,
-    padding: 12,
-    gap: 4,
-  },
-  reexplainTitle: { fontSize: 12.5, fontWeight: '800' },
-  reexplainText: { fontSize: 13.5, lineHeight: 19 },
-  liveComposer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderTopWidth: 1,
-  },
-  micBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  liveInput: { flex: 1, fontSize: 14, paddingVertical: 6 },
-  sendBtn: {
+  circleBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  headerCenter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  headerTitle: { fontSize: 17, fontWeight: '900' },
+  livePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#86EFAC',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  livePillText: { fontSize: 10.5, fontWeight: '900', color: '#166534' },
+  progressWrap: { paddingHorizontal: 16, gap: 5, marginBottom: 6 },
+  progressTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 3 },
+  portraitBody: { flex: 1, paddingHorizontal: 14, gap: 6 },
+  landscapeBody: { flex: 1, flexDirection: 'row', paddingHorizontal: 14, gap: 12 },
+  speechLayerPortrait: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+    zIndex: 4,
+  },
+  speechLayerLandscape: {
+    flexDirection: 'column',
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  speechBubble: {
+    flex: 1,
+    maxWidth: 270,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 3,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  speechText: { fontSize: 12.5, fontWeight: '700', lineHeight: 17 },
+  boardShell: {
+    flex: 1,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.07,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  boardTopStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(148,163,184,0.28)',
+    gap: 8,
+  },
+  boardTitle: { fontSize: 15, fontWeight: '900' },
+  boardMiniBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  teachChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  topicEditorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 12,
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  onboardingBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 11,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  emptyBoard: {
+    paddingVertical: 44,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    gap: 10,
+  },
+  boardItem: {
+    borderRadius: 16,
+    padding: 12,
+    gap: 5,
+  },
+  boardMathText: {
+    fontSize: 16,
+    fontWeight: '800',
+    lineHeight: 23,
+  },
+  fabPractice: {
+    position: 'absolute',
+    right: 14,
+    bottom: 14,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 5,
+  },
+  fabDot: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#22C55E',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  sideAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 14,
+  },
+  bottomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  voiceBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 3,
+    borderColor: 'rgba(255,255,255,0.65)',
+  },
+  handsFreeBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inputPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
 });

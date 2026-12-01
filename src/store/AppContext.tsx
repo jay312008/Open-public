@@ -31,10 +31,16 @@ import {
   XPEvent,
 } from '@/types/models';
 
+import {
+  DEFAULT_TEACHER_CONFIG,
+  TeacherConfig,
+} from '@/services/teaching/TeacherPersonalityConfig';
+
 const STORAGE_KEY = 'learnymol_app_state_v1';
 
 interface PersistedState {
   profile: StudentProfile;
+  teacherConfig: TeacherConfig;
   subjects: SubjectItem[];
   journeyPlan: JourneyPlan | null;
   xpEvents: XPEvent[];
@@ -121,6 +127,7 @@ const INITIAL_TIMETABLE: TimetableSlot[] = [
 
 const INITIAL_STATE: PersistedState = {
   profile: INITIAL_PROFILE,
+  teacherConfig: DEFAULT_TEACHER_CONFIG,
   subjects: SUBJECT_CATALOG,
   journeyPlan: null, // First-time users MUST see the introductory unfinished road, NOT fake progress!
   xpEvents: [],
@@ -190,6 +197,7 @@ export interface CreateStudyGroupInput {
 interface AppContextValue {
   hydrated: boolean;
   profile: StudentProfile;
+  teacherConfig: TeacherConfig;
   subjects: SubjectItem[];
   journeyPlan: JourneyPlan | null;
   xpEvents: XPEvent[];
@@ -210,6 +218,7 @@ interface AppContextValue {
 
   // Profile & Settings
   updateProfile: (patch: Partial<StudentProfile>) => void;
+  updateTeacherConfig: (patch: Partial<TeacherConfig>) => void;
   setCompanion: (companionId: CompanionId) => void;
   updateNotificationPrefs: (patch: Partial<NotificationPreferences>) => void;
   markAllNotificationsRead: () => void;
@@ -1047,10 +1056,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [updateState]
   );
 
+  const updateTeacherConfig = useCallback(
+    (patch: Partial<TeacherConfig>) => {
+      updateState((prev) => ({
+        ...prev,
+        teacherConfig: {
+          ...(prev.teacherConfig ?? DEFAULT_TEACHER_CONFIG),
+          ...patch,
+        },
+      }));
+    },
+    [updateState]
+  );
+
   const value = useMemo<AppContextValue>(
     () => ({
       hydrated,
       profile: state.profile,
+      teacherConfig: state.teacherConfig ?? DEFAULT_TEACHER_CONFIG,
       subjects: state.subjects,
       journeyPlan: state.journeyPlan,
       xpEvents: state.xpEvents,
@@ -1069,6 +1092,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       creditTransactions: state.creditTransactions ?? [],
       activityLog: state.activityLog ?? [],
       updateProfile,
+      updateTeacherConfig,
       setCompanion,
       updateNotificationPrefs,
       markAllNotificationsRead,
@@ -1100,6 +1124,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       hydrated,
       state,
       updateProfile,
+      updateTeacherConfig,
       setCompanion,
       updateNotificationPrefs,
       markAllNotificationsRead,

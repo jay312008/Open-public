@@ -7,11 +7,17 @@ import { ThemeProvider, useTheme } from '@/theme/ThemeContext';
 import { AppProvider } from '@/store/AppContext';
 
 function RootNavigator() {
-  const { isDark } = useTheme();
+  const { isDark, colors } = useTheme();
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, animation: 'fade_from_bottom' }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: 'fade_from_bottom',
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      >
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="auth" />
         <Stack.Screen name="teachers/index" />
@@ -23,6 +29,7 @@ function RootNavigator() {
         <Stack.Screen name="saved-resources" />
         <Stack.Screen name="tools/ask-molly" />
         <Stack.Screen name="tools/live-teacher" />
+        <Stack.Screen name="tools/teacher-settings" />
         <Stack.Screen name="tools/exam-predictor" />
         <Stack.Screen name="tools/quiz-generator" />
         <Stack.Screen name="tools/book-analyzer" />
