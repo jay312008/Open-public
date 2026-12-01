@@ -207,6 +207,19 @@ export interface SavedConversation {
     widgets?: unknown[];
     createdAt: string;
   }[];
+  boardReplay?: {
+    version: number;
+    speed: number;
+    cards: {
+      id: string;
+      role: string;
+      label: string;
+      content: string;
+      explanation: string;
+      widgets?: unknown[];
+    }[];
+    steps: LiveLessonStep[];
+  };
 }
 
 export interface NotificationItem {

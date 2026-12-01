@@ -1,15 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { ChatVisualWidget, ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
 import { CodeSandboxModal } from '@/components/visuals/CodeSandboxModal';
+import { validateScene } from '@/services/visuals/SceneSpec';
 import { useTheme } from '@/theme/ThemeContext';
 
 const CANVAS_CAPABILITIES = [
+  { name: 'Generative Interactive Simulation Engine (sim_scene)', items: 'Original AI-generated 2D simulations with student variable sliders, live derived scientific calculations, play/pause animation loops, and cause-and-effect state feedback for physics, optics, math, and chemistry' },
   { name: 'Scientific SVG Canvas (340×220)', items: 'Lines, Dashed Lines, Vector Arrows, Polygons/Triangles, Angle Arcs, 90° Right-Angle Markers, Circles, Rectangles, Curved Paths, Collision-Free Labels, Zoom, Fullscreen & Animations' },
   { name: 'Interactive Math Function Plotter', items: 'Live y = f(x) plotting (linear, quadratic, cubic, trig, exp, log), Zoom +/-, Editable Equation Input, Live Coordinate Tracer' },
   { name: 'Interactive Wave Simulator', items: 'Transverse Waves (Crest, Trough, Amplitude, Wavelength) & Longitudinal Waves (Compressions, Rarefactions) with live Frequency & Amplitude controls' },
@@ -20,6 +23,84 @@ const CANVAS_CAPABILITIES = [
 ];
 
 const LIVE_DEMOS: { id: string; label: string; widget: ChatWidgetSpec }[] = [
+  {
+    id: 'optics_snell',
+    label: 'Optics: Snell Law',
+    widget: {
+      type: 'sim_scene',
+      title: "Snell's Law Ray Refraction (Air → Glass/Water)",
+      caption: 'Adjust incidence angle θ₁ or refractive index n₂ to see the refracted ray bend toward the normal.',
+      simScene: {
+        title: "Snell's Law Ray Refraction",
+        objective: 'Explore how light bends when entering a denser medium (n₁ sin θ₁ = n₂ sin θ₂).',
+        view: { xMin: -10, xMax: 10, yMin: -6, yMax: 6 },
+        variables: [
+          { name: 'theta1', label: 'Incidence θ₁', min: 5, max: 80, value: 45, step: 5, unit: '°' },
+          { name: 'n2', label: 'Index n₂', min: 1.0, max: 2.4, value: 1.5, step: 0.1 },
+        ],
+        derived: [
+          { name: 'rad1', label: 'θ₁ (rad)', expr: 'theta1 * pi / 180', decimals: 2 },
+          { name: 'theta2', label: 'Refracted θ₂', expr: 'asin(min(0.999, sin(theta1 * pi / 180) / n2)) * 180 / pi', unit: '°', decimals: 1 },
+          { name: 'rad2', label: 'θ₂ (rad)', expr: 'asin(min(0.999, sin(theta1 * pi / 180) / n2))', decimals: 2 },
+        ],
+        elements: [
+          { kind: 'rect', x: -10, y: 0, w: 20, h: 6, fill: '#DBEAFE', color: 'none' },
+          { kind: 'line', x1: -10, y1: 0, x2: 10, y2: 0, color: '#2563EB', strokeWidth: 2 },
+          { kind: 'line', x1: 0, y1: -5.5, x2: 0, y2: 5.5, color: '#64748B', dashed: true, strokeWidth: 1.5 },
+          { kind: 'arrow', x1: '-5 * sin(rad1)', y1: '5 * cos(rad1)', x2: 0, y2: 0, color: '#EF4444', strokeWidth: 2.5 },
+          { kind: 'arrow', x1: 0, y1: 0, x2: '5 * sin(rad2)', y2: '-5 * cos(rad2)', color: '#7C3AED', strokeWidth: 2.5 },
+          { kind: 'text', x: -7, y: 4.6, text: 'Air (n₁ = 1.0)', color: '#334155', fontSize: 10 },
+          { kind: 'text', x: -6.5, y: -4.8, text: 'Medium (n₂ = {n2})', color: '#1D4ED8', fontSize: 10 },
+          { kind: 'text', x: 5.5, y: 4.5, text: 'θ₁ = {theta1}°', color: '#EF4444', fontSize: 11 },
+          { kind: 'text', x: 5.5, y: -4.5, text: 'θ₂ = {theta2}°', color: '#7C3AED', fontSize: 11 },
+        ],
+      },
+    },
+  },
+  {
+    id: 'projectile_sim',
+    label: 'Projectile Sim',
+    widget: {
+      type: 'sim_scene',
+      title: 'Interactive Projectile Motion',
+      caption: 'Adjust launch speed and angle to observe live Range, Max Height, and animated flight.',
+      simScene: {
+        title: 'Projectile Motion Lab',
+        objective: 'See how launch speed v₀ and angle θ control trajectory range and peak height.',
+        view: { xMin: -2, xMax: 65, yMin: -2, yMax: 35 },
+        variables: [
+          { name: 'v0', label: 'Speed v₀', min: 10, max: 25, value: 20, step: 2, unit: 'm/s' },
+          { name: 'ang', label: 'Angle θ', min: 15, max: 75, value: 45, step: 5, unit: '°' },
+        ],
+        derived: [
+          { name: 'rad', label: 'rad', expr: 'ang * pi / 180', decimals: 2 },
+          { name: 'T', label: 'Flight Time', expr: '2 * v0 * sin(rad) / 9.81', unit: 's', decimals: 2 },
+          { name: 'R', label: 'Range', expr: 'v0 * cos(rad) * T', unit: 'm', decimals: 1 },
+          { name: 'H', label: 'Max Height', expr: '(v0 * sin(rad))^2 / (2 * 9.81)', unit: 'm', decimals: 1 },
+        ],
+        time: { duration: 3.2, loop: true },
+        elements: [
+          { kind: 'line', x1: -2, y1: 0, x2: 65, y2: 0, color: '#16A34A', strokeWidth: 2 },
+          {
+            kind: 'polyline',
+            color: '#2563EB',
+            strokeWidth: 2,
+            dashed: true,
+            param: { from: 0, to: 'T', steps: 36, x: 'v0 * cos(rad) * s', y: 'v0 * sin(rad) * s - 4.905 * s^2' },
+          },
+          {
+            kind: 'circle',
+            cx: 'v0 * cos(rad) * min(t, T)',
+            cy: 'max(0, v0 * sin(rad) * min(t, T) - 4.905 * min(t, T)^2)',
+            r: 6,
+            fill: '#FF6B4A',
+            color: '#C2410C',
+          },
+          { kind: 'text', x: 'R / 2', y: 'H + 2.5', text: 'Peak {H}m', color: '#7C3AED', fontSize: 10 },
+        ],
+      },
+    },
+  },
   {
     id: 'circuit_scene',
     label: 'Scene Graph Circuit',
@@ -127,10 +208,46 @@ const LIVE_DEMOS: { id: string; label: string; widget: ChatWidgetSpec }[] = [
 
 export default function CanvasStudioScreen() {
   const { colors } = useTheme();
-  const [selectedDemo, setSelectedDemo] = useState(LIVE_DEMOS[0].id);
+  const { sceneJson } = useLocalSearchParams<{ sceneJson?: string }>();
+
+  const importedDemo = useMemo(() => {
+    if (!sceneJson) return null;
+    try {
+      const parsed = JSON.parse(sceneJson);
+      const valid = validateScene(parsed);
+      if (valid.ok && valid.spec) {
+        return {
+          id: 'imported_chat_scene',
+          label: 'From Chat',
+          widget: {
+            type: 'sim_scene' as const,
+            title: valid.spec.title ?? 'Chat Simulation',
+            caption: valid.spec.caption,
+            simScene: valid.spec,
+          },
+        };
+      }
+    } catch {
+      // ignore invalid route payload
+    }
+    return null;
+  }, [sceneJson]);
+
+  const allDemos = useMemo(
+    () => (importedDemo ? [importedDemo, ...LIVE_DEMOS] : LIVE_DEMOS),
+    [importedDemo]
+  );
+
+  const [selectedDemo, setSelectedDemo] = useState(
+    importedDemo ? importedDemo.id : LIVE_DEMOS[0].id
+  );
   const [sandboxOpen, setSandboxOpen] = useState(false);
 
-  const activeDemo = LIVE_DEMOS.find((d) => d.id === selectedDemo) ?? LIVE_DEMOS[0];
+  useEffect(() => {
+    if (importedDemo) setSelectedDemo(importedDemo.id);
+  }, [importedDemo]);
+
+  const activeDemo = allDemos.find((d) => d.id === selectedDemo) ?? allDemos[0];
 
   return (
     <AppBackground>
@@ -142,11 +259,11 @@ export default function CanvasStudioScreen() {
               Live Interactive Canvas Preview
             </Text>
             <Text style={{ color: colors.textSecondary, fontSize: 13.5, lineHeight: 20 }}>
-              Tap any engine module below to inspect how LearnyMol renders diagrams, graphs, waves, logic gates, chemistry shells, 3D models, and tables.
+              Tap any engine module below to inspect how LearnyMol renders interactive simulations, diagrams, graphs, waves, logic gates, chemistry shells, 3D models, and tables.
             </Text>
 
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
-              {LIVE_DEMOS.map((d) => {
+              {allDemos.map((d) => {
                 const active = d.id === selectedDemo;
                 return (
                   <AnimatedPressable

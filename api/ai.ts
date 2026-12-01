@@ -246,9 +246,31 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         }
         if (Array.isArray(s)) return s.map(cleanLatex);
         if (s && typeof s === 'object') {
+          const RAW_EXPR_KEYS = new Set([
+            'expression',
+            'formulaExpr',
+            'expr',
+            'x1',
+            'y1',
+            'x2',
+            'y2',
+            'cx',
+            'cy',
+            'r',
+            'x',
+            'y',
+            'w',
+            'h',
+            'width',
+            'height',
+            'from',
+            'to',
+            'code',
+            'simScene',
+          ]);
           const out: Record<string, unknown> = {};
           for (const [k, v] of Object.entries(s as Record<string, unknown>)) {
-            out[k] = k === 'expression' || k === 'formulaExpr' ? v : cleanLatex(v);
+            out[k] = RAW_EXPR_KEYS.has(k) ? v : cleanLatex(v);
           }
           return out;
         }
@@ -427,8 +449,9 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
                   role: 'system',
                   content:
                     `You are the Universal Visual & Code Canvas Engine of LearnyMol. Return ONLY raw valid JSON: { "widgets": [ ... ] }.
-TIER 1 (INTERACTIVE SIMULATION WITH SLIDERS & LIVE DERIVED CALCULATIONS — PREFERRED for physics/motion/gravity/falling/pendulum/spring/collisions/projectile):
-- "sim_scene": { "type":"sim_scene", "title":string, "objective"?:string, "view":{"xMin":number,"xMax":number,"yMin":number,"yMax":number}, "variables":[{"name":"v0","label":"Speed","min":1,"max":50,"value":20,"unit":"m/s","step":1}], "derived":[{"name":"R","label":"Range","expr":"v0*cos(a*pi/180)*T","unit":"m","decimals":2}], "time":{"duration":3,"loop":true}, "elements":[{"kind":"line"|"arrow"|"circle"|"rect"|"polyline"|"polygon"|"text", "x1"?:expr, "y1"?:expr, "x2"?:expr, "y2"?:expr, "cx"?:expr, "cy"?:expr, "r"?:expr, "text"?:string, "color"?:hex, "fill"?:hex, "param"?:{"from":expr,"to":expr,"steps":40,"x":expr_in_s,"y":expr_in_s}}], "caption":string }.
+TIER 1 (INTERACTIVE SIMULATION WITH SLIDERS & LIVE DERIVED CALCULATIONS — PREFERRED for physics/motion/gravity/falling/pendulum/spring/collisions/projectile, optics ray-tracing/refraction/Snell's law/reflection/lenses, and chemical bonding/atomic particle models):
+- "sim_scene": { "type":"sim_scene", "title":string, "objective"?:string, "view":{"xMin":number,"xMax":number,"yMin":number,"yMax":number}, "variables":[{"name":"v0","label":"Speed","min":1,"max":50,"value":20,"unit":"m/s","step":1}], "derived":[{"name":"R","label":"Range","expr":"v0*cos(a*pi/180)*T","unit":"m","decimals":2}], "time"?:{"duration":3,"loop":true}, "elements":[{"kind":"line"|"arrow"|"circle"|"rect"|"polyline"|"polygon"|"text", "x1"?:expr, "y1"?:expr, "x2"?:expr, "y2"?:expr, "cx"?:expr, "cy"?:expr, "r"?:expr, "text"?:string, "color"?:hex, "fill"?:hex, "param"?:{"from":expr,"to":expr,"steps":40,"x":expr_in_s,"y":expr_in_s}}], "caption":string }.
+  Examples: for Snell's Law optics use variables theta1 (deg) & n2 (refractive index), derived theta2 = asin(min(0.999, sin(theta1*pi/180)/n2))*180/pi, interface line, dashed normal, incident & refracted rays; for chemical bonding use atom circles, shared electron dots, and bond distance/electronegativity sliders.
 TIER 2 (12x8 GRID SCENE GRAPH — PREFERRED for electrical circuits, optics with lenses/prisms/mirrors, lab apparatus, logic gate nets):
 - "scene_graph": { "type":"scene_graph", "title":string, "nodes":[{"id":string,"symbol":SYMBOL,"col":1..12,"row":1..8,"label":string,"color"?:hex}], "edges":[{"from":id,"to":id,"style":"wire"|"arrow"|"dashed"|"ray"|"bond","label"?:string,"color"?:hex,"animate"?:boolean}], "caption":string } — SYMBOL: battery, resistor, capacitor, lamp, switch_open, switch_closed, ammeter, voltmeter, diode, ground, gate_and, gate_or, gate_not, gate_nand, gate_nor, gate_xor, block, spring, pulley, mirror, lens_convex, lens_concave, prism, magnet, beaker, flask, burner, atom, cell, cloud, sun, mountain, box, circle, diamond, triangle, label.
 TIER 3 (PARAMETRIC STEM):

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  Animated,
   PanResponder,
   Platform,
   ScrollView,
@@ -10,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Speech from 'expo-speech';
 import Svg, { Path } from 'react-native-svg';
@@ -25,6 +27,66 @@ import { CodeSandboxModal } from '@/components/visuals/CodeSandboxModal';
 import { getCompanionById } from '@/constants/assets';
 import { LiveBoardElement, LiveLessonStep } from '@/types/models';
 import { LessonStateManager } from '@/services/teaching/LessonStateManager';
+import { formatSpeechForMath } from '@/services/voice/MathPronunciationHelper';
+
+function VoiceWaveIndicator({ active, color }: { active: boolean; color: string }) {
+  const bars = useRef([0, 1, 2, 3, 4].map(() => new Animated.Value(0.3))).current;
+
+  useEffect(() => {
+    if (!active) {
+      bars.forEach((b) => b.setValue(0.25));
+      return;
+    }
+    const loops = bars.map((bar, idx) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(idx * 90),
+          Animated.timing(bar, {
+            toValue: 1,
+            duration: 280 + idx * 45,
+            useNativeDriver: false,
+          }),
+          Animated.timing(bar, {
+            toValue: 0.25,
+            duration: 280 + idx * 45,
+            useNativeDriver: false,
+          }),
+        ])
+      )
+    );
+    loops.forEach((l) => l.start());
+    return () => {
+      loops.forEach((l) => l.stop());
+    };
+  }, [active, bars]);
+
+  if (!active) return null;
+
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 2.5,
+        height: 16,
+        paddingHorizontal: 6,
+      }}
+      accessibilityLabel="Molly is speaking"
+    >
+      {bars.map((val, i) => (
+        <Animated.View
+          key={i}
+          style={{
+            width: 3,
+            borderRadius: 2,
+            backgroundColor: color,
+            height: val.interpolate({ inputRange: [0, 1], outputRange: [4, 15] }),
+          }}
+        />
+      ))}
+    </View>
+  );
+}
 
 type BoardSurfaceId = 'white' | 'dark' | 'blue' | 'cream' | 'mint';
 type DrawTool = 'pen' | 'highlighter' | 'eraser';
@@ -107,7 +169,8 @@ function getSemanticStyle(role: SemanticRole, isDarkSurface: boolean) {
 
 export default function LiveTeacherScreen() {
   const { colors } = useTheme();
-  const { profile, saveConversation } = useApp();
+  const { profile, saveConversation, conversations } = useApp();
+  const { replayId } = useLocalSearchParams<{ replayId?: string }>();
   const companion = getCompanionById(profile.companionId);
 
   const [topic, setTopic] = useState('Quadratic Equations');
@@ -130,6 +193,7 @@ export default function LiveTeacherScreen() {
   const [currentStepIdx, setCurrentStepIdx] = useState(-1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const [selectedCard, setSelectedCard] = useState<SemanticBoardCard | null>(null);
   const [transcript, setTranscript] = useState<string[]>([]);
   const [speed, setSpeed] = useState<number>(1.0);
@@ -144,6 +208,30 @@ export default function LiveTeacherScreen() {
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const currentPathRef = useRef<string>('');
+
+  // Hydrate saved whiteboard replay if opened via replayId
+  useEffect(() => {
+    if (!replayId) return;
+    const saved = conversations.find((c) => c.id === replayId && c.boardReplay);
+    if (!saved?.boardReplay) return;
+    setTopic(saved.subject || saved.title.replace(/^Live Board:\s*/i, ''));
+    setSpeed(saved.boardReplay.speed || 1.0);
+    speedRef.current = saved.boardReplay.speed || 1.0;
+    setSteps(saved.boardReplay.steps || []);
+    setBoardCards(
+      (saved.boardReplay.cards || []).map((c) => ({
+        id: c.id,
+        role: (c.role as SemanticRole) || 'explanation',
+        label: c.label,
+        content: c.content,
+        explanation: c.explanation,
+        widgets: c.widgets as ChatWidgetSpec[] | undefined,
+      }))
+    );
+    setTranscript(saved.messages.map((m) => m.text));
+    setIsPaused(true);
+    setCurrentStepIdx(Math.max(0, (saved.boardReplay.steps?.length ?? 1) - 1));
+  }, [replayId, conversations]);
 
   const surface = useMemo(
     () => BOARD_SURFACES.find((s) => s.id === boardSurfaceId) ?? BOARD_SURFACES[0],
@@ -222,10 +310,42 @@ export default function LiveTeacherScreen() {
   // are rendered from real AI widget specs instead of any hardcoded parabola!
   const addMollySketchForStep = (_stepIdx: number, _topicName: string) => {};
 
+  const stopTeacherSpeech = () => {
+    Speech.stop();
+    setIsSpeaking(false);
+  };
+
+  const speakTeacherText = (
+    rawText: string,
+    opts?: { rateMultiplier?: number; onDone?: () => void; onError?: () => void }
+  ) => {
+    const spoken = formatSpeechForMath(rawText);
+    const activeSpeed = opts?.rateMultiplier ?? speedRef.current;
+    Speech.stop();
+    setIsSpeaking(true);
+    Speech.speak(spoken, {
+      language: 'en-US',
+      pitch: 1.02,
+      rate: Math.min(1.5, Math.max(0.6, 0.98 * activeSpeed)),
+      onDone: () => {
+        setIsSpeaking(false);
+        opts?.onDone?.();
+      },
+      onStopped: () => {
+        setIsSpeaking(false);
+      },
+      onError: () => {
+        setIsSpeaking(false);
+        opts?.onError?.();
+      },
+    });
+  };
+
   const speakStep = (stepList: LiveLessonStep[], idx: number, topicName: string) => {
     if (idx >= stepList.length) {
       setIsPlaying(false);
       setIsPaused(false);
+      setIsSpeaking(false);
       setHighlightedStepId(null);
       return;
     }
@@ -248,9 +368,8 @@ export default function LiveTeacherScreen() {
     addMollySketchForStep(idx, topicName);
 
     const activeSpeed = speedRef.current;
-    Speech.stop();
-    Speech.speak(step.speechText, {
-      rate: Math.min(1.5, Math.max(0.6, 0.98 * activeSpeed)),
+    speakTeacherText(step.speechText, {
+      rateMultiplier: activeSpeed,
       onDone: () => {
         timerRef.current = setTimeout(() => {
           speakStep(stepList, idx + 1, topicName);
@@ -265,7 +384,7 @@ export default function LiveTeacherScreen() {
   };
 
   const handleStartLesson = async () => {
-    Speech.stop();
+    stopTeacherSpeech();
     if (timerRef.current) clearTimeout(timerRef.current);
     setSelectedCard(null);
     setTranscript([]);
@@ -286,7 +405,7 @@ export default function LiveTeacherScreen() {
   };
 
   const handlePauseOrInterrupt = () => {
-    Speech.stop();
+    stopTeacherSpeech();
     if (timerRef.current) clearTimeout(timerRef.current);
     setIsPlaying(false);
     setIsPaused(true);
@@ -303,8 +422,7 @@ export default function LiveTeacherScreen() {
   const handleTapBoardCard = (card: SemanticBoardCard) => {
     handlePauseOrInterrupt();
     setSelectedCard(card);
-    Speech.stop();
-    Speech.speak(card.explanation, { rate: 0.98 });
+    speakTeacherText(card.explanation, { rateMultiplier: speedRef.current });
   };
 
   // Live interruptible question to Molly while on the board
@@ -323,8 +441,9 @@ export default function LiveTeacherScreen() {
       setSpeed(nextSpeed);
       speedRef.current = nextSpeed;
       lessonManagerRef.current?.setSpeed(nextSpeed);
-      Speech.stop();
-      Speech.speak(`Slowing down the teaching pace to ${nextSpeed}x for you.`, { rate: 0.95 * nextSpeed });
+      speakTeacherText(`Slowing down the teaching pace to ${nextSpeed}x for you.`, {
+        rateMultiplier: nextSpeed,
+      });
       return;
     }
 
@@ -371,8 +490,7 @@ export default function LiveTeacherScreen() {
       const targetStep = steps[stepRef];
       const reExplanation = `Looking back at Step ${stepRef + 1} (${targetStep.boardElement.label}): ${targetStep.boardElement.explanation}. Notice how this step is essential for the solution. Whenever you are ready to continue, say "continue"!`;
 
-      Speech.stop();
-      Speech.speak(reExplanation, { rate: 0.98 * speedRef.current });
+      speakTeacherText(reExplanation, { rateMultiplier: speedRef.current });
       return;
     }
 
@@ -409,8 +527,7 @@ export default function LiveTeacherScreen() {
       };
       setBoardCards((prev) => [...prev, ansCard]);
       setTranscript((prev) => [...prev, `You: ${q}`, `Molly: ${res.data.text}`]);
-      Speech.stop();
-      Speech.speak(res.data.text, { rate: 0.98 * speedRef.current });
+      speakTeacherText(res.data.text, { rateMultiplier: speedRef.current });
     } finally {
       setAnsweringLive(false);
     }
@@ -461,6 +578,7 @@ export default function LiveTeacherScreen() {
 
   const handleSaveSession = () => {
     if (boardCards.length === 0) return;
+    const snap = lessonManagerRef.current?.state;
     saveConversation({
       id: `live-${Date.now()}`,
       title: `Live Board: ${topic}`,
@@ -471,10 +589,24 @@ export default function LiveTeacherScreen() {
         id: `m-${i}`,
         role: t.startsWith('You:') ? 'user' : 'assistant',
         text: t,
+        widgets: boardCards[i]?.widgets,
         createdAt: `Step ${i + 1}`,
       })),
+      boardReplay: {
+        version: (snap?.versions?.length ?? 0) + 1,
+        speed: speedRef.current,
+        cards: boardCards.map((c) => ({
+          id: c.id,
+          role: c.role,
+          label: c.label,
+          content: c.content,
+          explanation: c.explanation,
+          widgets: c.widgets,
+        })),
+        steps,
+      },
     });
-    Alert.alert('Saved', 'Board lesson saved to Saved Resources.');
+    Alert.alert('Saved', 'Full whiteboard lesson & visual replay saved to Saved Resources.');
   };
 
   return (
@@ -491,20 +623,23 @@ export default function LiveTeacherScreen() {
             ]}
           >
             <Ionicons
-              name="radio"
+              name={isSpeaking ? 'volume-high' : 'radio'}
               size={14}
-              color={isLiveAIGatewayConfigured ? colors.mintDark : colors.blue}
+              color={isSpeaking ? colors.coral : isLiveAIGatewayConfigured ? colors.mintDark : colors.blue}
             />
             <Text
               style={[
                 styles.modeText,
-                { color: isLiveAIGatewayConfigured ? colors.mintDark : colors.blue },
+                { color: isSpeaking ? colors.coral : isLiveAIGatewayConfigured ? colors.mintDark : colors.blue },
               ]}
             >
-              {isLiveAIGatewayConfigured
-                ? 'Live AI Visual Classroom · Tap Mic or Type to Interrupt Live'
-                : 'Interactive Canvas & Speech Prototype (Connect Vercel / Gemini Live for real-time audio)'}
+              {isSpeaking
+                ? `${companion.name} is teaching live (${speed}x) · Tap Mic or Type to interrupt`
+                : isLiveAIGatewayConfigured
+                  ? 'Live AI Visual Classroom · Tap Mic or Type to Interrupt Live'
+                  : 'Interactive Canvas & Speech Prototype (Connect Vercel / Gemini Live for real-time audio)'}
             </Text>
+            <VoiceWaveIndicator active={isSpeaking} color={colors.coral} />
           </View>
 
           {/* Compact Topic + Companion Row */}

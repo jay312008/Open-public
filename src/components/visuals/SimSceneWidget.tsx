@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import Svg, { Circle, Line, Path, Polygon, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
@@ -17,14 +18,16 @@ import { evaluate } from '@/services/visuals/safeMath';
 interface Props {
   spec: SimScene;
   onStateChange?: (contextSummary: string) => void;
+  hideStudioButton?: boolean;
 }
 
 const W = 340;
 const H = 220;
 const PADDING = 20;
 
-export function SimSceneWidget({ spec, onStateChange }: Props) {
+export function SimSceneWidget({ spec, onStateChange, hideStudioButton }: Props) {
   const { colors, isDark } = useTheme();
+  const router = useRouter();
 
   // Initialize variable state from defaults
   const [vars, setVars] = useState<Record<string, number>>(() => {
@@ -331,6 +334,20 @@ export function SimSceneWidget({ spec, onStateChange }: Props) {
           >
             <Ionicons name="refresh" size={14} color={colors.textSecondary} />
           </AnimatedPressable>
+          {!hideStudioButton && (
+            <AnimatedPressable
+              onPress={() =>
+                router.push({
+                  pathname: '/tools/canvas-studio' as any,
+                  params: { sceneJson: JSON.stringify(spec) },
+                })
+              }
+              style={[styles.smallBtn, { backgroundColor: isDark ? '#374151' : '#F3F4F6' }]}
+              accessibilityLabel="Open simulation in Canvas Studio"
+            >
+              <Ionicons name="expand-outline" size={14} color={colors.textSecondary} />
+            </AnimatedPressable>
+          )}
         </View>
       </View>
 
