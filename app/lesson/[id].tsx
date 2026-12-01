@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,7 +27,7 @@ import {
 
 const CARDS_KEY_PREFIX = '@learnymol_flashcards_v1:';
 
-type LessonTab = 'notes' | 'videos' | 'flashcards' | 'exercise';
+type LessonTab = 'notes' | 'flashcards' | 'exercise';
 
 export default function LessonViewerScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -262,8 +262,7 @@ export default function LessonViewerScreen() {
             {(
               [
                 { id: 'notes', label: 'Notes', icon: 'document-text-outline' },
-                { id: 'videos', label: 'Videos', icon: 'logo-youtube' },
-                { id: 'flashcards', label: `Cards`, icon: 'albums-outline' },
+                { id: 'flashcards', label: `Cards (${flashcards.length})`, icon: 'albums-outline' },
                 { id: 'exercise', label: 'Exercise', icon: 'create-outline' },
               ] as const
             ).map((t) => {
@@ -575,115 +574,6 @@ export default function LessonViewerScreen() {
                   Ask Molly About This Topic
                 </Text>
               </AnimatedPressable>
-            </View>
-          )}
-
-          {activeTab === 'videos' && (
-            <View style={{ gap: 12 }}>
-              <View
-                style={{
-                  borderRadius: 18,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  backgroundColor: colors.surface,
-                  padding: 14,
-                  gap: 6,
-                }}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Ionicons name="logo-youtube" size={20} color="#EF4444" />
-                  <Text style={{ fontSize: 15, fontWeight: '900', color: colors.text }}>
-                    Teacher Video Explanations
-                  </Text>
-                </View>
-                <Text style={{ fontSize: 13, color: colors.textSecondary, lineHeight: 19 }}>
-                  Watch real teachers explain <Text style={{ fontWeight: '800', color: colors.text }}>{lesson.title}</Text> visually on YouTube with worked board examples.
-                </Text>
-              </View>
-
-              {[
-                {
-                  id: 'yt-concept',
-                  title: `Visual Concept Walkthrough: ${lesson.title}`,
-                  channel:
-                    subject.name.toLowerCase().includes('bio')
-                      ? 'Amoeba Sisters / FuseSchool'
-                      : subject.name.toLowerCase().includes('chem') || subject.name.toLowerCase().includes('phys')
-                        ? 'The Organic Chemistry Tutor / Freesciencelessons'
-                        : 'Khan Academy / CrashCourse',
-                  badge: 'Best for Understanding',
-                  query: `${subject.name} ${lesson.title} ${subject.level} clear visual explanation`,
-                },
-                {
-                  id: 'yt-worked',
-                  title: `Step-by-Step Worked Examples & Past Questions`,
-                  channel: 'The Organic Chemistry Tutor · ExamSolutions',
-                  badge: 'Worked Calculations',
-                  query: `${subject.name} ${lesson.title} worked examples past paper questions`,
-                },
-                {
-                  id: 'yt-revision',
-                  title: `Fast Exam Revision Summary (${subject.level})`,
-                  channel: 'Freesciencelessons · Cognito · GCE Revision',
-                  badge: 'Quick Exam Prep',
-                  query: `${subject.level} ${subject.name} ${lesson.title} revision summary`,
-                },
-              ].map((vid) => (
-                <AnimatedPressable
-                  key={vid.id}
-                  onPress={() => {
-                    const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(vid.query)}`;
-                    Linking.openURL(url).catch(() =>
-                      Alert.alert('YouTube', 'Could not open YouTube on this device.')
-                    );
-                  }}
-                  style={{
-                    borderRadius: 18,
-                    borderWidth: 1,
-                    borderColor: colors.border,
-                    backgroundColor: colors.surface,
-                    padding: 14,
-                    gap: 8,
-                  }}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <View
-                      style={{
-                        backgroundColor: 'rgba(239, 68, 68, 0.12)',
-                        paddingHorizontal: 9,
-                        paddingVertical: 3,
-                        borderRadius: 999,
-                      }}
-                    >
-                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#DC2626' }}>{vid.badge}</Text>
-                    </View>
-                    <Ionicons name="open-outline" size={16} color={colors.textMuted} />
-                  </View>
-                  <Text style={{ fontSize: 14.5, fontWeight: '800', color: colors.text, lineHeight: 20 }}>
-                    {vid.title}
-                  </Text>
-                  <Text style={{ fontSize: 12, color: colors.textSecondary }}>
-                    Recommended Teachers: {vid.channel}
-                  </Text>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6,
-                      backgroundColor: '#EF4444',
-                      paddingVertical: 10,
-                      borderRadius: 999,
-                      marginTop: 2,
-                    }}
-                  >
-                    <Ionicons name="play" size={14} color="#FFFFFF" />
-                    <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>
-                      Watch Teacher Videos on YouTube
-                    </Text>
-                  </View>
-                </AnimatedPressable>
-              ))}
             </View>
           )}
 
