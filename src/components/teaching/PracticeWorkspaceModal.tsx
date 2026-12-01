@@ -16,6 +16,7 @@ import Svg, { Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
+import { useApp } from '@/store/AppContext';
 import { askMollyAI } from '@/lib/aiGateway';
 import {
   buildPersonalityPromptContext,
@@ -59,6 +60,7 @@ export function PracticeWorkspaceModal({
   onFeedbackSpoken,
 }: PracticeWorkspaceModalProps) {
   const { colors, isDark } = useTheme();
+  const { learningMemory, updateLearningMemory } = useApp();
   const { height: winH } = useWindowDimensions();
 
   const [snapSize, setSnapSize] = useState<SnapSize>('expanded');
@@ -74,8 +76,10 @@ export function PracticeWorkspaceModal({
   const [stylusDetected, setStylusDetected] = useState(false);
 
   const [guidedMode, setGuidedMode] = useState(teacherConfig.guidedSolvingDefault);
+  const [hintLevel, setHintLevel] = useState<0 | 1 | 2 | 3>(0);
   const [guideHint, setGuideHint] = useState<string | null>(null);
   const [loadingGuide, setLoadingGuide] = useState(false);
+  const [trackedWeak, setTrackedWeak] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [evaluation, setEvaluation] = useState<{
@@ -225,16 +229,24 @@ export function PracticeWorkspaceModal({
 
   const handleRequestGuideHint = async () => {
     if (loadingGuide) return;
+    const nextLevel = (Math.min(3, hintLevel + 1) as 1 | 2 | 3);
+    setHintLevel(nextLevel);
     setLoadingGuide(true);
     try {
       const personalityCtx = buildPersonalityPromptContext(teacherConfig);
+      const levelDirective =
+        nextLevel === 1
+          ? 'HINT LEVEL 1 (Gentle Clue): Give only a 1-sentence nudge about what concept to think of. Do NOT give the formula or answer.'
+          : nextLevel === 2
+            ? 'HINT LEVEL 2 (Method & Formula): Tell the student which formula or method to apply next, without substituting their final answer.'
+            : 'HINT LEVEL 3 (Next Step): Show the exact next working line so they can finish the last calculation themselves.';
       const prompt = `${personalityCtx}
-The student is solving this practice question on "${topic}":
-"${practiceQuestion}"
-Their current working so far:
-${collectWorkSummary()}
-Give ONE short, encouraging hint for their next step WITHOUT revealing the final answer.`;
-      const res = await askMollyAI(prompt, topic);
+${levelDirective}
+Topic: "${topic || 'Practice'}"
+Practice Question: "${practiceQuestion}"
+Student's current working:
+${collectWorkSummary()}`;
+      const res = await askMollyAI(prompt, topic || undefined);
       setGuideHint(res.data.text);
       onFeedbackSpoken?.(res.data.text);
     } finally {
@@ -597,7 +609,13 @@ Provide: (1) Overall assessment & score out of 10, (2) Correct steps vs. exact p
                   style={[styles.pillBtn, { backgroundColor: colors.purple }]}
                 >
                   <Text style={{ fontSize: 11, fontWeight: '800', color: '#FFFFFF' }}>
-                    {loadingGuide ? '...' : 'Get Hint'}
+                    {loadingGuide
+                      ? '...'
+                      : hintLevel === 0
+                        ? 'Hint 1/3'
+                        : hintLevel === 1
+                          ? 'Hint 2/3'
+                          : 'Hint 3/3'}
                   </Text>
                 </AnimatedPressable>
               )}
@@ -605,7 +623,9 @@ Provide: (1) Overall assessment & score out of 10, (2) Correct steps vs. exact p
 
             {guideHint && (
               <View style={[styles.feedbackCard, { backgroundColor: colors.surfacePurpleSoft, borderColor: colors.purple }]}>
-                <Text style={{ fontSize: 11, fontWeight: '900', color: colors.purple }}>MOLLY HINT</Text>
+                <Text style={{ fontSize: 11, fontWeight: '900', color: colors.purple }}>
+                  SMART HINT · LEVEL {hintLevel} OF 3
+                </Text>
                 <Text style={{ fontSize: 13, color: colors.text, lineHeight: 18 }}>{guideHint}</Text>
               </View>
             )}
@@ -649,6 +669,42 @@ Provide: (1) Overall assessment & score out of 10, (2) Correct steps vs. exact p
                   <Text style={{ fontSize: 12, fontWeight: '700', color: colors.mintDark, marginTop: 4 }}>
                     Next Practice Tip: {evaluation.tip}
                   </Text>
+                )}
+                {!!topic.trim() && (
+                  <AnimatedPressable
+                    onPress={() => {
+                      const cleanTopic = topic.trim();
+                      if (!learningMemory.weakTopics.includes(cleanTopic)) {
+                        updateLearningMemory({
+                          weakTopics: [cleanTopic, ...learningMemory.weakTopics].slice(0, 12),
+                        });
+                      }
+                      setTrackedWeak(true);
+                    }}
+                    style={[
+                      styles.pillBtn,
+                      {
+                        alignSelf: 'flex-start',
+                        marginTop: 6,
+                        backgroundColor: trackedWeak ? colors.mintDark : colors.surfaceCoralSoft,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={trackedWeak ? 'checkmark-circle' : 'pulse'}
+                      size={13}
+                      color={trackedWeak ? '#FFFFFF' : colors.coral}
+                    />
+                    <Text
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: '800',
+                        color: trackedWeak ? '#FFFFFF' : colors.coral,
+                      }}
+                    >
+                      {trackedWeak ? 'Added to Weak Topics Radar' : 'Track Mistake in Weak Topics Radar'}
+                    </Text>
+                  </AnimatedPressable>
                 )}
               </View>
             )}

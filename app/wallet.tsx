@@ -7,6 +7,7 @@ import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
+import { FEATURE_CREDIT_RULES, SUBSCRIPTION_TIERS } from '@/constants/pricing';
 
 export default function CreditWalletScreen() {
   const { colors } = useTheme();
@@ -38,33 +39,65 @@ export default function CreditWalletScreen() {
             </AnimatedPressable>
           </View>
 
-          {/* Free vs Credited Transparency Card */}
+          {/* Token-Weighted Feature Credit Schedule */}
           <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Credit Usage Rules</Text>
-            {[
-              { label: 'Subjects, Notes, Flashcards & MCQ Marking', cost: 'FREE', free: true },
-              { label: 'Peer-to-Peer Study Groups & Timetable', cost: 'FREE', free: true },
-              { label: 'Ask Molly AI Tutor & Custom AI Teachers', cost: '1–2 credits', free: false },
-              { label: 'Live Board AI Lesson / Book & Image Analysis', cost: '2–3 credits', free: false },
-            ].map((row) => (
-              <View key={row.label} style={styles.ruleRow}>
-                <Text style={[styles.ruleLabel, { color: colors.text }]}>{row.label}</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Token-Weighted Credit Schedule</Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+              1 credit ≈ 1,000–1,500 AI tokens. Core reading & peer features stay free forever.
+            </Text>
+            {FEATURE_CREDIT_RULES.map((row) => (
+              <View key={row.id} style={styles.ruleRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.ruleLabel, { color: colors.text }]}>{row.label}</Text>
+                  <Text style={{ fontSize: 11, color: colors.textMuted }}>{row.avgTokens}</Text>
+                </View>
                 <View
                   style={[
                     styles.costBadge,
-                    { backgroundColor: row.free ? colors.surfaceMint : 'rgba(255, 107, 74, 0.14)' },
+                    { backgroundColor: row.credits === 0 ? colors.surfaceMint : 'rgba(255, 107, 74, 0.14)' },
                   ]}
                 >
                   <Text
                     style={{
-                      color: row.free ? colors.mintDark : colors.coral,
+                      color: row.credits === 0 ? colors.mintDark : colors.coral,
                       fontWeight: '800',
                       fontSize: 11.5,
                     }}
                   >
-                    {row.cost}
+                    {row.credits === 0 ? 'FREE' : `${row.credits} cr`}
                   </Text>
                 </View>
+              </View>
+            ))}
+          </View>
+
+          {/* Student Plans Preview */}
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Planned Student Tiers (Preview)</Text>
+            {SUBSCRIPTION_TIERS.map((tier) => (
+              <View
+                key={tier.id}
+                style={{
+                  borderRadius: 16,
+                  borderWidth: tier.highlight ? 1.5 : 1,
+                  borderColor: tier.highlight ? colors.coral : colors.border,
+                  backgroundColor: tier.highlight ? colors.surfaceCoralSoft : colors.surfaceMuted,
+                  padding: 12,
+                  gap: 5,
+                }}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 14.5, fontWeight: '900', color: colors.text }}>{tier.name}</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '900', color: colors.coral }}>
+                    {tier.priceUsd} · {tier.priceXaf}
+                  </Text>
+                </View>
+                {tier.perks.map((perk) => (
+                  <View key={perk} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="checkmark-circle" size={13} color={colors.mintDark} />
+                    <Text style={{ fontSize: 12, color: colors.textSecondary, flex: 1 }}>{perk}</Text>
+                  </View>
+                ))}
               </View>
             ))}
           </View>
