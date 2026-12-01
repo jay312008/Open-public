@@ -261,22 +261,26 @@ export default function LiveTeacherScreen() {
       return;
     }
     const step = stepList[idx];
+    if (!step || !step.boardElement) {
+      speakStep(stepList, idx + 1, topicName);
+      return;
+    }
     setCurrentStepIdx(idx);
-    setHighlightedId(step.boardElement.id);
-    setTranscript((prev) => [...prev, step.speechText]);
+    setHighlightedId(step.boardElement.id ?? `el-${idx + 1}`);
+    setTranscript((prev) => [...prev, step.speechText ?? step.boardElement.explanation ?? '']);
     const item: BoardVisualItem = {
-      id: step.boardElement.id,
+      id: step.boardElement.id ?? `el-${idx + 1}`,
       role: mapElementTypeToRole(step.boardElement),
-      label: step.boardElement.label,
-      content: step.boardElement.content,
-      explanation: step.boardElement.explanation,
+      label: step.boardElement.label ?? `Step ${idx + 1}`,
+      content: step.boardElement.content ?? '',
+      explanation: step.boardElement.explanation ?? step.speechText ?? '',
       highlight: step.boardElement.highlight,
       widgets: step.boardElement.widgets,
     };
     setBoardItems((prev) => (prev.some((c) => c.id === item.id) ? prev : [...prev, item]));
 
     const activeSpeed = speedRef.current;
-    speakTeacherText(step.speechText, {
+    speakTeacherText(step.speechText ?? step.boardElement.explanation ?? item.content, {
       rateMultiplier: activeSpeed,
       onDone: () => {
         timerRef.current = setTimeout(() => {
@@ -304,11 +308,17 @@ export default function LiveTeacherScreen() {
     setSpeechBubbleText(`Let's work through ${targetTopic} step by step!`);
     try {
       const res = await generateLiveLessonSteps(targetTopic);
-      setSteps(res.data);
-      lessonManagerRef.current = new LessonStateManager(`live-${Date.now()}`, targetTopic);
-      setIsPlaying(true);
-      setIsPaused(false);
-      speakStep(res.data, 0, targetTopic);
+      if (Array.isArray(res.data) && res.data.length > 0) {
+        setSteps(res.data);
+        lessonManagerRef.current = new LessonStateManager(`live-${Date.now()}`, targetTopic);
+        setIsPlaying(true);
+        setIsPaused(false);
+        speakStep(res.data, 0, targetTopic);
+      } else {
+        setSpeechBubbleText('Could not load steps for that topic. Tap Teach to try again!');
+      }
+    } catch {
+      setSpeechBubbleText('Hit a brief snag preparing that board. Tap Teach to try again!');
     } finally {
       setLoadingPlan(false);
     }
@@ -580,7 +590,7 @@ export default function LiveTeacherScreen() {
   const totalSteps = Math.max(steps.length, 1);
   const displayStepNum = currentStepIdx >= 0 ? currentStepIdx + 1 : 0;
   const activeStepLabel =
-    currentStepIdx >= 0 && steps[currentStepIdx]
+    currentStepIdx >= 0 && steps[currentStepIdx]?.boardElement?.label
       ? steps[currentStepIdx].boardElement.label
       : topic;
   const progressPct = steps.length > 0 ? Math.min(100, Math.round((displayStepNum / totalSteps) * 100)) : 0;

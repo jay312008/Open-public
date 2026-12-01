@@ -453,9 +453,50 @@ export async function askMollyAI(
 export async function generateLiveLessonSteps(
   topic: string
 ): Promise<AIResponse<LiveLessonStep[]>> {
-  const remote = await postToGateway<LiveLessonStep[]>('/live-teacher/plan', { topic });
-  if (remote && remote.length > 0) {
-    return { data: remote, source: 'live-gateway' };
+  const remote = await postToGateway<unknown[]>('/live-teacher/plan', { topic });
+  if (Array.isArray(remote) && remote.length > 0) {
+    const normalized: LiveLessonStep[] = remote
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .map((item, idx) => {
+        const be = (
+          item.boardElement && typeof item.boardElement === 'object' ? item.boardElement : item
+        ) as Record<string, unknown>;
+        const label = String(be.label ?? item.label ?? `Step ${idx + 1}`);
+        const content = String(be.content ?? item.content ?? label);
+        const explanation = String(be.explanation ?? item.explanation ?? item.speechText ?? content);
+        const speechText = String(item.speechText ?? explanation ?? content);
+        const rawType = String(be.type ?? 'step');
+        const safeType: LiveLessonStep['boardElement']['type'] =
+          rawType === 'title' ||
+          rawType === 'equation' ||
+          rawType === 'step' ||
+          rawType === 'diagram' ||
+          rawType === 'note'
+            ? rawType
+            : 'step';
+        const highlight = Array.isArray(be.highlight)
+          ? be.highlight.map((h) => String(h))
+          : Array.isArray(item.highlight)
+            ? item.highlight.map((h) => String(h))
+            : undefined;
+        return {
+          id: String(item.id ?? `step-${idx + 1}`),
+          speechText,
+          durationMs: Number(item.durationMs) || 4500,
+          boardElement: {
+            id: String(be.id ?? `el-${idx + 1}`),
+            type: safeType,
+            label,
+            content,
+            explanation,
+            ...(highlight && highlight.length > 0 ? { highlight } : {}),
+            ...(Array.isArray(be.widgets) ? { widgets: be.widgets } : {}),
+          },
+        };
+      });
+    if (normalized.length > 0) {
+      return { data: normalized, source: 'live-gateway' };
+    }
   }
 
   const lower = topic.toLowerCase();

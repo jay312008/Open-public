@@ -561,21 +561,52 @@ RULE: Default to 2D (sim_scene / scene_graph / 2D canvas) UNLESS the student spe
           {
             role: 'system',
             content:
-              'You are Molly, the Live Teacher tutor in LearnyMol. Return ONLY a raw JSON array (no markdown fences) of 4 to 5 progressive teaching steps. RULES: (1) Molly speaks naturally and conversationally in "speechText" (explaining intuition and meaning, NOT reading board equations verbatim). (2) "boardElement" contains ONLY what belongs on a clean whiteboard: { "id": string, "type": "title"|"equation"|"diagram"|"example"|"step", "label": string, "content": string, "explanation": string, "highlight"?: string[], "widgets"?: Widget[] }. (3) Put equations on clean separate lines without LaTeX backslashes or markdown asterisks (use Unicode: ², ³, √, ±, →, ≠, π, Ω). (4) If teaching physics, circuits, biology, or math graphing, you may include an appropriate widget ("sim_scene", "scene_graph", or "function_plot") in the relevant step.',
+              'You are Molly, the Live Teacher tutor in LearnyMol. Return ONLY a raw JSON array (no markdown fences) of 4 to 5 progressive teaching steps with EXACT schema: [{ "id": "s1", "speechText": string, "durationMs": 4500, "boardElement": { "id": "b1", "type": "title"|"equation"|"step"|"note"|"diagram", "label": string, "content": string, "explanation": string, "highlight"?: string[] } }]. RULES: (1) Put Molly\'s spoken conversational explanation in "speechText" (1-2 clear sentences). (2) Put ONLY concise whiteboard math/steps (NO long paragraphs!) in "boardElement.content". (3) Put colored variable callouts like ["a = 2", "b = 5", "c = -3"] in "boardElement.highlight" when helpful. (4) Never use LaTeX backslashes or markdown asterisks — use clean Unicode (², ³, √, ±, →, ≠, π, Ω).',
           },
           {
             role: 'user',
-            content: `Create a progressive Live Teacher whiteboard lesson on: ${topic}. Step 1 should state the problem/topic, Step 2 should begin the core working, Step 3 should continue the solution, and Step 4 should state the conclusion/answer.`,
+            content: `Create a progressive Live Teacher whiteboard lesson on: ${topic}. Step 1 states the problem/equation, Step 2 identifies key values or formula, Step 3 shows substitution/working, Step 4 simplifies, Step 5 gives the final answer.`,
           },
         ],
-        1400
+        1500
       );
 
-      const cleaned = reply.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+      const cleaned = reply.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
       const fb = cleaned.indexOf('[');
       const lb = cleaned.lastIndexOf(']');
-      const parsed = JSON.parse(fb >= 0 && lb > fb ? cleaned.slice(fb, lb + 1) : cleaned);
-      res.status(200).json(parsed);
+      const rawArr = JSON.parse(fb >= 0 && lb > fb ? cleaned.slice(fb, lb + 1) : cleaned);
+      const list = Array.isArray(rawArr) ? rawArr : [];
+      const normalized = list
+        .filter((item: unknown) => item && typeof item === 'object')
+        .map((item: Record<string, unknown>, idx: number) => {
+          const be = (item.boardElement && typeof item.boardElement === 'object'
+            ? item.boardElement
+            : item) as Record<string, unknown>;
+          const label = String(be.label ?? item.label ?? `Step ${idx + 1}`);
+          const content = String(be.content ?? item.content ?? label);
+          const explanation = String(be.explanation ?? item.explanation ?? item.speechText ?? content);
+          const speechText = String(item.speechText ?? explanation ?? content);
+          const highlight = Array.isArray(be.highlight)
+            ? be.highlight.map((h) => String(h))
+            : Array.isArray(item.highlight)
+              ? item.highlight.map((h) => String(h))
+              : undefined;
+          return {
+            id: String(item.id ?? `step-${idx + 1}`),
+            speechText,
+            durationMs: Number(item.durationMs) || 4500,
+            boardElement: {
+              id: String(be.id ?? `el-${idx + 1}`),
+              type: String(be.type ?? 'step'),
+              label,
+              content,
+              explanation,
+              ...(highlight && highlight.length > 0 ? { highlight } : {}),
+              ...(Array.isArray(be.widgets) ? { widgets: be.widgets } : {}),
+            },
+          };
+        });
+      res.status(200).json(normalized);
       return;
     }
 
