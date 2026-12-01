@@ -19,7 +19,7 @@ import { CompanionAvatar } from '@/components/CompanionAvatar';
 import { ChatVisualWidget, ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
 import { CodeSandboxModal } from '@/components/visuals/CodeSandboxModal';
 import { PracticeWorkspaceModal } from '@/components/teaching/PracticeWorkspaceModal';
-import { LiveBoardSkeleton } from '@/components/SkeletonLoader';
+import { BoardStepSkeleton, LiveBoardSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { askMollyAI, generateLiveLessonSteps } from '@/lib/aiGateway';
@@ -708,7 +708,9 @@ export default function LiveTeacherScreen() {
           </AnimatedPressable>
         )}
 
-        {boardItems.length === 0 ? (
+        {loadingPlan ? (
+          <BoardStepSkeleton />
+        ) : boardItems.length === 0 ? (
           <View style={styles.emptyBoard}>
             <Ionicons name="easel-outline" size={38} color={colors.coral} />
             <Text style={{ fontSize: 16, fontWeight: '900', color: colors.text, textAlign: 'center' }}>

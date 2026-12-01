@@ -17,6 +17,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
+import { SubjectsSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { SubjectCardAssets } from '@/constants/assets';
@@ -96,7 +97,7 @@ function getSubjectVisual(subjectId: string, subjectName = ''): {
 
 export default function SubjectsScreen() {
   const { colors, isDark } = useTheme();
-  const { subjects, completedLessonIds, addCustomTopic, logStudyActivity } = useApp();
+  const { hydrated, subjects, completedLessonIds, addCustomTopic, logStudyActivity } = useApp();
   const router = useRouter();
 
   const [levelFilter, setLevelFilter] = useState<(typeof LEVEL_FILTERS)[number]>('All Subjects');
@@ -120,6 +121,16 @@ export default function SubjectsScreen() {
   );
   const [customTitle, setCustomTitle] = useState('');
   const [customDesc, setCustomDesc] = useState('');
+
+  if (!hydrated) {
+    return (
+      <AppBackground>
+        <SafeAreaView style={styles.safe} edges={['top']}>
+          <SubjectsSkeleton />
+        </SafeAreaView>
+      </AppBackground>
+    );
+  }
 
   const filteredSubjects = subjects.filter((s) => {
     const levelMatch =

@@ -8,6 +8,7 @@ import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { ChatVisualWidget } from '@/components/chat/ChatVisualWidget';
+import { LessonSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { getCompanionById } from '@/constants/assets';
@@ -350,11 +351,14 @@ export default function LessonViewerScreen() {
           {activeTab === 'notes' && (
             <View style={{ gap: 18 }}>
               {loadingNotes && aiNoteBlocks.length === 0 && (
-                <View style={styles.loadingBanner}>
-                  <ActivityIndicator color={colors.purple} />
-                  <Text style={{ color: colors.text, fontSize: fs(15), fontWeight: '700', flex: 1 }}>
-                    {companion.name} is writing your complete textbook-length {subject.level} notes on {lesson.title}...
-                  </Text>
+                <View style={{ gap: 8 }}>
+                  <View style={styles.loadingBanner}>
+                    <ActivityIndicator color={colors.coral} />
+                    <Text style={{ color: colors.text, fontSize: fs(14), fontWeight: '700', flex: 1 }}>
+                      {companion.name} is preparing your {subject.level} notes on {lesson.title}...
+                    </Text>
+                  </View>
+                  <LessonSkeleton />
                 </View>
               )}
 

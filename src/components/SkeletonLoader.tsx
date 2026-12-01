@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme/ThemeContext';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
@@ -11,9 +12,14 @@ interface SkeletonBlockProps {
   style?: ViewStyle;
 }
 
+/**
+ * Mobile-grade sliding shimmer skeleton placeholder.
+ * Sweeps a soft highlight band left-to-right across the placeholder box,
+ * respecting light/dark theme and reduced-motion accessibility.
+ */
 export function SkeletonBlock({ width = '100%', height, radius = 12, style }: SkeletonBlockProps) {
   const { isDark } = useTheme();
-  const pulse = useRef(new Animated.Value(0.45)).current;
+  const shimmer = useRef(new Animated.Value(0)).current;
   const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
@@ -30,34 +36,63 @@ export function SkeletonBlock({ width = '100%', height, radius = 12, style }: Sk
 
   useEffect(() => {
     if (reduceMotion) {
-      pulse.setValue(0.7);
+      shimmer.setValue(0.5);
       return;
     }
     const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 0.95, duration: 750, useNativeDriver: false }),
-        Animated.timing(pulse, { toValue: 0.45, duration: 750, useNativeDriver: false }),
-      ])
+      Animated.timing(shimmer, {
+        toValue: 1,
+        duration: 1250,
+        easing: Easing.inOut(Easing.ease),
+        useNativeDriver: false,
+      })
     );
     loop.start();
     return () => loop.stop();
-  }, [pulse, reduceMotion]);
+  }, [shimmer, reduceMotion]);
 
-  const bg = isDark ? '#272E3B' : '#F6DFDA';
+  const baseBg = isDark ? '#252C3A' : '#F3DCD7';
+  const highlightColors: [string, string, string] = isDark
+    ? ['rgba(255,255,255,0)', 'rgba(255,255,255,0.10)', 'rgba(255,255,255,0)']
+    : ['rgba(255,255,255,0)', 'rgba(255,255,255,0.68)', 'rgba(255,255,255,0)'];
+
+  const translateX = shimmer.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-180, 260],
+  });
 
   return (
-    <Animated.View
+    <View
       style={[
         {
           width,
           height,
           borderRadius: radius,
-          backgroundColor: bg,
-          opacity: pulse,
+          backgroundColor: baseBg,
+          overflow: 'hidden',
         },
         style,
       ]}
-    />
+    >
+      {!reduceMotion && (
+        <Animated.View
+          style={{
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            width: 140,
+            transform: [{ translateX }],
+          }}
+        >
+          <LinearGradient
+            colors={highlightColors}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={{ flex: 1 }}
+          />
+        </Animated.View>
+      )}
+    </View>
   );
 }
 
@@ -107,13 +142,14 @@ export function LessonSkeleton() {
   const { colors } = useTheme();
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <SkeletonBlock width="75%" height={26} radius={10} />
-      <SkeletonBlock width="40%" height={14} radius={8} />
+      <SkeletonBlock width="75%" height={24} radius={10} />
+      <SkeletonBlock width="42%" height={14} radius={8} />
       <SkeletonBlock height={14} radius={7} />
       <SkeletonBlock height={14} radius={7} />
       <SkeletonBlock width="88%" height={14} radius={7} />
-      <SkeletonBlock height={130} radius={18} />
-      <SkeletonBlock height={48} radius={999} />
+      <SkeletonBlock height={120} radius={18} />
+      <SkeletonBlock width="65%" height={14} radius={7} />
+      <SkeletonBlock height={14} radius={7} />
     </View>
   );
 }
@@ -180,6 +216,24 @@ export function LiveBoardSkeleton() {
         <SkeletonBlock width={48} height={48} radius={24} />
         <SkeletonBlock width="82%" height={48} radius={24} />
       </View>
+    </View>
+  );
+}
+
+/** Shimmering equation/step skeleton rendered right on the Live Board while Molly prepares a lesson */
+export function BoardStepSkeleton() {
+  return (
+    <View style={{ alignItems: 'center', gap: 14, paddingVertical: 18, paddingHorizontal: 12 }}>
+      <SkeletonBlock width="52%" height={16} radius={8} />
+      <SkeletonBlock width="76%" height={28} radius={10} />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <SkeletonBlock width={58} height={24} radius={8} />
+        <SkeletonBlock width={58} height={24} radius={8} />
+        <SkeletonBlock width={58} height={24} radius={8} />
+      </View>
+      <SkeletonBlock width="82%" height={36} radius={12} />
+      <SkeletonBlock width="68%" height={30} radius={12} />
+      <SkeletonBlock width="88%" height={44} radius={14} />
     </View>
   );
 }

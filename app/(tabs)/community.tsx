@@ -19,6 +19,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { AppBackground } from '@/components/AppBackground';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { StudentAvatar } from '@/components/StudentAvatar';
+import { CommunitySkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { CommunityPost } from '@/types/models';
@@ -29,6 +30,7 @@ const POST_TAGS = ['Study Note', 'Question', 'Exam Tip', 'Formula', 'Past Paper'
 export default function CommunityScreen() {
   const { colors, isDark } = useTheme();
   const {
+    hydrated,
     profile,
     posts,
     groups,
@@ -70,6 +72,16 @@ export default function CommunityScreen() {
     () => posts.find((p) => p.id === activePostIdForComments) ?? null,
     [posts, activePostIdForComments]
   );
+
+  if (!hydrated) {
+    return (
+      <AppBackground>
+        <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+          <CommunitySkeleton />
+        </SafeAreaView>
+      </AppBackground>
+    );
+  }
 
   const hairline = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(37,29,58,0.09)';
   const feedBg = 'transparent';
