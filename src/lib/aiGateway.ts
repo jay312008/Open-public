@@ -96,9 +96,30 @@ function sanitizeMollyReply(raw: MollyChatReply): MollyChatReply {
       }
     }
   }
-  const cleanStr = (s?: string) =>
-    s
-      ?.replace(/\\text\{([^}]+)\}/g, '$1')
+  const toSafeStr = (v: unknown): string | undefined => {
+    if (v === null || v === undefined) return undefined;
+    if (typeof v === 'string') return v;
+    if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+    if (Array.isArray(v)) {
+      return v.map((item) => toSafeStr(item)).filter(Boolean).join('\n');
+    }
+    if (typeof v === 'object') {
+      const vals = Object.entries(v as Record<string, unknown>)
+        .map(([k, val]) => {
+          const s = toSafeStr(val);
+          return s ? `${k}: ${s}` : '';
+        })
+        .filter(Boolean);
+      return vals.length > 0 ? vals.join('\n') : undefined;
+    }
+    return undefined;
+  };
+
+  const cleanStr = (v: unknown): string | undefined => {
+    const s = toSafeStr(v);
+    if (!s) return undefined;
+    return s
+      .replace(/\\text\{([^}]+)\}/g, '$1')
       .replace(/\\neq/g, '≠')
       .replace(/\\Delta/g, 'Δ')
       .replace(/\\Omega/g, 'Ω')
@@ -106,18 +127,34 @@ function sanitizeMollyReply(raw: MollyChatReply): MollyChatReply {
       .replace(/\\pm/g, '±')
       .replace(/\$/g, '')
       .trim();
+  };
+
+  const safeSteps = Array.isArray(out.steps)
+    ? out.steps
+        .map((st: unknown, idx: number) => {
+          if (typeof st === 'string') {
+            return { title: `Step ${idx + 1}`, detail: cleanStr(st) ?? st };
+          }
+          if (st && typeof st === 'object') {
+            const obj = st as Record<string, unknown>;
+            const title = cleanStr(obj.title) ?? `Step ${idx + 1}`;
+            const detail = cleanStr(obj.detail ?? obj.description ?? obj.text) ?? '';
+            return { title, detail };
+          }
+          return null;
+        })
+        .filter((x): x is { title: string; detail: string } => Boolean(x && (x.title || x.detail)))
+    : undefined;
 
   return {
     ...out,
     heading: cleanStr(out.heading),
-    text: cleanStr(out.text) ?? '',
+    text: cleanStr(out.text) ?? 'Here is the explanation.',
     equation: cleanStr(out.equation),
     example: cleanStr(out.example),
     tip: cleanStr(out.tip),
-    steps: out.steps?.map((st) => ({
-      title: cleanStr(st.title) ?? st.title,
-      detail: cleanStr(st.detail) ?? st.detail,
-    })),
+    steps: safeSteps,
+    widgets: Array.isArray(out.widgets) ? out.widgets : undefined,
   };
 }
 

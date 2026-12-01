@@ -201,45 +201,56 @@ export default function AskMollyScreen() {
         content: [m.heading, m.text, m.equation].filter(Boolean).join('\n'),
       }));
 
-    const res = await askMollyAI(
-      promptToShow,
-      undefined,
-      memContext,
-      historyPayload,
-      companion.name,
-      profile.educationLevel,
-      pendingImg?.dataUrl
-    );
-    const enriched = buildRichMessage(clean, res.data, firstName);
-    const botMsg: ChatMsg = {
-      id: `a-${Date.now()}`,
-      role: 'assistant',
-      ...enriched,
-      timestamp: nowTime(),
-    };
-    const finalMsgs = [...nextList, botMsg];
-    setMessages(finalMsgs);
-    setLoading(false);
+    try {
+      const res = await askMollyAI(
+        promptToShow,
+        undefined,
+        memContext,
+        historyPayload,
+        companion.name,
+        profile.educationLevel,
+        pendingImg?.dataUrl
+      );
+      const enriched = buildRichMessage(clean, res.data, firstName);
+      const botMsg: ChatMsg = {
+        id: `a-${Date.now()}`,
+        role: 'assistant',
+        ...enriched,
+        timestamp: nowTime(),
+      };
+      const finalMsgs = [...nextList, botMsg];
+      setMessages(finalMsgs);
 
-    const firstUserText = finalMsgs.find((m) => m.role === 'user')?.text ?? clean;
-    saveConversation({
-      id: activeConvId,
-      title: firstUserText.slice(0, 44),
-      tool: 'ask-molly',
-      updatedAt: new Date().toLocaleDateString(),
-      messages: finalMsgs.map((m) => ({
-        id: m.id,
-        role: m.role,
-        text: m.text,
-        heading: m.heading,
-        equation: m.equation,
-        steps: m.steps,
-        example: m.example,
-        tip: m.tip,
-        widgets: m.widgets,
-        createdAt: m.timestamp,
-      })),
-    });
+      const firstUserText = finalMsgs.find((m) => m.role === 'user')?.text ?? clean;
+      saveConversation({
+        id: activeConvId,
+        title: firstUserText.slice(0, 44),
+        tool: 'ask-molly',
+        updatedAt: new Date().toLocaleDateString(),
+        messages: finalMsgs.map((m) => ({
+          id: m.id,
+          role: m.role,
+          text: m.text,
+          heading: m.heading,
+          equation: m.equation,
+          steps: m.steps,
+          example: m.example,
+          tip: m.tip,
+          widgets: m.widgets,
+          createdAt: m.timestamp,
+        })),
+      });
+    } catch {
+      const fallbackMsg: ChatMsg = {
+        id: `a-${Date.now()}`,
+        role: 'assistant',
+        text: 'I hit a brief connection snag while preparing that answer. Please tap send again and I will explain it right away!',
+        timestamp: nowTime(),
+      };
+      setMessages([...nextList, fallbackMsg]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {

@@ -104,12 +104,12 @@ function GraphPaperGrid({ isDark }: { isDark: boolean }) {
   );
 }
 
-function mapElementTypeToRole(el: LiveBoardElement): SemanticRole {
-  const lbl = el.label.toLowerCase();
+function mapElementTypeToRole(el?: LiveBoardElement): SemanticRole {
+  const lbl = String(el?.label ?? '').toLowerCase();
   if (lbl.includes('question') || lbl.includes('check')) return 'question';
-  if (el.type === 'equation' || lbl.includes('formula') || lbl.includes('form')) return 'formula';
-  if (lbl.includes('example') || el.type === 'step') return 'example';
-  if (lbl.includes('tip') || el.type === 'note') return 'tip';
+  if (el?.type === 'equation' || lbl.includes('formula') || lbl.includes('form')) return 'formula';
+  if (lbl.includes('example') || el?.type === 'step') return 'example';
+  if (lbl.includes('tip') || el?.type === 'note') return 'tip';
   if (lbl.includes('root') || lbl.includes('answer') || lbl.includes('solution')) return 'solution';
   return 'explanation';
 }
@@ -126,8 +126,8 @@ function getBadgeColors(role: SemanticRole, isDark: boolean) {
   return map[role];
 }
 
-function firstShortSentence(text: string): string {
-  const clean = text.replace(/\s+/g, ' ').trim();
+function firstShortSentence(text?: unknown): string {
+  const clean = String(text ?? '').replace(/\s+/g, ' ').trim();
   const match = clean.match(/^[^.!?]+[.!?]/);
   const sentence = match ? match[0] : clean;
   return sentence.length > 115 ? `${sentence.slice(0, 112)}...` : sentence;

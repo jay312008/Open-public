@@ -5,6 +5,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ThemeProvider, useTheme } from '@/theme/ThemeContext';
 import { AppProvider } from '@/store/AppContext';
+import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 
 function RootNavigator() {
   const { isDark, colors } = useTheme();
@@ -54,9 +55,11 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider>
-          <AppProvider>
-            <RootNavigator />
-          </AppProvider>
+          <AppErrorBoundary>
+            <AppProvider>
+              <RootNavigator />
+            </AppProvider>
+          </AppErrorBoundary>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

@@ -32,7 +32,7 @@ export function SimSceneWidget({ spec, onStateChange, hideStudioButton }: Props)
   // Initialize variable state from defaults
   const [vars, setVars] = useState<Record<string, number>>(() => {
     const init: Record<string, number> = {};
-    for (const v of spec.variables) init[v.name] = v.value;
+    for (const v of spec?.variables ?? []) init[v.name] = v.value;
     return init;
   });
 
