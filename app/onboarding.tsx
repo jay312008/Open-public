@@ -106,6 +106,7 @@ export default function OnboardingScreen() {
       displayName: cleanName,
       educationLevel,
       companionId,
+      selectedSubjects: pickedSubjects,
       bio: skipped
         ? profile.bio
         : `${educationLevel} student focusing on ${pickedSubjects.slice(0, 3).join(', ')} · Goal: ${goalLabel}.`,

@@ -28,6 +28,7 @@ export interface StudentProfile {
   credits: number;
   followers: string[]; // user IDs
   following: string[]; // user IDs
+  selectedSubjects?: string[];
   onboardingComplete: boolean;
 }
 

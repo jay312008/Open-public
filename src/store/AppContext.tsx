@@ -78,6 +78,7 @@ const INITIAL_PROFILE: StudentProfile = {
   credits: Number.isFinite(DEFAULT_CREDITS) ? DEFAULT_CREDITS : 250,
   followers: ['stu-amaka', 'stu-kevin'],
   following: ['stu-amaka'],
+  selectedSubjects: ['Mathematics', 'Physics', 'Chemistry', 'Biology'],
   onboardingComplete: false,
 };
 

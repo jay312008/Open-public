@@ -22,7 +22,7 @@ import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { SubjectCardAssets } from '@/constants/assets';
 
-const LEVEL_FILTERS = ['All Subjects', 'O-Level', 'A-Level', 'University'] as const;
+const LEVEL_FILTERS = ['My Subjects', 'O-Level', 'A-Level', 'University'] as const;
 
 function getSubjectVisual(subjectId: string, subjectName = ''): {
   bg: ImageSourcePropType;
@@ -97,10 +97,10 @@ function getSubjectVisual(subjectId: string, subjectName = ''): {
 
 export default function SubjectsScreen() {
   const { colors, isDark } = useTheme();
-  const { hydrated, subjects, completedLessonIds, addCustomTopic, logStudyActivity } = useApp();
+  const { hydrated, profile, subjects, completedLessonIds, addCustomTopic, logStudyActivity } = useApp();
   const router = useRouter();
 
-  const [levelFilter, setLevelFilter] = useState<(typeof LEVEL_FILTERS)[number]>('All Subjects');
+  const [levelFilter, setLevelFilter] = useState<(typeof LEVEL_FILTERS)[number]>('My Subjects');
   const [subjectSearch, setSubjectSearch] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -132,10 +132,24 @@ export default function SubjectsScreen() {
     );
   }
 
+  const preferredLevelKey = profile.educationLevel.toLowerCase().includes('university')
+    ? 'university'
+    : profile.educationLevel.toLowerCase().includes('a-level')
+      ? 'a-level'
+      : 'o-level';
+  const mySubjectNames = (profile.selectedSubjects ?? []).map((x) => x.toLowerCase());
+
   const filteredSubjects = subjects.filter((s) => {
-    const levelMatch =
-      levelFilter === 'All Subjects' ||
-      s.level.toLowerCase().includes(levelFilter.toLowerCase());
+    let levelMatch = true;
+    if (levelFilter === 'My Subjects') {
+      const nameMatches =
+        mySubjectNames.length === 0 ||
+        mySubjectNames.some((picked) => s.name.toLowerCase().includes(picked) || picked.includes(s.name.toLowerCase()));
+      const lvlMatches = s.level.toLowerCase().includes(preferredLevelKey);
+      levelMatch = nameMatches && lvlMatches;
+    } else {
+      levelMatch = s.level.toLowerCase().includes(levelFilter.toLowerCase());
+    }
     const q = subjectSearch.trim().toLowerCase();
     const textMatch =
       !q ||
@@ -182,7 +196,7 @@ export default function SubjectsScreen() {
                     style={[
                       styles.levelPill,
                       {
-                        flex: lvl === 'All Subjects' ? 1.25 : 1,
+                        flex: lvl === 'My Subjects' ? 1.25 : 1,
                         backgroundColor: active ? colors.coral : colors.surface,
                         borderColor: active ? colors.coral : colors.border,
                       },
