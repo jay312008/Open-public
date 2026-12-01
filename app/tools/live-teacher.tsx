@@ -293,11 +293,23 @@ export default function LiveTeacherScreen() {
     });
   };
 
+  const buildBoardMemory = () => {
+    const boardLines = boardItems.map((b, i) => `Board ${i + 1} (${b.label}): ${b.content}`).join('\n');
+    const recentChat = transcript.slice(-8).join('\n');
+    return [
+      boardLines ? `[CURRENT WHITEBOARD CONTENT]\n${boardLines}` : '',
+      recentChat ? `[RECENT CONVERSATION]\n${recentChat}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  };
+
   const startProgressiveTopic = async (targetRequest: string) => {
     unlockSpeechEngine();
     stopTeacherSpeech();
     if (timerRef.current) clearTimeout(timerRef.current);
     const prevTopic = topic.trim();
+    const prevMemory = buildBoardMemory();
     const isFollowUp =
       /\b(another\s+example|more\s+example|explain\s+(it\s+)?again|one\s+more|exercise|practice|test\s+me|in\s+words)\b/i.test(
         targetRequest
@@ -312,15 +324,16 @@ export default function LiveTeacherScreen() {
           .trim() || targetRequest;
 
     setTopic(displayTopic);
-    setTranscript([]);
     setBoardItems([]);
     setPracticeReady(false);
     setLoadingPlan(true);
     setTopicEditorOpen(false);
+    setTranscript((prev) => [...prev, `You: ${targetRequest}`]);
     setSpeechBubbleText(`Got it! Putting your ${displayTopic} lesson on the board...`);
     try {
       const res = await generateLiveLessonSteps(targetRequest, {
         currentTopic: prevTopic || undefined,
+        recentContext: prevMemory || undefined,
         teacherName: companion.name,
         personalityName: personality.name,
         personalityDirective: personality.systemDirective,
@@ -439,31 +452,43 @@ export default function LiveTeacherScreen() {
       return;
     }
 
-    // Route new topics, examples, exercises, calculations, and re-explanations to the progressive whiteboard!
-    if (
+    // Only start a brand-new progressive board when the board is empty OR the student explicitly requests a new lesson/example/exercise
+    const isExplicitNewBoardRequest =
       boardItems.length === 0 ||
-      /\b(teach|solve|explain|calculate|work\s+out|another\s+example|more\s+example|exercise|practice|question|in\s+words|again)\b/i.test(
-        q
-      )
-    ) {
+      /^(please\s+)?(teach|solve|explain|calculate|work\s+out|give\s+me\s+(another|a\s+new|an)|bring\s+me\s+a)/i.test(q) ||
+      /\b(another\s+example|new\s+exercise|new\s+topic|explain\s+in\s+words)\b/i.test(q);
+
+    if (isExplicitNewBoardRequest) {
       await startProgressiveTopic(q);
       return;
     }
 
+    // Otherwise: student is answering Molly's question OR asking a follow-up — KEEP FULL BOARD & CONVERSATION MEMORY!
     setAnsweringLive(true);
-    setSpeechBubbleText(`Good question! Let me clarify...`);
+    setSpeechBubbleText(`Let me check that for you...`);
     try {
       const personalityPrompt = buildPersonalityPromptContext(teacherConfig);
+      const boardMemory = buildBoardMemory();
+      const historyPayload = transcript.slice(-10).map((line) => ({
+        role: (line.startsWith('You:') ? 'user' : 'assistant') as 'user' | 'assistant',
+        content: line.replace(/^(You:|[^:]+:)\s*/, ''),
+      }));
+      const memCtx = `${personalityPrompt}\n${boardMemory}\nCRITICAL: Stay strictly in the current lesson context above. If the student is giving an answer to a question you just asked on the board, CHECK THEIR ANSWER directly, clearly say whether they are RIGHT or WRONG in your ${personality.name} persona, explain why, and show the short verification or correction. Never start an unrelated problem!`;
+
       const res = await askMollyAI(
-        `${personalityPrompt}\nStudent asked a follow-up during "${topic}": ${q}\nAnswer concisely in words or a single short formula (no canvas diagram).`,
-        topic || undefined
+        q,
+        topic || undefined,
+        memCtx,
+        historyPayload,
+        companion.name,
+        profile.educationLevel
       );
       const conciseBoardText = res.data.equation || firstShortSentence(res.data.text);
 
       const ansItem: BoardVisualItem = {
         id: `ans-${Date.now()}`,
         role: res.data.equation ? 'formula' : 'explanation',
-        label: res.data.heading ?? 'Clarification',
+        label: res.data.heading ?? `${companion.name}'s Feedback`,
         content: conciseBoardText,
         explanation: res.data.text,
       };
@@ -471,6 +496,8 @@ export default function LiveTeacherScreen() {
       setHighlightedId(ansItem.id);
       setTranscript((prev) => [...prev, `You: ${q}`, `${companion.name}: ${res.data.text}`]);
       speakTeacherText(res.data.text, { rateMultiplier: speedRef.current });
+    } catch {
+      setSpeechBubbleText('I missed that for a second — could you send your answer again?');
     } finally {
       setAnsweringLive(false);
     }

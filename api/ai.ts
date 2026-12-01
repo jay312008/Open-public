@@ -557,6 +557,7 @@ RULE: Default to 2D (sim_scene / scene_graph / 2D canvas) UNLESS the student spe
     if (route === 'live-teacher/plan') {
       const topic = String(body.topic ?? '').trim();
       const currentTopic = String(body.currentTopic ?? '').trim();
+      const recentContext = String(body.recentContext ?? '').trim().slice(0, 1200);
       const teacherName = String(body.teacherName ?? 'Molly');
       const personalityName = String(body.personalityName ?? 'Friendly Teacher');
       const personalityDirective = String(
@@ -578,7 +579,7 @@ LANGUAGE: ${isFrench ? 'Respond and teach naturally in French.' : 'Respond and t
 STRICT INTENT MATCHING RULES:
 1. EXPLAIN IN WORDS / CONCEPT: If the student asks you to explain a topic in words (e.g. "explain velocity in words", "what is resistance"), DO NOT force a calculation! Put short, crisp concept key points, definitions, or everyday analogies on the board and explain clearly in "speechText".
 2. CALCULATION / SOLVING: Only do mathematical calculations if the student asks to solve a problem, asks for a calculation, or gives an equation/numbers.
-3. ANOTHER EXAMPLE: If the student says "give me another example" or "explain again", use the current topic (${currentTopic || topic}) and create a fresh, different worked example or clearer explanation.
+3. ANOTHER EXAMPLE: If the student says "give me another example" or "explain again", use the current topic (${currentTopic || topic}) and create a DIFFERENT example from what is already in the board context.
 4. EXERCISE / PRACTICE QUESTION: If the student asks for an exercise or a question to try, put the question and helpful hints/formulas on the board WITHOUT giving away the final answer!
 5. NEVER echo the student's prompt robotically (never say "We are going to analyze bringing a question...").
 6. DO NOT include any "widgets" or canvas diagrams. Keep the board clean text, formulas, and highlight pills only.
@@ -587,7 +588,7 @@ BOARD RULES: (1) 3 to 5 concise progressive steps. (2) "speechText" is spoken al
           },
           {
             role: 'user',
-            content: `${currentTopic ? `Current lesson topic: "${currentTopic}".\n` : ''}Student request: "${topic}". Respond strictly in the format the student asked for (words explanation, calculation, new example, or unsolved exercise) in your ${personalityName} persona.`,
+            content: `${currentTopic ? `Current lesson topic: "${currentTopic}".\n` : ''}${recentContext ? `What is currently on the whiteboard & recent conversation:\n${recentContext}\n\n` : ''}Student request: "${topic}". Respond strictly in the format the student asked for (words explanation, calculation, new example, or unsolved exercise) in your ${personalityName} persona.`,
           },
         ],
         1800,
