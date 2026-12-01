@@ -147,13 +147,11 @@ export default function LiveTeacherScreen() {
   const personality = getPersonalityById(teacherConfig.personalityId);
   const voice = getVoiceById(teacherConfig.voiceId);
 
-  const [topic, setTopic] = useState('Quadratic Equations');
+  const [topic, setTopic] = useState('');
   const [topicEditorOpen, setTopicEditorOpen] = useState(false);
   const [codeSandboxOpen, setCodeSandboxOpen] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
-  const [practiceQuestion, setPracticeQuestion] = useState(
-    'Solve 2x² + 5x − 3 = 0 using the quadratic formula. Show your values for a, b, c and each step.'
-  );
+  const [practiceQuestion, setPracticeQuestion] = useState('');
   const [practiceReady, setPracticeReady] = useState(false);
 
   const [loadingPlan, setLoadingPlan] = useState(false);
@@ -164,7 +162,7 @@ export default function LiveTeacherScreen() {
   const [isPaused, setIsPaused] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speechBubbleText, setSpeechBubbleText] = useState(
-    'Tap Teach to start a live step-by-step whiteboard lesson!'
+    'What topic or question would you like to learn today? Type or tap the mic below!'
   );
   const [transcript, setTranscript] = useState<string[]>([]);
   const [speed, setSpeed] = useState<number>(teacherConfig.speakingSpeed || 1.0);
@@ -295,22 +293,34 @@ export default function LiveTeacherScreen() {
     });
   };
 
-  const startProgressiveTopic = async (targetTopic: string) => {
+  const startProgressiveTopic = async (targetRequest: string) => {
     unlockSpeechEngine();
     stopTeacherSpeech();
     if (timerRef.current) clearTimeout(timerRef.current);
-    const displayTopic = targetTopic
-      .replace(/^(please\s+)?(bring\s+me|give\s+me|show\s+me|teach\s+me|explain|create)\s+(a\s+)?(question\s+(in|on|about)\s+)?/i, '')
-      .trim() || targetTopic;
+    const prevTopic = topic.trim();
+    const isFollowUp =
+      /\b(another\s+example|more\s+example|explain\s+(it\s+)?again|one\s+more|exercise|practice|test\s+me|in\s+words)\b/i.test(
+        targetRequest
+      ) && Boolean(prevTopic);
+    const displayTopic = isFollowUp
+      ? prevTopic
+      : targetRequest
+          .replace(
+            /^(please\s+)?(bring\s+me|give\s+me|show\s+me|teach\s+me|explain|solve|calculate|create)\s+(a\s+)?(question\s+(in|on|about)\s+)?/i,
+            ''
+          )
+          .trim() || targetRequest;
+
     setTopic(displayTopic);
     setTranscript([]);
     setBoardItems([]);
     setPracticeReady(false);
     setLoadingPlan(true);
     setTopicEditorOpen(false);
-    setSpeechBubbleText(`Got it! Putting a ${displayTopic} lesson on the board now...`);
+    setSpeechBubbleText(`Got it! Putting your ${displayTopic} lesson on the board...`);
     try {
-      const res = await generateLiveLessonSteps(targetTopic, {
+      const res = await generateLiveLessonSteps(targetRequest, {
+        currentTopic: prevTopic || undefined,
         teacherName: companion.name,
         personalityName: personality.name,
         personalityDirective: personality.systemDirective,
@@ -324,17 +334,23 @@ export default function LiveTeacherScreen() {
         setIsPaused(false);
         speakStep(res.data, 0, displayTopic);
       } else {
-        setSpeechBubbleText('Could not load steps for that topic. Tap Teach to try again!');
+        setSpeechBubbleText('Could not load steps for that topic. Try asking again below!');
       }
     } catch {
-      setSpeechBubbleText('Hit a brief snag preparing that board. Tap Teach to try again!');
+      setSpeechBubbleText('Hit a brief snag preparing that board. Try asking again below!');
     } finally {
       setLoadingPlan(false);
     }
   };
 
   const handleStartLesson = async () => {
-    await startProgressiveTopic(topic.trim() || 'Quadratic Equations');
+    const clean = topic.trim();
+    if (!clean) {
+      setTopicEditorOpen(true);
+      setSpeechBubbleText('Type any topic or question you want to learn, then tap Go!');
+      return;
+    }
+    await startProgressiveTopic(clean);
   };
 
   const handlePauseOrInterrupt = () => {
@@ -350,7 +366,7 @@ export default function LiveTeacherScreen() {
     setIsPlaying(true);
     setIsPaused(false);
     const nextIdx = Math.min(Math.max(0, currentStepIdx + 1), steps.length - 1);
-    speakStep(steps, nextIdx, topic.trim() || 'Quadratic Equations');
+    speakStep(steps, nextIdx, topic.trim() || 'Lesson');
   };
 
   const handleStepNav = (delta: number) => {
@@ -360,7 +376,7 @@ export default function LiveTeacherScreen() {
     const target = Math.max(0, Math.min(steps.length - 1, currentStepIdx + delta));
     setIsPlaying(true);
     setIsPaused(false);
-    speakStep(steps, target, topic.trim() || 'Quadratic Equations');
+    speakStep(steps, target, topic.trim() || 'Lesson');
   };
 
   const handleTapBoardItem = (item: BoardVisualItem) => {
@@ -423,32 +439,33 @@ export default function LiveTeacherScreen() {
       return;
     }
 
-    // If the student asks to teach/solve a topic or equation, run a progressive step-by-step board lesson!
+    // Route new topics, examples, exercises, calculations, and re-explanations to the progressive whiteboard!
     if (
       boardItems.length === 0 ||
-      /^(teach|solve|explain|show\s+me\s+how\s+to\s+solve|work\s+out)\b/i.test(q)
+      /\b(teach|solve|explain|calculate|work\s+out|another\s+example|more\s+example|exercise|practice|question|in\s+words|again)\b/i.test(
+        q
+      )
     ) {
       await startProgressiveTopic(q);
       return;
     }
 
     setAnsweringLive(true);
-    setSpeechBubbleText(`Great question! Let me show you...`);
+    setSpeechBubbleText(`Good question! Let me clarify...`);
     try {
       const personalityPrompt = buildPersonalityPromptContext(teacherConfig);
-      const res = await askMollyAI(`${personalityPrompt}\nStudent interrupted during "${topic}": ${q}`, topic);
-      // Keep the board crisp: equation or 1 short line ONLY — spoken explanation goes in the floating bubble!
-      const conciseBoardText =
-        res.data.equation ||
-        (res.data.steps?.[0] ? `${res.data.steps[0].title}` : firstShortSentence(res.data.text));
+      const res = await askMollyAI(
+        `${personalityPrompt}\nStudent asked a follow-up during "${topic}": ${q}\nAnswer concisely in words or a single short formula (no canvas diagram).`,
+        topic || undefined
+      );
+      const conciseBoardText = res.data.equation || firstShortSentence(res.data.text);
 
       const ansItem: BoardVisualItem = {
         id: `ans-${Date.now()}`,
-        role: res.data.equation ? 'formula' : 'solution',
-        label: res.data.heading ?? 'Board Note',
+        role: res.data.equation ? 'formula' : 'explanation',
+        label: res.data.heading ?? 'Clarification',
         content: conciseBoardText,
         explanation: res.data.text,
-        widgets: res.data.widgets,
       };
       setBoardItems((prev) => [...prev, ansItem]);
       setHighlightedId(ansItem.id);
@@ -653,7 +670,7 @@ export default function LiveTeacherScreen() {
           style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}
         >
           <Text style={[styles.boardTitle, { color: isDark ? '#F8FAFC' : '#1E1B18' }]} numberOfLines={1}>
-            {topic}
+            {topic || 'New Live Session'}
           </Text>
           <Ionicons name="pencil" size={13} color={colors.textMuted} />
         </AnimatedPressable>
@@ -733,10 +750,10 @@ export default function LiveTeacherScreen() {
           <View style={styles.emptyBoard}>
             <Ionicons name="easel-outline" size={38} color={colors.coral} />
             <Text style={{ fontSize: 16, fontWeight: '900', color: colors.text, textAlign: 'center' }}>
-              Ready to Teach: {topic}
+              {topic ? `Ready: ${topic}` : 'Your Live Whiteboard is Ready'}
             </Text>
             <Text style={{ fontSize: 13, color: colors.textSecondary, textAlign: 'center', lineHeight: 19 }}>
-              Tap Teach above — {companion.name} will speak in the floating bubble while writing clean equations, diagrams, and step-by-step highlights on this board.
+              Ask {companion.name} below to explain any concept in words, solve a calculation step by step, or give you a practice exercise.
             </Text>
           </View>
         ) : (
@@ -788,7 +805,6 @@ export default function LiveTeacherScreen() {
                     {item.label}
                   </Text>
 
-                  {/* Crisp mathematical/visual working directly on the graph paper */}
                   <Text
                     style={[
                       styles.boardMathText,
@@ -802,7 +818,6 @@ export default function LiveTeacherScreen() {
                     {item.content}
                   </Text>
 
-                  {/* Colored Highlight Pills (e.g. a = 2, b = 5, c = -3) */}
                   {item.highlight && item.highlight.length > 0 && (
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 4 }}>
                       {item.highlight.map((h, hIdx) => {
@@ -821,14 +836,6 @@ export default function LiveTeacherScreen() {
                           </View>
                         );
                       })}
-                    </View>
-                  )}
-
-                  {item.widgets && item.widgets.length > 0 && (
-                    <View style={{ marginTop: 8, gap: 8 }}>
-                      {item.widgets.map((w, wIdx) => (
-                        <ChatVisualWidget key={`${item.id}-w-${wIdx}`} widget={w} />
-                      ))}
                     </View>
                   )}
                 </AnimatedPressable>

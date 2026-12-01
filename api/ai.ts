@@ -555,7 +555,8 @@ RULE: Default to 2D (sim_scene / scene_graph / 2D canvas) UNLESS the student spe
     }
 
     if (route === 'live-teacher/plan') {
-      const topic = String(body.topic ?? 'Quadratic Equations');
+      const topic = String(body.topic ?? '').trim();
+      const currentTopic = String(body.currentTopic ?? '').trim();
       const teacherName = String(body.teacherName ?? 'Molly');
       const personalityName = String(body.personalityName ?? 'Friendly Teacher');
       const personalityDirective = String(
@@ -572,15 +573,21 @@ RULE: Default to 2D (sim_scene / scene_graph / 2D canvas) UNLESS the student spe
             content:
               `You are ${teacherName}, an interactive Live Whiteboard Teacher in LearnyMol.
 ACTIVE PERSONALITY: ${personalityName}.
-BEHAVIOR & VOICE STYLE (MUST BE UNMISTAKABLY FELT IN EVERY "speechText"): ${personalityDirective}
+BEHAVIOR & VOICE STYLE (MUST BE FELT IN EVERY "speechText"): ${personalityDirective}
 LANGUAGE: ${isFrench ? 'Respond and teach naturally in French.' : 'Respond and teach naturally in clear English.'}
-CRITICAL INTENT RULE: The student may speak casually (e.g. "bring me a question in resistance", "give me an example on Ohm's law", "solve 2x²+5x-3=0"). NEVER robotically echo their phrasing like "We are going to analyze bringing a question in resistance"! Instead, understand the real academic topic they want and immediately create a concrete, real worked example question & step-by-step solution on that topic.
-Return ONLY a raw valid JSON object (no markdown fences) with EXACT schema: { "steps": [{ "id": "s1", "speechText": string, "durationMs": 4500, "boardElement": { "id": "b1", "type": "title"|"equation"|"step"|"note"|"diagram", "label": string, "content": string, "explanation": string, "highlight"?: string[] } }] }.
-BOARD RULES: (1) Include 4 to 5 progressive steps. (2) "speechText" is what ${teacherName} says out loud in the active personality (1-2 expressive, natural sentences). (3) "boardElement.content" is ONLY clean whiteboard math/working (short equations, formulas, substitutions, final answer — NO paragraphs!). (4) Put colored value callouts like ["V = 12V", "I = 3A"] or ["a = 2", "b = 5", "c = -3"] in "boardElement.highlight". (5) Use clean Unicode (², ³, √, ±, →, ≠, π, Ω) — never LaTeX backslashes or markdown asterisks.`,
+STRICT INTENT MATCHING RULES:
+1. EXPLAIN IN WORDS / CONCEPT: If the student asks you to explain a topic in words (e.g. "explain velocity in words", "what is resistance"), DO NOT force a calculation! Put short, crisp concept key points, definitions, or everyday analogies on the board and explain clearly in "speechText".
+2. CALCULATION / SOLVING: Only do mathematical calculations if the student asks to solve a problem, asks for a calculation, or gives an equation/numbers.
+3. ANOTHER EXAMPLE: If the student says "give me another example" or "explain again", use the current topic (${currentTopic || topic}) and create a fresh, different worked example or clearer explanation.
+4. EXERCISE / PRACTICE QUESTION: If the student asks for an exercise or a question to try, put the question and helpful hints/formulas on the board WITHOUT giving away the final answer!
+5. NEVER echo the student's prompt robotically (never say "We are going to analyze bringing a question...").
+6. DO NOT include any "widgets" or canvas diagrams. Keep the board clean text, formulas, and highlight pills only.
+Return ONLY a raw valid JSON object (no markdown fences) with EXACT schema: { "topicTitle": string, "steps": [{ "id": "s1", "speechText": string, "durationMs": 4500, "boardElement": { "id": "b1", "type": "title"|"equation"|"step"|"note", "label": string, "content": string, "explanation": string, "highlight"?: string[] } }] }.
+BOARD RULES: (1) 3 to 5 concise progressive steps. (2) "speechText" is spoken aloud (1-2 natural sentences in your personality). (3) "boardElement.content" is concise whiteboard writing (short points, formulas, or working — NEVER long paragraphs). (4) Use clean Unicode (², ³, √, ±, →, ≠, π, Ω) — no LaTeX backslashes or markdown asterisks.`,
           },
           {
             role: 'user',
-            content: `Student request: "${topic}". Understand what topic/problem the student wants, invent a great concrete example question if they asked for a question/example, and teach it step by step in your ${personalityName} persona.`,
+            content: `${currentTopic ? `Current lesson topic: "${currentTopic}".\n` : ''}Student request: "${topic}". Respond strictly in the format the student asked for (words explanation, calculation, new example, or unsolved exercise) in your ${personalityName} persona.`,
           },
         ],
         1800,
