@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Stack } from 'expo-router';
@@ -6,19 +6,21 @@ import { StatusBar } from 'expo-status-bar';
 import { ThemeProvider, useTheme } from '@/theme/ThemeContext';
 import { AppProvider } from '@/store/AppContext';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
+import { RouteTransitionSkeleton } from '@/components/SkeletonLoader';
 
 function RootNavigator() {
   const { isDark, colors } = useTheme();
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          animation: 'fade_from_bottom',
-          contentStyle: { backgroundColor: colors.background },
-        }}
-      >
+      <Suspense fallback={<RouteTransitionSkeleton />}>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            animation: 'fade_from_bottom',
+            contentStyle: { backgroundColor: colors.background },
+          }}
+        >
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="auth" />
         <Stack.Screen name="teachers/index" />
@@ -43,9 +45,10 @@ function RootNavigator() {
         <Stack.Screen name="profile/[username]" />
         <Stack.Screen name="community/group/[id]" />
         <Stack.Screen name="groups/index" />
-        <Stack.Screen name="timetable" />
-        <Stack.Screen name="wallet" />
-      </Stack>
+          <Stack.Screen name="timetable" />
+          <Stack.Screen name="wallet" />
+        </Stack>
+      </Suspense>
     </>
   );
 }

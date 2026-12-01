@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme/ThemeContext';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
@@ -236,6 +237,22 @@ export function BoardStepSkeleton() {
       <SkeletonBlock width="88%" height={44} radius={14} />
     </View>
   );
+}
+
+/**
+ * Route-aware Suspense fallback skeleton so navigating to ANY page
+ * renders that exact page's shimmering layout instead of a white screen.
+ */
+export function RouteTransitionSkeleton() {
+  const pathname = usePathname() || '/';
+  const { colors } = useTheme();
+  let body: React.ReactNode = <HomeSkeleton />;
+  if (pathname.includes('live-teacher')) body = <LiveBoardSkeleton />;
+  else if (pathname.includes('subjects')) body = <SubjectsSkeleton />;
+  else if (pathname.includes('community') || pathname.includes('groups')) body = <CommunitySkeleton />;
+  else if (pathname.includes('profile') || pathname.includes('settings')) body = <ProfileSkeleton />;
+  else if (pathname.includes('lesson')) body = <LessonSkeleton />;
+  return <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: 12 }}>{body}</View>;
 }
 
 export function AsyncStateNotice({

@@ -121,21 +121,53 @@ export default function StudyGroupWorkspaceScreen() {
     ]);
     setAiLoading(true);
     consumeCredits(1, `Group AI (${group.name})`, 'group');
-    const res = await askMollyAI(
-      `[Act as ${activeTeacher?.name ?? 'Group AI Teacher'} teaching ${group.subject} in a private study group] ${clean}`,
-      group.subject
-    );
-    setAiMessages((prev) => [
-      ...prev,
-      {
-        id: `a-${Date.now()}`,
-        sender: activeTeacher?.name ?? 'Group AI Teacher',
-        role: 'ai',
-        text: res.data.text,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      },
-    ]);
-    setAiLoading(false);
+    try {
+      const recentHistory = aiMessages.slice(-6).map((m) => ({
+        role: (m.role === 'student' ? 'user' : 'assistant') as 'user' | 'assistant',
+        content: m.text,
+      }));
+      const teacherPersona = activeTeacher
+        ? `Act as ${activeTeacher.name} (${activeTeacher.subjectName}, style: ${activeTeacher.teachingStyle}) teaching in the "${group.name}" study group. ${activeTeacher.instructions}`
+        : `Act as Group AI Teacher for ${group.subject} in "${group.name}".`;
+      const res = await askMollyAI(
+        clean,
+        group.subject,
+        teacherPersona,
+        recentHistory,
+        activeTeacher?.name ?? 'Group AI Teacher',
+        profile.educationLevel
+      );
+      const formatted = [
+        res.data.text,
+        res.data.equation ? `Formula: ${res.data.equation}` : '',
+        res.data.example ? `Example: ${res.data.example}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+      setAiMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          sender: activeTeacher?.name ?? 'Group AI Teacher',
+          role: 'ai',
+          text: formatted,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
+    } catch {
+      setAiMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          sender: activeTeacher?.name ?? 'Group AI Teacher',
+          role: 'ai',
+          text: 'I hit a brief connection issue — please resend your question to the group!',
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
+    } finally {
+      setAiLoading(false);
+    }
   };
 
   const handleInviteMember = () => {

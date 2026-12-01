@@ -25,6 +25,7 @@ import { useApp } from '@/store/AppContext';
 import { askMollyAI, MollyChatReply } from '@/lib/aiGateway';
 import { getCompanionById } from '@/constants/assets';
 import { ChatVisualWidget, ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
+import { buildPersonalityPromptContext } from '@/services/teaching/TeacherPersonalityConfig';
 
 interface RichStep {
   title: string;
@@ -75,7 +76,7 @@ export default function AskMollyScreen() {
   }>();
   const seedPrompt = initialQuestion ?? prompt;
   const { colors, isDark } = useTheme();
-  const { profile, conversations, saveConversation, learningMemory, consumeCredits, logStudyActivity } = useApp();
+  const { profile, teacherConfig, conversations, saveConversation, learningMemory, consumeCredits, logStudyActivity } = useApp();
   const router = useRouter();
   const companion = getCompanionById(profile.companionId);
   const firstName = profile.displayName.split(' ')[0];
@@ -189,6 +190,7 @@ export default function AskMollyScreen() {
           }`
         : '',
       activeVis ? `[Current Visual State on student screen: ${activeVis}]` : '',
+      teacherConfig ? buildPersonalityPromptContext(teacherConfig) : '',
     ]
       .filter(Boolean)
       .join('\n') || undefined;

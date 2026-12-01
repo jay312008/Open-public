@@ -556,16 +556,31 @@ RULE: Default to 2D (sim_scene / scene_graph / 2D canvas) UNLESS the student spe
 
     if (route === 'live-teacher/plan') {
       const topic = String(body.topic ?? 'Quadratic Equations');
+      const teacherName = String(body.teacherName ?? 'Molly');
+      const personalityName = String(body.personalityName ?? 'Friendly Teacher');
+      const personalityDirective = String(
+        body.personalityDirective ??
+          'Adopt a warm, approachable, friendly teacher tone with clear explanations.'
+      );
+      const language = String(body.language ?? 'en-US');
+      const isFrench = language.toLowerCase().startsWith('fr');
+
       const reply = await callNvidia(
         [
           {
             role: 'system',
             content:
-              'You are Molly, the Live Teacher tutor in LearnyMol. Return ONLY raw valid JSON object (no markdown fences) with EXACT schema: { "steps": [{ "id": "s1", "speechText": string, "durationMs": 4500, "boardElement": { "id": "b1", "type": "title"|"equation"|"step"|"note"|"diagram", "label": string, "content": string, "explanation": string, "highlight"?: string[] } }] }. RULES: (1) Include 4 to 5 progressive steps. (2) Put Molly\'s spoken conversational explanation in "speechText" (1-2 clear sentences). (3) Put ONLY concise whiteboard math/steps (NO long paragraphs!) in "boardElement.content". (4) Put colored variable callouts like ["a = 2", "b = 5", "c = -3"] in "boardElement.highlight" when helpful. (5) Never use LaTeX backslashes or markdown asterisks — use clean Unicode (², ³, √, ±, →, ≠, π, Ω).',
+              `You are ${teacherName}, an interactive Live Whiteboard Teacher in LearnyMol.
+ACTIVE PERSONALITY: ${personalityName}.
+BEHAVIOR & VOICE STYLE (MUST BE UNMISTAKABLY FELT IN EVERY "speechText"): ${personalityDirective}
+LANGUAGE: ${isFrench ? 'Respond and teach naturally in French.' : 'Respond and teach naturally in clear English.'}
+CRITICAL INTENT RULE: The student may speak casually (e.g. "bring me a question in resistance", "give me an example on Ohm's law", "solve 2x²+5x-3=0"). NEVER robotically echo their phrasing like "We are going to analyze bringing a question in resistance"! Instead, understand the real academic topic they want and immediately create a concrete, real worked example question & step-by-step solution on that topic.
+Return ONLY a raw valid JSON object (no markdown fences) with EXACT schema: { "steps": [{ "id": "s1", "speechText": string, "durationMs": 4500, "boardElement": { "id": "b1", "type": "title"|"equation"|"step"|"note"|"diagram", "label": string, "content": string, "explanation": string, "highlight"?: string[] } }] }.
+BOARD RULES: (1) Include 4 to 5 progressive steps. (2) "speechText" is what ${teacherName} says out loud in the active personality (1-2 expressive, natural sentences). (3) "boardElement.content" is ONLY clean whiteboard math/working (short equations, formulas, substitutions, final answer — NO paragraphs!). (4) Put colored value callouts like ["V = 12V", "I = 3A"] or ["a = 2", "b = 5", "c = -3"] in "boardElement.highlight". (5) Use clean Unicode (², ³, √, ±, →, ≠, π, Ω) — never LaTeX backslashes or markdown asterisks.`,
           },
           {
             role: 'user',
-            content: `Create a progressive Live Teacher whiteboard lesson on: ${topic}. Step 1 states the problem/equation, Step 2 identifies key values or formula, Step 3 shows substitution/working, Step 4 simplifies, Step 5 gives the final answer.`,
+            content: `Student request: "${topic}". Understand what topic/problem the student wants, invent a great concrete example question if they asked for a question/example, and teach it step by step in your ${personalityName} persona.`,
           },
         ],
         1800,

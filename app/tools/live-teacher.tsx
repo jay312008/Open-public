@@ -299,21 +299,30 @@ export default function LiveTeacherScreen() {
     unlockSpeechEngine();
     stopTeacherSpeech();
     if (timerRef.current) clearTimeout(timerRef.current);
-    setTopic(targetTopic);
+    const displayTopic = targetTopic
+      .replace(/^(please\s+)?(bring\s+me|give\s+me|show\s+me|teach\s+me|explain|create)\s+(a\s+)?(question\s+(in|on|about)\s+)?/i, '')
+      .trim() || targetTopic;
+    setTopic(displayTopic);
     setTranscript([]);
     setBoardItems([]);
     setPracticeReady(false);
     setLoadingPlan(true);
     setTopicEditorOpen(false);
-    setSpeechBubbleText(`Let's work through ${targetTopic} step by step!`);
+    setSpeechBubbleText(`Got it! Putting a ${displayTopic} lesson on the board now...`);
     try {
-      const res = await generateLiveLessonSteps(targetTopic);
+      const res = await generateLiveLessonSteps(targetTopic, {
+        teacherName: companion.name,
+        personalityName: personality.name,
+        personalityDirective: personality.systemDirective,
+        language: voice.language,
+        detail: teacherConfig.explanationDetail,
+      });
       if (Array.isArray(res.data) && res.data.length > 0) {
         setSteps(res.data);
-        lessonManagerRef.current = new LessonStateManager(`live-${Date.now()}`, targetTopic);
+        lessonManagerRef.current = new LessonStateManager(`live-${Date.now()}`, displayTopic);
         setIsPlaying(true);
         setIsPaused(false);
-        speakStep(res.data, 0, targetTopic);
+        speakStep(res.data, 0, displayTopic);
       } else {
         setSpeechBubbleText('Could not load steps for that topic. Tap Teach to try again!');
       }

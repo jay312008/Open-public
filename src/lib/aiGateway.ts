@@ -450,10 +450,22 @@ export async function askMollyAI(
   };
 }
 
+export interface LiveTeacherRequestOptions {
+  teacherName?: string;
+  personalityName?: string;
+  personalityDirective?: string;
+  language?: string;
+  detail?: 'concise' | 'balanced' | 'detailed';
+}
+
 export async function generateLiveLessonSteps(
-  topic: string
+  topic: string,
+  teacherOpts?: LiveTeacherRequestOptions
 ): Promise<AIResponse<LiveLessonStep[]>> {
-  const remote = await postToGateway<unknown[]>('/live-teacher/plan', { topic });
+  const remote = await postToGateway<unknown[]>('/live-teacher/plan', {
+    topic,
+    ...(teacherOpts ?? {}),
+  });
   if (Array.isArray(remote) && remote.length > 0) {
     const normalized: LiveLessonStep[] = remote
       .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
