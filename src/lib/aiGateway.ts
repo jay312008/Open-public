@@ -453,6 +453,7 @@ export async function askMollyAI(
 export interface LiveTeacherRequestOptions {
   currentTopic?: string;
   recentContext?: string;
+  educationLevel?: string;
   teacherName?: string;
   personalityName?: string;
   personalityDirective?: string;

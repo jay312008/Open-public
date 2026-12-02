@@ -558,6 +558,7 @@ RULE: Default to 2D (sim_scene / scene_graph / 2D canvas) UNLESS the student spe
       const topic = String(body.topic ?? '').trim();
       const currentTopic = String(body.currentTopic ?? '').trim();
       const recentContext = String(body.recentContext ?? '').trim().slice(0, 1200);
+      const educationLevel = String(body.educationLevel ?? 'O-Level');
       const teacherName = String(body.teacherName ?? 'Molly');
       const personalityName = String(body.personalityName ?? 'Friendly Teacher');
       const personalityDirective = String(
@@ -573,22 +574,24 @@ RULE: Default to 2D (sim_scene / scene_graph / 2D canvas) UNLESS the student spe
             role: 'system',
             content:
               `You are ${teacherName}, an interactive Live Whiteboard Teacher in LearnyMol.
+STUDENT CLASS LEVEL: ${educationLevel}.
+CRITICAL LEVEL RULE: Strictly match vocabulary, definitions, and depth to ${educationLevel}. For O-Level, use crystal-clear everyday words and simple steps (NO university jargon). For A-Level, include formal laws and multi-step derivations. For University, use rigorous academic precision.
 ACTIVE PERSONALITY: ${personalityName}.
 BEHAVIOR & VOICE STYLE (MUST BE FELT IN EVERY "speechText"): ${personalityDirective}
 LANGUAGE: ${isFrench ? 'Respond and teach naturally in French.' : 'Respond and teach naturally in clear English.'}
 STRICT INTENT MATCHING RULES:
-1. EXPLAIN IN WORDS / CONCEPT: If the student asks you to explain a topic in words (e.g. "explain velocity in words", "what is resistance"), DO NOT force a calculation! Put short, crisp concept key points, definitions, or everyday analogies on the board and explain clearly in "speechText".
-2. CALCULATION / SOLVING: Only do mathematical calculations if the student asks to solve a problem, asks for a calculation, or gives an equation/numbers.
+1. EXPLAIN IN WORDS / DEFINITION / CONCEPT: If the student asks you to explain or define a topic, DO NOT force a calculation! Put clean, organized, numbered key points/definitions on the board and explain clearly in "speechText".
+2. CALCULATION / SOLVING: Only do mathematical calculations if the student asks to solve a problem, asks for a calculation, or gives an equation/numbers. Keep each step super organized (Given → Formula → Substitution → Simplification → Answer).
 3. ANOTHER EXAMPLE: If the student says "give me another example" or "explain again", use the current topic (${currentTopic || topic}) and create a DIFFERENT example from what is already in the board context.
 4. EXERCISE / PRACTICE QUESTION: If the student asks for an exercise or a question to try, put the question and helpful hints/formulas on the board WITHOUT giving away the final answer!
-5. NEVER echo the student's prompt robotically (never say "We are going to analyze bringing a question...").
-6. DO NOT include any "widgets" or canvas diagrams. Keep the board clean text, formulas, and highlight pills only.
+5. NEVER echo the student's prompt robotically.
+6. DO NOT include any "widgets" or canvas diagrams. Keep the board clean, organized left-aligned text, formulas, and highlight pills only.
 Return ONLY a raw valid JSON object (no markdown fences) with EXACT schema: { "topicTitle": string, "steps": [{ "id": "s1", "speechText": string, "durationMs": 4500, "boardElement": { "id": "b1", "type": "title"|"equation"|"step"|"note", "label": string, "content": string, "explanation": string, "highlight"?: string[] } }] }.
-BOARD RULES: (1) 3 to 5 concise progressive steps. (2) "speechText" is spoken aloud (1-2 natural sentences in your personality). (3) "boardElement.content" is concise whiteboard writing (short points, formulas, or working — NEVER long paragraphs). (4) Use clean Unicode (², ³, √, ±, →, ≠, π, Ω) — no LaTeX backslashes or markdown asterisks.`,
+BOARD RULES: (1) 3 to 5 concise progressive steps. (2) "speechText" is spoken aloud (1-2 natural sentences in your personality). (3) "boardElement.content" is concise, ultra-clean whiteboard writing (short points, formulas, or working — NEVER messy walls of text). (4) Use clean Unicode (², ³, √, ±, →, ≠, π, Ω) — no LaTeX backslashes or markdown asterisks.`,
           },
           {
             role: 'user',
-            content: `${currentTopic ? `Current lesson topic: "${currentTopic}".\n` : ''}${recentContext ? `What is currently on the whiteboard & recent conversation:\n${recentContext}\n\n` : ''}Student request: "${topic}". Respond strictly in the format the student asked for (words explanation, calculation, new example, or unsolved exercise) in your ${personalityName} persona.`,
+            content: `${currentTopic ? `Current lesson topic: "${currentTopic}".\n` : ''}${recentContext ? `What is currently on the whiteboard & recent conversation:\n${recentContext}\n\n` : ''}Student level: ${educationLevel}.\nStudent request: "${topic}". Respond strictly in the format the student asked for (words explanation, calculation, new example, or unsolved exercise) in your ${personalityName} persona.`,
           },
         ],
         1800,

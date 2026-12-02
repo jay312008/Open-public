@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
+  Image,
   Platform,
   ScrollView,
   StyleSheet,
@@ -13,10 +14,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import Svg, { Line } from 'react-native-svg';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { CompanionAvatar } from '@/components/CompanionAvatar';
-import { ChatVisualWidget, ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
+import { ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
 import { CodeSandboxModal } from '@/components/visuals/CodeSandboxModal';
 import { PracticeWorkspaceModal } from '@/components/teaching/PracticeWorkspaceModal';
 import { BoardStepSkeleton, LiveBoardSkeleton } from '@/components/SkeletonLoader';
@@ -36,6 +38,10 @@ import {
   stopSpeechEngine,
   unlockSpeechEngine,
 } from '@/services/voice/WebAudioSpeech';
+import {
+  EducationalDiagramAsset,
+  fetchOrGenerateDiagramAsync,
+} from '@/services/teaching/VisualDiagramAgent';
 
 type SemanticRole = 'question' | 'explanation' | 'formula' | 'example' | 'tip' | 'solution';
 
@@ -137,7 +143,8 @@ export default function LiveTeacherScreen() {
   const { colors, isDark } = useTheme();
   const router = useRouter();
   const { width, height } = useWindowDimensions();
-  const isLandscape = width > height && width >= 640;
+  const [manualWideBoard, setManualWideBoard] = useState(false);
+  const isLandscape = manualWideBoard || (width > height && width >= 640);
 
   const { hydrated, profile, teacherConfig, saveConversation, conversations } = useApp();
   const { replayId } = useLocalSearchParams<{ replayId?: string }>();
@@ -147,6 +154,16 @@ export default function LiveTeacherScreen() {
   const personality = getPersonalityById(teacherConfig.personalityId);
   const voice = getVoiceById(teacherConfig.voiceId);
 
+  const defaultLevel: 'O-Level' | 'A-Level' | 'University' = profile.educationLevel
+    .toLowerCase()
+    .includes('university')
+    ? 'University'
+    : profile.educationLevel.toLowerCase().includes('a-level')
+      ? 'A-Level'
+      : 'O-Level';
+  const [selectedLevel, setSelectedLevel] = useState<'O-Level' | 'A-Level' | 'University'>(defaultLevel);
+  const [uploadedImages, setUploadedImages] = useState<{ uri: string; dataUrl?: string }[]>([]);
+  const [boardDiagram, setBoardDiagram] = useState<EducationalDiagramAsset | null>(null);
   const [topic, setTopic] = useState('');
   const [topicEditorOpen, setTopicEditorOpen] = useState(false);
   const [codeSandboxOpen, setCodeSandboxOpen] = useState(false);
@@ -304,6 +321,50 @@ export default function LiveTeacherScreen() {
       .join('\n\n');
   };
 
+  const handlePickClassImages = async () => {
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        selectionLimit: 4,
+        base64: true,
+        quality: 0.65,
+      });
+      if (res.canceled || !res.assets?.length) return;
+      const picked = res.assets.slice(0, 4).map((a) => ({
+        uri: a.uri,
+        dataUrl: a.base64 ? `data:image/jpeg;base64,${a.base64}` : undefined,
+      }));
+      setUploadedImages((prev) => [...prev, ...picked].slice(0, 4));
+      setSpeechBubbleText(
+        `Got ${picked.length} class photo${picked.length > 1 ? 's' : ''}! Tap Teach or ask what part you want me to explain.`
+      );
+    } catch {
+      Alert.alert('Upload Photo', 'Could not open image picker on this device.');
+    }
+  };
+
+  // Agent 2: Non-blocking background visual diagram fetcher (never delays Molly's speech!)
+  const dispatchAgent2Visual = (topicName: string) => {
+    const needsVisualDiagram =
+      /\b(heart|brain|eye|kidney|lung|digestive|cell|plant|flower|volcano|water\s+cycle|carbon\s+cycle|atom|dna|mitosis|meiosis|skeleton|nervous\s+system|photosynthesis|respiration|circuit|prism|lens|magnet|wave)\b/i.test(
+        topicName
+      );
+    if (!needsVisualDiagram) {
+      setBoardDiagram(null);
+      return;
+    }
+    fetchOrGenerateDiagramAsync({
+      query: topicName,
+      title: `${topicName} — Visual Diagram`,
+      imageGenPrompt: `Clean educational textbook diagram of ${topicName} for ${selectedLevel} students`,
+    })
+      .then((asset) => {
+        if (asset) setBoardDiagram(asset);
+      })
+      .catch(() => {});
+  };
+
   const startProgressiveTopic = async (targetRequest: string) => {
     unlockSpeechEngine();
     stopTeacherSpeech();
@@ -325,15 +386,70 @@ export default function LiveTeacherScreen() {
 
     setTopic(displayTopic);
     setBoardItems([]);
+    setBoardDiagram(null);
     setPracticeReady(false);
     setLoadingPlan(true);
     setTopicEditorOpen(false);
     setTranscript((prev) => [...prev, `You: ${targetRequest}`]);
-    setSpeechBubbleText(`Got it! Putting your ${displayTopic} lesson on the board...`);
+    setSpeechBubbleText(`Got it! Breaking down ${displayTopic} for ${selectedLevel}...`);
+
+    // Agent 2 runs in parallel in the background while Agent 1 prepares the lesson!
+    dispatchAgent2Visual(displayTopic);
+
     try {
+      const pendingImg = uploadedImages[0]?.dataUrl;
+      if (pendingImg) {
+        const personalityPrompt = buildPersonalityPromptContext(teacherConfig);
+        const imgRes = await askMollyAI(
+          targetRequest || `Explain the topic and steps shown in this ${selectedLevel} class photo clearly.`,
+          displayTopic || undefined,
+          `${personalityPrompt}\nStudent class level: ${selectedLevel}. Explain what is in the uploaded class photo clearly and cleanly step by step.`,
+          undefined,
+          companion.name,
+          selectedLevel,
+          pendingImg
+        );
+        const builtSteps: LiveLessonStep[] =
+          imgRes.data.steps && imgRes.data.steps.length > 0
+            ? imgRes.data.steps.map((s, i) => ({
+                id: `img-s-${i + 1}`,
+                speechText: s.detail,
+                durationMs: 4500,
+                boardElement: {
+                  id: `img-el-${i + 1}`,
+                  type: 'step',
+                  label: s.title,
+                  content: s.detail,
+                  explanation: s.detail,
+                },
+              }))
+            : [
+                {
+                  id: 'img-s-1',
+                  speechText: imgRes.data.text,
+                  durationMs: 5000,
+                  boardElement: {
+                    id: 'img-el-1',
+                    type: 'step',
+                    label: imgRes.data.heading ?? 'From Your Class Photo',
+                    content: imgRes.data.equation || imgRes.data.text,
+                    explanation: imgRes.data.text,
+                  },
+                },
+              ];
+        setUploadedImages([]);
+        setSteps(builtSteps);
+        lessonManagerRef.current = new LessonStateManager(`live-${Date.now()}`, displayTopic || 'Class Photo');
+        setIsPlaying(true);
+        setIsPaused(false);
+        speakStep(builtSteps, 0, displayTopic || 'Class Photo');
+        return;
+      }
+
       const res = await generateLiveLessonSteps(targetRequest, {
         currentTopic: prevTopic || undefined,
         recentContext: prevMemory || undefined,
+        educationLevel: selectedLevel,
         teacherName: companion.name,
         personalityName: personality.name,
         personalityDirective: personality.systemDirective,
@@ -738,25 +854,84 @@ export default function LiveTeacherScreen() {
       </View>
 
       {topicEditorOpen && (
-        <View style={[styles.topicEditorRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <TextInput
-            value={topic}
-            onChangeText={setTopic}
-            placeholder="Enter any topic (e.g. Quadratic Equations, Human Heart, Ohm's Law)..."
-            placeholderTextColor={colors.textMuted}
-            style={{ flex: 1, fontSize: 13.5, fontWeight: '700', color: colors.text }}
-            onSubmitEditing={handleStartLesson}
-          />
-          <AnimatedPressable onPress={handleStartLesson} style={[styles.teachChip, { backgroundColor: colors.coral }]}>
-            <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' }}>Go</Text>
-          </AnimatedPressable>
+        <View style={[styles.topicEditorRow, { backgroundColor: colors.surface, borderColor: colors.border, flexDirection: 'column', alignItems: 'stretch', gap: 8 }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <TextInput
+              value={topic}
+              onChangeText={setTopic}
+              placeholder="Type any topic or question..."
+              placeholderTextColor={colors.textMuted}
+              style={{ flex: 1, fontSize: 13.5, fontWeight: '700', color: colors.text }}
+              onSubmitEditing={handleStartLesson}
+            />
+            <AnimatedPressable onPress={handlePickClassImages} style={[styles.boardMiniBtn, { backgroundColor: colors.surfaceMint }]}>
+              <Ionicons name="images-outline" size={14} color={colors.mintDark} />
+            </AnimatedPressable>
+            <AnimatedPressable onPress={handleStartLesson} style={[styles.teachChip, { backgroundColor: colors.coral }]}>
+              <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' }}>Go</Text>
+            </AnimatedPressable>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text style={{ fontSize: 11, fontWeight: '800', color: colors.textSecondary }}>Class Level:</Text>
+            {(['O-Level', 'A-Level', 'University'] as const).map((lvl) => {
+              const active = selectedLevel === lvl;
+              return (
+                <AnimatedPressable
+                  key={lvl}
+                  onPress={() => setSelectedLevel(lvl)}
+                  style={{
+                    paddingHorizontal: 9,
+                    paddingVertical: 4,
+                    borderRadius: 999,
+                    backgroundColor: active ? colors.coral : colors.surfaceMuted,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: active ? '#FFFFFF' : colors.text }}>
+                    {lvl}
+                  </Text>
+                </AnimatedPressable>
+              );
+            })}
+          </View>
         </View>
       )}
 
-      {/* Visual Teaching Elements on the Graph-Paper Board */}
+      {/* Uploaded Class Photo Thumbnails */}
+      {uploadedImages.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 14, paddingTop: 8, gap: 8 }}
+          style={{ maxHeight: 72 }}
+        >
+          {uploadedImages.map((img, i) => (
+            <View key={`${img.uri}-${i}`} style={{ position: 'relative' }}>
+              <Image source={{ uri: img.uri }} style={{ width: 56, height: 56, borderRadius: 10 }} />
+              <AnimatedPressable
+                onPress={() => setUploadedImages((prev) => prev.filter((_, idx) => idx !== i))}
+                style={{
+                  position: 'absolute',
+                  top: -4,
+                  right: -4,
+                  width: 18,
+                  height: 18,
+                  borderRadius: 9,
+                  backgroundColor: '#EF4444',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="close" size={11} color="#FFFFFF" />
+              </AnimatedPressable>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+
+      {/* Visual Teaching Elements on the Graph-Paper Board (Left-Aligned, 2-Column in Wide Mode) */}
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 14, paddingBottom: 72, gap: 12 }}
+        contentContainerStyle={{ padding: 14, paddingBottom: 74, gap: 10 }}
         showsVerticalScrollIndicator={false}
       >
         {!teacherConfig.onboardingCompleted && boardItems.length === 0 && (
@@ -771,74 +946,150 @@ export default function LiveTeacherScreen() {
           </AnimatedPressable>
         )}
 
+        {/* Agent 2 Async Educational Diagram Card (appears automatically when fetched/cached) */}
+        {boardDiagram && (
+          <View
+            style={{
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: isDark ? '#252B3B' : '#FFFFFF',
+              padding: 10,
+              gap: 6,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Text style={{ fontSize: 11, fontWeight: '900', color: colors.coral }}>
+                VISUAL DIAGRAM · {boardDiagram.source === 'cache' ? 'CACHED' : 'EDUCATIONAL ARCHIVE'}
+              </Text>
+              <AnimatedPressable onPress={() => setBoardDiagram(null)}>
+                <Ionicons name="close-circle-outline" size={16} color={colors.textMuted} />
+              </AnimatedPressable>
+            </View>
+            <Image
+              source={{ uri: boardDiagram.imageUrl }}
+              style={{ width: '100%', height: 180, borderRadius: 12, backgroundColor: '#F8FAFC' }}
+              resizeMode="contain"
+            />
+            <Text style={{ fontSize: 11.5, color: colors.textSecondary }}>{boardDiagram.title}</Text>
+          </View>
+        )}
+
         {loadingPlan ? (
           <BoardStepSkeleton />
         ) : boardItems.length === 0 ? (
           <View style={styles.emptyBoard}>
             <Ionicons name="easel-outline" size={38} color={colors.coral} />
             <Text style={{ fontSize: 16, fontWeight: '900', color: colors.text, textAlign: 'center' }}>
-              {topic ? `Ready: ${topic}` : 'Your Live Whiteboard is Ready'}
+              {topic ? `Ready: ${topic} (${selectedLevel})` : 'Your Live Whiteboard is Ready'}
             </Text>
             <Text style={{ fontSize: 13, color: colors.textSecondary, textAlign: 'center', lineHeight: 19 }}>
-              Ask {companion.name} below to explain any concept in words, solve a calculation step by step, or give you a practice exercise.
+              Choose your class level below, upload photos of class notes, or type/speak any topic for {companion.name} to explain step by step.
             </Text>
+            <View style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
+              {(['O-Level', 'A-Level', 'University'] as const).map((lvl) => {
+                const active = selectedLevel === lvl;
+                return (
+                  <AnimatedPressable
+                    key={lvl}
+                    onPress={() => setSelectedLevel(lvl)}
+                    style={{
+                      paddingHorizontal: 11,
+                      paddingVertical: 6,
+                      borderRadius: 999,
+                      backgroundColor: active ? colors.coral : colors.surfaceMuted,
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: active ? '#FFFFFF' : colors.text }}>
+                      {lvl}
+                    </Text>
+                  </AnimatedPressable>
+                );
+              })}
+            </View>
+            <AnimatedPressable
+              onPress={handlePickClassImages}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                paddingHorizontal: 14,
+                paddingVertical: 9,
+                borderRadius: 999,
+                backgroundColor: colors.surfaceMint,
+                marginTop: 4,
+              }}
+            >
+              <Ionicons name="images-outline" size={16} color={colors.mintDark} />
+              <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.mintDark }}>
+                Upload Class Notes / Board Photos
+              </Text>
+            </AnimatedPressable>
           </View>
         ) : (
-          boardItems.map((item, idx) => {
-            const style = getBadgeColors(item.role, isDark);
-            const isActive = highlightedId === item.id;
-            const isSolution = item.role === 'solution';
-            return (
-              <View key={item.id} style={{ alignItems: 'center', gap: 4 }}>
-                {idx > 0 && (
-                  <Ionicons
-                    name="arrow-down"
-                    size={16}
-                    color={isActive ? '#EC4899' : isDark ? '#64748B' : '#94A3B8'}
-                  />
-                )}
+          <View
+            style={
+              isLandscape
+                ? { flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' }
+                : { gap: 10 }
+            }
+          >
+            {boardItems.map((item, idx) => {
+              const style = getBadgeColors(item.role, isDark);
+              const isActive = highlightedId === item.id;
+              const isSolution = item.role === 'solution';
+              return (
                 <AnimatedPressable
+                  key={item.id}
                   onPress={() => handleTapBoardItem(item)}
                   style={[
                     styles.boardItem,
+                    isLandscape ? { width: '48.5%' } : { width: '100%' },
                     isSolution
                       ? {
                           backgroundColor: isDark ? 'rgba(22,163,74,0.28)' : '#65C466',
-                          borderColor: '#16A34A',
-                          borderWidth: 1.5,
-                          alignSelf: 'stretch',
+                          borderLeftWidth: 4,
+                          borderLeftColor: '#15803D',
                         }
                       : {
                           backgroundColor: isActive
                             ? isDark
-                              ? 'rgba(236,72,153,0.12)'
-                              : 'rgba(254,240,138,0.35)'
-                            : 'transparent',
-                          borderColor: isActive ? '#EC4899' : 'transparent',
-                          borderWidth: isActive ? 1.5 : 0,
-                          alignSelf: 'stretch',
+                              ? 'rgba(236,72,153,0.14)'
+                              : 'rgba(254,240,138,0.42)'
+                            : isDark
+                              ? 'rgba(255,255,255,0.03)'
+                              : 'rgba(255,255,255,0.65)',
+                          borderLeftWidth: 3.5,
+                          borderLeftColor: isActive ? '#EC4899' : style.accent,
                         },
                   ]}
                 >
-                  <Text
-                    style={{
-                      fontSize: 10.5,
-                      fontWeight: '800',
-                      color: isSolution ? '#FFFFFF' : isActive ? '#DB2777' : style.accent,
-                      textAlign: 'center',
-                      letterSpacing: 0.3,
-                    }}
-                  >
-                    {item.label}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: '900',
+                        color: isSolution ? '#FFFFFF' : isActive ? '#DB2777' : style.accent,
+                        textAlign: 'left',
+                        letterSpacing: 0.3,
+                      }}
+                    >
+                      {idx + 1}. {item.label}
+                    </Text>
+                    {isActive && (
+                      <View style={{ backgroundColor: '#EC4899', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 6 }}>
+                        <Text style={{ fontSize: 9, fontWeight: '900', color: '#FFFFFF' }}>ACTIVE</Text>
+                      </View>
+                    )}
+                  </View>
 
                   <Text
                     style={[
                       styles.boardMathText,
                       {
                         color: isSolution ? '#FFFFFF' : isDark ? '#F8FAFC' : '#1E1B18',
-                        textAlign: 'center',
-                        fontSize: item.role === 'formula' || isSolution ? 18 : 16,
+                        textAlign: 'left',
+                        fontSize: item.role === 'formula' || isSolution ? 16.5 : 15,
                       },
                     ]}
                   >
@@ -846,7 +1097,7 @@ export default function LiveTeacherScreen() {
                   </Text>
 
                   {item.highlight && item.highlight.length > 0 && (
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 4 }}>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
                       {item.highlight.map((h, hIdx) => {
                         const pillColors = ['#FDE047', '#67E8F9', '#FDBA74', '#86EFAC'];
                         return (
@@ -854,21 +1105,21 @@ export default function LiveTeacherScreen() {
                             key={`${item.id}-h-${hIdx}`}
                             style={{
                               backgroundColor: pillColors[hIdx % pillColors.length],
-                              paddingHorizontal: 10,
+                              paddingHorizontal: 9,
                               paddingVertical: 3,
                               borderRadius: 8,
                             }}
                           >
-                            <Text style={{ fontSize: 13, fontWeight: '900', color: '#1E293B' }}>{h}</Text>
+                            <Text style={{ fontSize: 12.5, fontWeight: '900', color: '#1E293B' }}>{h}</Text>
                           </View>
                         );
                       })}
                     </View>
                   )}
                 </AnimatedPressable>
-              </View>
-            );
-          })
+              );
+            })}
+          </View>
         )}
       </ScrollView>
 
@@ -910,13 +1161,29 @@ export default function LiveTeacherScreen() {
             </View>
           </View>
 
-          <AnimatedPressable
-            onPress={() => router.push('/tools/teacher-settings' as never)}
-            style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
-            accessibilityLabel="Teacher settings and personalization"
-          >
-            <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
-          </AnimatedPressable>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <AnimatedPressable
+              onPress={() => setManualWideBoard((v) => !v)}
+              style={[
+                styles.circleBtn,
+                { backgroundColor: manualWideBoard ? colors.coral : isDark ? '#252B3B' : '#FFFFFF' },
+              ]}
+              accessibilityLabel="Toggle Wide / Tilt Board Mode"
+            >
+              <Ionicons
+                name={manualWideBoard ? 'phone-portrait-outline' : 'phone-landscape-outline'}
+                size={18}
+                color={manualWideBoard ? '#FFFFFF' : colors.text}
+              />
+            </AnimatedPressable>
+            <AnimatedPressable
+              onPress={() => router.push('/tools/teacher-settings' as never)}
+              style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
+              accessibilityLabel="Teacher settings and personalization"
+            >
+              <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
+            </AnimatedPressable>
+          </View>
         </View>
 
         {/* Step Progress Row */}

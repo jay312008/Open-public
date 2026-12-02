@@ -7,6 +7,7 @@ import { ThemeProvider, useTheme } from '@/theme/ThemeContext';
 import { AppProvider } from '@/store/AppContext';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { RouteTransitionSkeleton } from '@/components/SkeletonLoader';
+import { FloatingCalculator } from '@/components/FloatingCalculator';
 
 function RootNavigator() {
   const { isDark, colors } = useTheme();
@@ -51,6 +52,7 @@ function RootNavigator() {
           <Stack.Screen name="wallet" />
         </Stack>
       </Suspense>
+      <FloatingCalculator />
     </>
   );
 }
