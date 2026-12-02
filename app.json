@@ -2,8 +2,8 @@
   "expo": {
     "name": "LearnyMol",
     "slug": "learnymol",
-    "version": "1.0.0",
-    "orientation": "portrait",
+    "version": "1.0.4",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "learnymol",
     "userInterfaceStyle": "automatic",
@@ -13,6 +13,7 @@
     },
     "android": {
       "package": "com.learnymol.app",
+      "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#FFF8F0"

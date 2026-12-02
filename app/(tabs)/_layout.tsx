@@ -12,6 +12,8 @@ export default function TabsLayout() {
         tabBar={(props) => <BlobTabBar {...props} />}
         screenOptions={{
           headerShown: false,
+          lazy: false,
+          animation: 'fade',
           sceneStyle: { backgroundColor: colors.background },
         }}
       >

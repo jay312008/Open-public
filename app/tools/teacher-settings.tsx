@@ -128,27 +128,70 @@ export default function TeacherSettingsScreen() {
               {TEACHER_PERSONALITIES.map((p) => {
                 const selected = draft.personalityId === p.id;
                 return (
-                  <AnimatedPressable
-                    key={p.id}
-                    onPress={() => {
-                      setDraft((d) => ({ ...d, personalityId: p.id }));
-                      previewVoiceAndPersonality(p.id, draft.voiceId, draft.speakingSpeed);
-                    }}
-                    style={[
-                      styles.personalityRow,
-                      {
-                        backgroundColor: selected ? `${p.accent}18` : colors.surfaceMuted,
-                        borderColor: selected ? p.accent : colors.border,
-                      },
-                    ]}
-                  >
-                    <View style={[styles.dot, { backgroundColor: p.accent }]} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.pName, { color: colors.text }]}>{p.name}</Text>
-                      <Text style={{ fontSize: 12, color: colors.textSecondary }}>{p.tagline}</Text>
-                    </View>
-                    {selected && <Ionicons name="checkmark-circle" size={20} color={p.accent} />}
-                  </AnimatedPressable>
+                  <View key={p.id} style={{ gap: 6 }}>
+                    <AnimatedPressable
+                      onPress={() => {
+                        setDraft((d) => ({ ...d, personalityId: p.id }));
+                        previewVoiceAndPersonality(p.id, draft.voiceId, draft.speakingSpeed);
+                      }}
+                      style={[
+                        styles.personalityRow,
+                        {
+                          backgroundColor: selected ? `${p.accent}18` : colors.surfaceMuted,
+                          borderColor: selected ? p.accent : colors.border,
+                        },
+                      ]}
+                    >
+                      <View style={[styles.dot, { backgroundColor: p.accent }]} />
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <Text style={[styles.pName, { color: colors.text }]}>{p.name}</Text>
+                          {p.warningTitle && (
+                            <View
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 3,
+                                backgroundColor: '#FEE2E2',
+                                paddingHorizontal: 6,
+                                paddingVertical: 2,
+                                borderRadius: 6,
+                              }}
+                            >
+                              <Ionicons name="warning" size={11} color="#B91C1C" />
+                              <Text style={{ fontSize: 10, fontWeight: '900', color: '#B91C1C' }}>WARNING</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text style={{ fontSize: 12, color: colors.textSecondary }}>{p.tagline}</Text>
+                      </View>
+                      {selected && <Ionicons name="checkmark-circle" size={20} color={p.accent} />}
+                    </AnimatedPressable>
+                    {p.warningMessage && (
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'flex-start',
+                          gap: 8,
+                          padding: 10,
+                          borderRadius: 12,
+                          backgroundColor: '#FEF2F2',
+                          borderWidth: 1,
+                          borderColor: '#FCA5A5',
+                        }}
+                      >
+                        <Ionicons name="warning" size={16} color="#B91C1C" style={{ marginTop: 1 }} />
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={{ fontSize: 11.5, fontWeight: '900', color: '#991B1B' }}>
+                            {p.warningTitle}
+                          </Text>
+                          <Text style={{ fontSize: 11.5, color: '#7F1D1D', lineHeight: 16 }}>
+                            {p.warningMessage}
+                          </Text>
+                        </View>
+                      </View>
+                    )}
+                  </View>
                 );
               })}
             </View>

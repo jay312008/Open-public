@@ -16,7 +16,7 @@ interface AnimatedPressableProps extends Omit<PressableProps, 'style'> {
 export function AnimatedPressable({
   style,
   scaleTo = 0.97,
-  haptic = true,
+  haptic = false,
   onPressIn,
   onPressOut,
   onPress,

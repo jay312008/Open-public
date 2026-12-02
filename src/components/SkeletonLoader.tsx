@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -252,7 +252,29 @@ export function RouteTransitionSkeleton() {
   else if (pathname.includes('community') || pathname.includes('groups')) body = <CommunitySkeleton />;
   else if (pathname.includes('profile') || pathname.includes('settings')) body = <ProfileSkeleton />;
   else if (pathname.includes('lesson')) body = <LessonSkeleton />;
-  return <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: 12 }}>{body}</View>;
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: 12 }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 8,
+          paddingVertical: 8,
+          marginHorizontal: 16,
+          marginBottom: 4,
+          borderRadius: 999,
+          backgroundColor: colors.surface,
+          borderWidth: 1,
+          borderColor: colors.border,
+        }}
+      >
+        <ActivityIndicator size="small" color={colors.coral} />
+        <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.text }}>Loading LearnyMol...</Text>
+      </View>
+      {body}
+    </View>
+  );
 }
 
 export function AsyncStateNotice({

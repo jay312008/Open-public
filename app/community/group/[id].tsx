@@ -10,6 +10,11 @@ import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { useAITeachers } from '@/store/useAITeachers';
 import { askMollyAI } from '@/lib/aiGateway';
+import {
+  getPersonalityById,
+  TEACHER_PERSONALITIES,
+  TeacherPersonalityId,
+} from '@/services/teaching/TeacherPersonalityConfig';
 
 type GroupTab = 'Overview' | 'Discussion' | 'AI Teachers' | 'Quizzes' | 'Live' | 'Members' | 'Settings';
 const GROUP_TABS: GroupTab[] = ['Overview', 'Discussion', 'AI Teachers', 'Quizzes', 'Live', 'Members', 'Settings'];
@@ -33,7 +38,7 @@ export default function StudyGroupWorkspaceScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { colors } = useTheme();
-  const { groups, profile, sendGroupMessage, consumeCredits } = useApp();
+  const { groups, profile, teacherConfig, sendGroupMessage, consumeCredits } = useApp();
   const { teachers } = useAITeachers();
 
   const group = groups.find((g) => g.id === id);
@@ -47,6 +52,10 @@ export default function StudyGroupWorkspaceScreen() {
     group?.aiTeacherIds?.length ? group.aiTeacherIds : teachers.slice(0, 1).map((t) => t.id)
   );
   const [activeTeacherId, setActiveTeacherId] = useState<string>(teachers[0]?.id ?? 't-gce-math');
+  const [groupPersonalityId, setGroupPersonalityId] = useState<TeacherPersonalityId>(
+    teacherConfig.personalityId || 'friendly'
+  );
+  const activeGroupPersonality = getPersonalityById(groupPersonalityId);
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiMessages, setAiMessages] = useState<GroupAIMsg[]>([
@@ -54,7 +63,7 @@ export default function StudyGroupWorkspaceScreen() {
       id: 'ai-welcome',
       sender: 'Group AI Teacher',
       role: 'ai',
-      text: 'Welcome to the dedicated Group AI Teacher room! Ask questions, request graphs, or discuss tough exam topics here without cluttering peer chat.',
+      text: 'Welcome to the dedicated Group AI Teacher room! Choose your AI Teacher and teaching personality below, then ask any question.',
       time: 'Now',
     },
   ]);
@@ -126,9 +135,10 @@ export default function StudyGroupWorkspaceScreen() {
         role: (m.role === 'student' ? 'user' : 'assistant') as 'user' | 'assistant',
         content: m.text,
       }));
+      const personalityLine = `[Teacher Personality: ${activeGroupPersonality.name}] ${activeGroupPersonality.systemDirective}`;
       const teacherPersona = activeTeacher
-        ? `Act as ${activeTeacher.name} (${activeTeacher.subjectName}, style: ${activeTeacher.teachingStyle}) teaching in the "${group.name}" study group. ${activeTeacher.instructions}`
-        : `Act as Group AI Teacher for ${group.subject} in "${group.name}".`;
+        ? `Act as ${activeTeacher.name} (${activeTeacher.subjectName}, style: ${activeTeacher.teachingStyle}) teaching in the "${group.name}" study group. ${activeTeacher.instructions} ${personalityLine}`
+        : `Act as Group AI Teacher for ${group.subject} in "${group.name}". ${personalityLine}`;
       const res = await askMollyAI(
         clean,
         group.subject,
@@ -381,6 +391,61 @@ export default function StudyGroupWorkspaceScreen() {
                         );
                       })}
                     </ScrollView>
+
+                    <Text style={[styles.h3, { color: colors.text, marginTop: 10 }]}>
+                      Teacher Personality ({activeGroupPersonality.name})
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                      {TEACHER_PERSONALITIES.map((p) => {
+                        const active = groupPersonalityId === p.id;
+                        return (
+                          <AnimatedPressable
+                            key={p.id}
+                            onPress={() => setGroupPersonalityId(p.id)}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 5,
+                              paddingHorizontal: 10,
+                              paddingVertical: 6,
+                              borderRadius: 999,
+                              borderWidth: 1,
+                              borderColor: active ? p.accent : colors.border,
+                              backgroundColor: active ? p.accent : colors.surfaceMuted,
+                            }}
+                          >
+                            {p.warningTitle && (
+                              <Ionicons name="warning" size={12} color={active ? '#FFFFFF' : '#B91C1C'} />
+                            )}
+                            <Text style={{ fontSize: 11.5, fontWeight: '800', color: active ? '#FFFFFF' : colors.text }}>
+                              {p.name}
+                            </Text>
+                          </AnimatedPressable>
+                        );
+                      })}
+                    </ScrollView>
+
+                    {activeGroupPersonality.warningMessage && (
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'flex-start',
+                          gap: 8,
+                          padding: 10,
+                          borderRadius: 12,
+                          backgroundColor: '#FEF2F2',
+                          borderWidth: 1,
+                          borderColor: '#FCA5A5',
+                          marginTop: 6,
+                        }}
+                      >
+                        <Ionicons name="warning" size={15} color="#B91C1C" style={{ marginTop: 1 }} />
+                        <Text style={{ flex: 1, fontSize: 11.5, color: '#7F1D1D', lineHeight: 16 }}>
+                          <Text style={{ fontWeight: '900' }}>{activeGroupPersonality.warningTitle}: </Text>
+                          {activeGroupPersonality.warningMessage}
+                        </Text>
+                      </View>
+                    )}
                   </View>
 
                   {aiMessages.map((m) => (

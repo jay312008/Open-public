@@ -559,6 +559,40 @@ export default function LessonViewerScreen() {
               </View>
 
               <AnimatedPressable
+                onPress={() => {
+                  const notesSummary = aiNoteBlocks
+                    .slice(0, 2)
+                    .map((b) =>
+                      [
+                        b.introduction,
+                        ...(b.objectives ?? []).slice(0, 3),
+                        ...(b.keyTerms ?? []).slice(0, 4).map((k) => `${k.term}: ${k.definition}`),
+                        ...(b.summaryPoints ?? []).slice(0, 4),
+                      ]
+                        .filter(Boolean)
+                        .join(' | ')
+                    )
+                    .join(' ')
+                    .slice(0, 1200);
+                  const fallbackSummary = [lesson.summary, ...lesson.keyPoints.slice(0, 4)].join(' | ');
+                  router.push({
+                    pathname: '/tools/live-teacher',
+                    params: {
+                      topic: topic.title === lesson.title ? lesson.title : `${topic.title}: ${lesson.title}`,
+                      subject: subject.name,
+                      level: subject.level,
+                      lessonContext: notesSummary || fallbackSummary,
+                      autoStart: '1',
+                    },
+                  });
+                }}
+                style={[styles.aiBtn, { backgroundColor: colors.coral }]}
+              >
+                <Ionicons name="easel-outline" size={18} color="#FFFFFF" />
+                <Text style={styles.ctaText}>Send to AI Live Teacher (Explain in Full)</Text>
+              </AnimatedPressable>
+
+              <AnimatedPressable
                 onPress={() =>
                   router.push({
                     pathname: '/tools/ask-molly',
@@ -571,7 +605,7 @@ export default function LessonViewerScreen() {
               >
                 <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.coral} />
                 <Text style={{ color: colors.text, fontWeight: '800', fontSize: 14 }}>
-                  Ask Molly About This Topic
+                  Ask {companion.name} About This Topic
                 </Text>
               </AnimatedPressable>
             </View>

@@ -10,7 +10,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Haptics from 'expo-haptics';
 import { useTheme } from '@/theme/ThemeContext';
 import { AnimatedPressable } from './AnimatedPressable';
 
@@ -50,14 +49,17 @@ export function BlobTabBar({ state, navigateToTab }: BottomTabBarProps) {
       blobScaleY.value = 1;
       return;
     }
-    blobX.value = withSpring(targetX, { damping: 18, stiffness: 220, mass: 0.8 });
+    // Smooth liquid jelly glide with stretch & rebound
+    blobX.value = withSpring(targetX, { damping: 14, stiffness: 185, mass: 0.78 });
     blobScaleX.value = withSequence(
-      withTiming(1.08, { duration: 95 }),
-      withSpring(1, { damping: 15, stiffness: 220 })
+      withTiming(1.22, { duration: 110 }),
+      withSpring(0.95, { damping: 12, stiffness: 210 }),
+      withSpring(1, { damping: 14, stiffness: 200 })
     );
     blobScaleY.value = withSequence(
-      withTiming(0.93, { duration: 95 }),
-      withSpring(1, { damping: 15, stiffness: 220 })
+      withTiming(0.84, { duration: 110 }),
+      withSpring(1.06, { damping: 12, stiffness: 210 }),
+      withSpring(1, { damping: 14, stiffness: 200 })
     );
   }, [state.index, tabWidth, reducedMotion, blobX, blobScaleX, blobScaleY]);
 
@@ -105,8 +107,8 @@ export function BlobTabBar({ state, navigateToTab }: BottomTabBarProps) {
                 width: `${100 / tabCount}%` as any,
                 left: `${(state.index * 100) / tabCount}%` as any,
                 paddingHorizontal: 5,
-                // @ts-ignore web-only smooth transition
-                transition: reducedMotion ? 'none' : 'left 260ms cubic-bezier(0.34, 1.35, 0.64, 1)',
+                // @ts-ignore web-only liquid jelly easing
+                transition: reducedMotion ? 'none' : 'left 340ms cubic-bezier(0.34, 1.56, 0.64, 1), transform 340ms cubic-bezier(0.34, 1.56, 0.64, 1)',
               },
             ]}
           >
@@ -137,9 +139,6 @@ export function BlobTabBar({ state, navigateToTab }: BottomTabBarProps) {
 
           const onPress = () => {
             if (!isFocused) {
-              if (Platform.OS !== 'web') {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              }
               navigateToTab(route.key);
             }
           };
@@ -148,18 +147,30 @@ export function BlobTabBar({ state, navigateToTab }: BottomTabBarProps) {
             <AnimatedPressable
               key={route.key}
               haptic={false}
-              scaleTo={0.94}
+              scaleTo={0.92}
               onPress={onPress}
               style={styles.tabItem}
               accessibilityRole="button"
               accessibilityState={isFocused ? { selected: true } : {}}
               accessibilityLabel={cfg.label}
             >
-              <Ionicons
-                name={isFocused ? cfg.activeIcon : cfg.icon}
-                size={22}
-                color={isFocused ? colors.navIconActive : colors.navIconInactive}
-              />
+              <View
+                style={
+                  Platform.OS === 'web'
+                    ? {
+                        // @ts-ignore web-only smooth icon lift
+                        transition: 'transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1)',
+                        transform: [{ translateY: isFocused ? -2 : 0 }, { scale: isFocused ? 1.08 : 1 }],
+                      }
+                    : { transform: [{ translateY: isFocused ? -1.5 : 0 }] }
+                }
+              >
+                <Ionicons
+                  name={isFocused ? cfg.activeIcon : cfg.icon}
+                  size={22}
+                  color={isFocused ? colors.navIconActive : colors.navIconInactive}
+                />
+              </View>
               <Text
                 style={[
                   styles.label,

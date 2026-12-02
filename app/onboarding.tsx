@@ -296,27 +296,45 @@ export default function OnboardingScreen() {
                 {TEACHER_PERSONALITIES.map((p) => {
                   const active = personalityId === p.id;
                   return (
-                    <AnimatedPressable
-                      key={p.id}
-                      onPress={() => {
-                        setPersonalityId(p.id);
-                        previewPersonality(p.id);
-                      }}
-                      style={[
-                        styles.choiceCard,
-                        {
-                          backgroundColor: active ? `${p.accent}18` : colors.surface,
-                          borderColor: active ? p.accent : colors.border,
-                        },
-                      ]}
-                    >
-                      <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: p.accent }} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.text }}>{p.name}</Text>
-                        <Text style={{ fontSize: 11.5, color: colors.textSecondary }}>{p.tagline}</Text>
-                      </View>
-                      <Ionicons name="volume-high-outline" size={16} color={active ? p.accent : colors.textMuted} />
-                    </AnimatedPressable>
+                    <View key={p.id} style={{ gap: 5 }}>
+                      <AnimatedPressable
+                        onPress={() => {
+                          setPersonalityId(p.id);
+                          previewPersonality(p.id);
+                        }}
+                        style={[
+                          styles.choiceCard,
+                          {
+                            backgroundColor: active ? `${p.accent}18` : colors.surface,
+                            borderColor: active ? p.accent : colors.border,
+                          },
+                        ]}
+                      >
+                        <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: p.accent }} />
+                        <View style={{ flex: 1 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.text }}>{p.name}</Text>
+                            {p.warningTitle && (
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#FEE2E2', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 6 }}>
+                                <Ionicons name="warning" size={10} color="#B91C1C" />
+                                <Text style={{ fontSize: 9.5, fontWeight: '900', color: '#B91C1C' }}>WARNING</Text>
+                              </View>
+                            )}
+                          </View>
+                          <Text style={{ fontSize: 11.5, color: colors.textSecondary }}>{p.tagline}</Text>
+                        </View>
+                        <Ionicons name="volume-high-outline" size={16} color={active ? p.accent : colors.textMuted} />
+                      </AnimatedPressable>
+                      {p.warningMessage && (
+                        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, padding: 9, borderRadius: 10, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5' }}>
+                          <Ionicons name="warning" size={14} color="#B91C1C" style={{ marginTop: 1 }} />
+                          <Text style={{ flex: 1, fontSize: 11, color: '#7F1D1D', lineHeight: 15 }}>
+                            <Text style={{ fontWeight: '900' }}>{p.warningTitle}: </Text>
+                            {p.warningMessage}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
                   );
                 })}
               </View>

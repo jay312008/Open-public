@@ -1,4 +1,5 @@
 import React, { Suspense } from 'react';
+import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Stack } from 'expo-router';
@@ -12,13 +13,13 @@ import { FloatingCalculator } from '@/components/FloatingCalculator';
 function RootNavigator() {
   const { isDark, colors } = useTheme();
   return (
-    <>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <Suspense fallback={<RouteTransitionSkeleton />}>
         <Stack
           screenOptions={{
             headerShown: false,
-            animation: 'fade_from_bottom',
+            animation: 'fade',
             contentStyle: { backgroundColor: colors.background },
           }}
         >
@@ -53,13 +54,13 @@ function RootNavigator() {
         </Stack>
       </Suspense>
       <FloatingCalculator />
-    </>
+    </View>
   );
 }
 
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#FFF6F4' }}>
       <SafeAreaProvider>
         <ThemeProvider>
           <AppErrorBoundary>

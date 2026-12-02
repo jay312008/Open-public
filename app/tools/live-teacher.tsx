@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import Svg, { Line } from 'react-native-svg';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { CompanionAvatar } from '@/components/CompanionAvatar';
@@ -144,29 +145,49 @@ export default function LiveTeacherScreen() {
   const { colors, isDark } = useTheme();
   const router = useRouter();
   const { width, height } = useWindowDimensions();
-  const [manualWideBoard, setManualWideBoard] = useState(false);
-  const isLandscape = manualWideBoard || (width > height && width >= 640);
+  const [tiltMode, setTiltMode] = useState(false);
+
+  // On web portrait screens, tiltMode rotates the entire container 90deg so effective width = height
+  const isWebRotated = Platform.OS === 'web' && tiltMode && height > width;
+  const effectiveWidth = isWebRotated ? height : width;
+  const effectiveHeight = isWebRotated ? width : height;
+  // Only switch to side-by-side landscape board when the viewport is genuinely wide (never squish a portrait screen!)
+  const isLandscape = effectiveWidth > effectiveHeight && effectiveWidth >= 560;
 
   const { hydrated, profile, teacherConfig, saveConversation, conversations } = useApp();
-  const { replayId } = useLocalSearchParams<{ replayId?: string }>();
+  const {
+    replayId,
+    topic: paramTopic,
+    subject: paramSubject,
+    level: paramLevel,
+    lessonContext,
+    autoStart,
+  } = useLocalSearchParams<{
+    replayId?: string;
+    topic?: string;
+    subject?: string;
+    level?: string;
+    lessonContext?: string;
+    autoStart?: string;
+  }>();
 
   const activeCompanionId = teacherConfig.characterId || profile.companionId;
   const companion = getCompanionById(activeCompanionId);
   const personality = getPersonalityById(teacherConfig.personalityId);
   const voice = getVoiceById(teacherConfig.voiceId);
 
-  const defaultLevel: 'O-Level' | 'A-Level' | 'University' = profile.educationLevel
+  const defaultLevel: 'O-Level' | 'A-Level' | 'University' = (paramLevel || profile.educationLevel)
     .toLowerCase()
     .includes('university')
     ? 'University'
-    : profile.educationLevel.toLowerCase().includes('a-level')
+    : (paramLevel || profile.educationLevel).toLowerCase().includes('a-level')
       ? 'A-Level'
       : 'O-Level';
   const [selectedLevel, setSelectedLevel] = useState<'O-Level' | 'A-Level' | 'University'>(defaultLevel);
   const [uploadedImages, setUploadedImages] = useState<{ uri: string; dataUrl?: string }[]>([]);
   const [boardDiagram, setBoardDiagram] = useState<EducationalDiagramAsset | null>(null);
-  const [topic, setTopic] = useState('');
-  const [topicEditorOpen, setTopicEditorOpen] = useState(false);
+  const [topic, setTopic] = useState(paramTopic ? String(paramTopic) : '');
+  const [topicEditorOpen, setTopicEditorOpen] = useState(true);
   const [codeSandboxOpen, setCodeSandboxOpen] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [practiceQuestion, setPracticeQuestion] = useState('');
@@ -180,13 +201,16 @@ export default function LiveTeacherScreen() {
   const [isPaused, setIsPaused] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speechBubbleText, setSpeechBubbleText] = useState(
-    'What topic or question would you like to learn today? Type or tap the mic below!'
+    paramTopic
+      ? `Loading your lesson on "${paramTopic}" — get ready!`
+      : 'Type any topic name below and tap Teach Me, or tap the mic to ask!'
   );
   const [transcript, setTranscript] = useState<string[]>([]);
   const [speed, setSpeed] = useState<number>(teacherConfig.speakingSpeed || 1.0);
   const speedRef = useRef<number>(teacherConfig.speakingSpeed || 1.0);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const lessonManagerRef = useRef<LessonStateManager | null>(null);
+  const autoStartedTopicRef = useRef<string | null>(null);
 
   // Live voice & interruption controls
   const [liveInput, setLiveInput] = useState('');
@@ -196,12 +220,37 @@ export default function LiveTeacherScreen() {
   const handsFreeRecRef = useRef<{ stop: () => void; abort: () => void } | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const toggleTiltMode = async () => {
+    const next = !tiltMode;
+    setTiltMode(next);
+    if (Platform.OS !== 'web') {
+      try {
+        await ScreenOrientation.lockAsync(
+          next ? ScreenOrientation.OrientationLock.LANDSCAPE : ScreenOrientation.OrientationLock.PORTRAIT_UP
+        );
+      } catch {
+        // Fallback silently if device restricts orientation lock
+      }
+    } else if (typeof window !== 'undefined' && (window.screen as any)?.orientation?.lock) {
+      try {
+        if (next) {
+          await (window.screen as any).orientation.lock('landscape');
+        } else if ((window.screen as any)?.orientation?.unlock) {
+          (window.screen as any).orientation.unlock();
+        }
+      } catch {
+        // Browser requires fullscreen for orientation.lock; CSS 90deg rotation handles it automatically
+      }
+    }
+  };
+
   // Hydrate saved whiteboard replay if opened via replayId
   useEffect(() => {
     if (!replayId) return;
     const saved = conversations.find((c) => c.id === replayId && c.boardReplay);
     if (!saved?.boardReplay) return;
     setTopic(saved.subject || saved.title.replace(/^Live Board:\s*/i, ''));
+    setTopicEditorOpen(false);
     setSpeed(saved.boardReplay.speed || 1.0);
     speedRef.current = saved.boardReplay.speed || 1.0;
     setSteps(saved.boardReplay.steps || []);
@@ -228,6 +277,9 @@ export default function LiveTeacherScreen() {
         handsFreeRecRef.current?.abort();
       } catch {}
       if (timerRef.current) clearTimeout(timerRef.current);
+      if (Platform.OS !== 'web') {
+        ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+      }
     };
   }, []);
 
@@ -477,11 +529,30 @@ export default function LiveTeacherScreen() {
     const clean = topic.trim();
     if (!clean) {
       setTopicEditorOpen(true);
-      setSpeechBubbleText('Type any topic or question you want to learn, then tap Go!');
+      setSpeechBubbleText('Type any topic or question you want to learn, then tap Teach Me!');
       return;
     }
+    setTopicEditorOpen(false);
     await startProgressiveTopic(clean);
   };
+
+  // Auto-start when sent from a Subject / Topic Lesson ("Send to AI Live Teacher")
+  useEffect(() => {
+    if (!hydrated || !paramTopic || autoStart !== '1') return;
+    const cleanTopic = String(paramTopic).trim();
+    if (!cleanTopic || autoStartedTopicRef.current === cleanTopic) return;
+    autoStartedTopicRef.current = cleanTopic;
+    setTopic(cleanTopic);
+    setTopicEditorOpen(false);
+    const enrichedPrompt = [
+      `Teach me "${cleanTopic}"${paramSubject ? ` (${paramSubject})` : ''} in full, clear, step-by-step detail.`,
+      lessonContext ? `Key lesson context to build on and expand: ${String(lessonContext).slice(0, 1000)}` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    startProgressiveTopic(enrichedPrompt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, paramTopic, autoStart]);
 
   const handlePauseOrInterrupt = () => {
     stopTeacherSpeech();
@@ -818,24 +889,43 @@ export default function LiveTeacherScreen() {
       </View>
 
       {topicEditorOpen && (
-        <View style={[styles.topicEditorRow, { backgroundColor: colors.surface, borderColor: colors.border, flexDirection: 'column', alignItems: 'stretch', gap: 8 }]}>
+        <View style={[styles.topicEditorRow, { backgroundColor: colors.surface, borderColor: colors.coral, borderWidth: 1.5, flexDirection: 'column', alignItems: 'stretch', gap: 8 }]}>
+          <Text style={{ fontSize: 11.5, fontWeight: '900', color: colors.coral, letterSpacing: 0.3 }}>
+            ENTER TOPIC NAME TO LEARN
+          </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <TextInput
               value={topic}
               onChangeText={setTopic}
-              placeholder="Type any topic or question..."
+              placeholder="e.g. Photosynthesis, Quadratic Equations, Newton's Laws..."
               placeholderTextColor={colors.textMuted}
-              style={{ flex: 1, fontSize: 13.5, fontWeight: '700', color: colors.text }}
+              style={{
+                flex: 1,
+                fontSize: 14,
+                fontWeight: '700',
+                color: colors.text,
+                backgroundColor: colors.surfaceMuted,
+                borderRadius: 10,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+              }}
               onSubmitEditing={handleStartLesson}
             />
-            <AnimatedPressable onPress={handlePickClassImages} style={[styles.boardMiniBtn, { backgroundColor: colors.surfaceMint }]}>
-              <Ionicons name="images-outline" size={14} color={colors.mintDark} />
+            <AnimatedPressable onPress={handlePickClassImages} style={[styles.boardMiniBtn, { backgroundColor: colors.surfaceMint, width: 34, height: 34 }]}>
+              <Ionicons name="images-outline" size={16} color={colors.mintDark} />
             </AnimatedPressable>
-            <AnimatedPressable onPress={handleStartLesson} style={[styles.teachChip, { backgroundColor: colors.coral }]}>
-              <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' }}>Go</Text>
+            <AnimatedPressable
+              onPress={handleStartLesson}
+              disabled={loadingPlan}
+              style={[styles.teachChip, { backgroundColor: colors.coral, paddingHorizontal: 12, paddingVertical: 8 }]}
+            >
+              <Ionicons name="play" size={12} color="#FFFFFF" />
+              <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '900' }}>
+                {loadingPlan ? '...' : 'Teach Me'}
+              </Text>
             </AnimatedPressable>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <Text style={{ fontSize: 11, fontWeight: '800', color: colors.textSecondary }}>Class Level:</Text>
             {(['O-Level', 'A-Level', 'University'] as const).map((lvl) => {
               const active = selectedLevel === lvl;
@@ -1102,8 +1192,21 @@ export default function LiveTeacherScreen() {
     </View>
   );
 
+  const rotatedWebStyle: any = isWebRotated
+    ? {
+        position: 'fixed',
+        top: '50%',
+        left: '50%',
+        width: height,
+        height: width,
+        transform: [{ translateX: -height / 2 }, { translateY: -width / 2 }, { rotate: '90deg' }],
+        backgroundColor: pageBg,
+        zIndex: 50,
+      }
+    : { flex: 1, backgroundColor: pageBg };
+
   return (
-    <View style={{ flex: 1, backgroundColor: pageBg }}>
+    <View style={rotatedWebStyle}>
       <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
         {/* Compact Reference-Style Header */}
         <View style={styles.header}>
@@ -1127,17 +1230,17 @@ export default function LiveTeacherScreen() {
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <AnimatedPressable
-              onPress={() => setManualWideBoard((v) => !v)}
+              onPress={toggleTiltMode}
               style={[
                 styles.circleBtn,
-                { backgroundColor: manualWideBoard ? colors.coral : isDark ? '#252B3B' : '#FFFFFF' },
+                { backgroundColor: tiltMode ? colors.coral : isDark ? '#252B3B' : '#FFFFFF' },
               ]}
-              accessibilityLabel="Toggle Wide / Tilt Board Mode"
+              accessibilityLabel="Toggle Full-Screen Tilt / Landscape Mode"
             >
               <Ionicons
-                name={manualWideBoard ? 'phone-portrait-outline' : 'phone-landscape-outline'}
+                name={tiltMode ? 'phone-portrait-outline' : 'phone-landscape-outline'}
                 size={18}
-                color={manualWideBoard ? '#FFFFFF' : colors.text}
+                color={tiltMode ? '#FFFFFF' : colors.text}
               />
             </AnimatedPressable>
             <AnimatedPressable

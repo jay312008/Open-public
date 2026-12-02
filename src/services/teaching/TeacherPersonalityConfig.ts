@@ -3,6 +3,7 @@ import { CompanionId } from '@/constants/assets';
 export type TeacherPersonalityId =
   | 'strict'
   | 'tough'
+  | 'drill_sergeant'
   | 'calm'
   | 'philosophical'
   | 'intellectual'
@@ -19,6 +20,8 @@ export interface TeacherPersonalitySpec {
   defaultPitch: number;
   previewLine: string;
   systemDirective: string;
+  warningTitle?: string;
+  warningMessage?: string;
 }
 
 export const TEACHER_PERSONALITIES: TeacherPersonalitySpec[] = [
@@ -64,7 +67,21 @@ export const TEACHER_PERSONALITIES: TeacherPersonalitySpec[] = [
     defaultPitch: 1.05,
     previewLine: 'Wait a minute! Where did that negative sign disappear to? Let us fix that right now before moving on!',
     systemDirective:
-      'Adopt an expressive, playfully dramatic, demanding teacher tone. Use lighthearted humorous frustration to catch careless mistakes and push independent thinking. Keep it strictly playful and safe — never insult, shame, or demean the student.',
+      'Adopt an expressive, playfully dramatic, demanding teacher tone. Use lighthearted humorous frustration to catch careless mistakes and push independent thinking. Keep it strictly playful and safe.',
+  },
+  {
+    id: 'drill_sergeant',
+    name: 'Harsh / Roast Drill Sergeant',
+    tagline: 'Blunt, impatient, zero sugar-coating, sharp roasts',
+    accent: '#B91C1C',
+    defaultRate: 1.12,
+    defaultPitch: 0.92,
+    previewLine: "Seriously?! You missed that obvious step again? Wake up, look at the board, and let's fix this right now!",
+    systemDirective:
+      "Adopt an intense, blunt, impatient, theatrical drill-sergeant / tough-roast teacher tone. Speak with sharp, sarcastic, grumpy no-nonsense energy when the student skips steps or says they don't understand ('Seriously?! How did you miss that obvious part? Wake up and focus!'), then IMMEDIATELY explain the concept with crystal-clear structure so they master it. Keep it intense and comedic without profanity, slurs, or violent threats.",
+    warningTitle: 'Intense / Harsh Tone Warning',
+    warningMessage:
+      'This teacher uses a loud, blunt, impatient, sarcastic roast style and calls out mistakes sharply (no profanity or violence). Pick Calm or Friendly if you prefer gentle encouragement.',
   },
   {
     id: 'philosophical',
