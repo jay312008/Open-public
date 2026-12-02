@@ -53,7 +53,7 @@ export default function StudyGroupWorkspaceScreen() {
   );
   const [activeTeacherId, setActiveTeacherId] = useState<string>(teachers[0]?.id ?? 't-gce-math');
   const [groupPersonalityId, setGroupPersonalityId] = useState<TeacherPersonalityId>(
-    teacherConfig.personalityId || 'friendly'
+    getPersonalityById(teacherConfig.personalityId).id
   );
   const activeGroupPersonality = getPersonalityById(groupPersonalityId);
   const [aiPrompt, setAiPrompt] = useState('');

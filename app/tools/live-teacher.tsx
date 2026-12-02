@@ -22,6 +22,7 @@ import { CompanionAvatar } from '@/components/CompanionAvatar';
 import { ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
 import { CodeSandboxModal } from '@/components/visuals/CodeSandboxModal';
 import { PracticeWorkspaceModal } from '@/components/teaching/PracticeWorkspaceModal';
+import { TeacherPersonaPickerModal } from '@/components/teaching/TeacherPersonaPickerModal';
 import { BoardStepSkeleton, LiveBoardSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
@@ -154,7 +155,15 @@ export default function LiveTeacherScreen() {
   // Only switch to side-by-side landscape board when the viewport is genuinely wide (never squish a portrait screen!)
   const isLandscape = effectiveWidth > effectiveHeight && effectiveWidth >= 560;
 
-  const { hydrated, profile, teacherConfig, saveConversation, conversations } = useApp();
+  const {
+    hydrated,
+    profile,
+    teacherConfig,
+    updateTeacherConfig,
+    updateProfile,
+    saveConversation,
+    conversations,
+  } = useApp();
   const {
     replayId,
     topic: paramTopic,
@@ -175,6 +184,7 @@ export default function LiveTeacherScreen() {
   const companion = getCompanionById(activeCompanionId);
   const personality = getPersonalityById(teacherConfig.personalityId);
   const voice = getVoiceById(teacherConfig.voiceId);
+  const [personaPickerOpen, setPersonaPickerOpen] = useState(false);
 
   const defaultLevel: 'O-Level' | 'A-Level' | 'University' = (paramLevel || profile.educationLevel)
     .toLowerCase()
@@ -1247,11 +1257,11 @@ export default function LiveTeacherScreen() {
               />
             </AnimatedPressable>
             <AnimatedPressable
-              onPress={() => router.push('/tools/teacher-settings' as never)}
+              onPress={() => setPersonaPickerOpen(true)}
               style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
-              accessibilityLabel="Teacher settings and personalization"
+              accessibilityLabel="Switch AI Teacher Persona"
             >
-              <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
+              <Ionicons name="settings-outline" size={18} color={colors.text} />
             </AnimatedPressable>
           </View>
         </View>
@@ -1372,6 +1382,32 @@ export default function LiveTeacherScreen() {
           visible={codeSandboxOpen}
           onClose={() => setCodeSandboxOpen(false)}
           initialTitle={`${topic} — Visual Code Lab`}
+        />
+
+        <TeacherPersonaPickerModal
+          visible={personaPickerOpen}
+          onClose={() => setPersonaPickerOpen(false)}
+          selectedId={personality.id}
+          acknowledgedWarnings={
+            profile.teacherPreferences?.acknowledgedWarnings ?? teacherConfig.acknowledgedWarnings ?? []
+          }
+          onSelect={(nextId, nextAck) => {
+            updateTeacherConfig({ personalityId: nextId, acknowledgedWarnings: nextAck });
+            updateProfile({
+              teacherPreferences: { activeTeacherId: nextId, acknowledgedWarnings: nextAck },
+            });
+            const swapped = getPersonalityById(nextId);
+            setSpeechBubbleText(`Switched to ${swapped.name}! Ask anything or keep going right where we left off.`);
+          }}
+          onPreview={(spec) => {
+            unlockSpeechEngine();
+            speakTextEngine(spec.previewLine, {
+              language: voice.language,
+              pitch: Math.max(0.75, Math.min(1.35, (voice.pitch + spec.defaultPitch) / 2)),
+              rate: Math.max(0.65, Math.min(1.5, (spec.defaultRate + voice.rateOffset) * speedRef.current)),
+            });
+          }}
+          onOpenFullSettings={() => router.push('/tools/teacher-settings' as never)}
         />
       </SafeAreaView>
     </View>

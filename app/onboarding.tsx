@@ -11,9 +11,9 @@ import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import {
   getPersonalityById,
-  TEACHER_PERSONALITIES,
   TeacherPersonalityId,
 } from '@/services/teaching/TeacherPersonalityConfig';
+import { TeacherPersonaSelectorList } from '@/components/teaching/TeacherPersonaPickerModal';
 import {
   speakTextEngine,
   stopSpeechEngine,
@@ -83,7 +83,10 @@ export default function OnboardingScreen() {
     teacherConfig.characterId || profile.companionId || 'molly'
   );
   const [personalityId, setPersonalityId] = useState<TeacherPersonalityId>(
-    teacherConfig.personalityId || 'friendly'
+    getPersonalityById(teacherConfig.personalityId).id
+  );
+  const [acknowledgedWarnings, setAcknowledgedWarnings] = useState<string[]>(
+    profile.teacherPreferences?.acknowledgedWarnings ?? teacherConfig.acknowledgedWarnings ?? []
   );
   const [pickedSubjectIds, setPickedSubjectIds] = useState<string[]>(profile.selectedSubjectIds ?? []);
   const [mollyTapCount, setMollyTapCount] = useState(0);
@@ -209,6 +212,10 @@ export default function OnboardingScreen() {
       companionId,
       selectedSubjectIds: chosenIds,
       selectedSubjects: chosenNames,
+      teacherPreferences: {
+        activeTeacherId: personalityId,
+        acknowledgedWarnings,
+      },
       bio: skipped
         ? profile.bio
         : `${educationLevel} (${stream}) student · ${chosenNames.slice(0, 4).join(', ')} · Goal: ${goalLabel}.`,
@@ -218,6 +225,7 @@ export default function OnboardingScreen() {
     updateTeacherConfig({
       characterId: companionId,
       personalityId,
+      acknowledgedWarnings,
       onboardingCompleted: true,
     });
     logStudyActivity(`Completed LearnyMol setup (${educationLevel} ${stream}, ${chosenNames.length} subjects)`);
@@ -504,54 +512,18 @@ export default function OnboardingScreen() {
                   })}
                 </View>
 
-                <Text style={[styles.label, { color: colors.text, marginTop: 4 }]}>Teaching Personality</Text>
-                <View style={{ gap: 8 }}>
-                  {TEACHER_PERSONALITIES.map((p) => {
-                    const active = personalityId === p.id;
-                    return (
-                      <View key={p.id} style={{ gap: 5 }}>
-                        <AnimatedPressable
-                          onPress={() => {
-                            setPersonalityId(p.id);
-                            previewPersonality(p.id);
-                            triggerMollyBounce();
-                          }}
-                          style={[
-                            styles.choiceCard,
-                            {
-                              backgroundColor: active ? `${p.accent}18` : colors.surface,
-                              borderColor: active ? p.accent : colors.border,
-                            },
-                          ]}
-                        >
-                          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: p.accent }} />
-                          <View style={{ flex: 1 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                              <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.text }}>{p.name}</Text>
-                              {p.warningTitle && (
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#FEE2E2', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 6 }}>
-                                  <Ionicons name="warning" size={10} color="#B91C1C" />
-                                  <Text style={{ fontSize: 9.5, fontWeight: '900', color: '#B91C1C' }}>WARNING</Text>
-                                </View>
-                              )}
-                            </View>
-                            <Text style={{ fontSize: 11.5, color: colors.textSecondary }}>{p.tagline}</Text>
-                          </View>
-                          <Ionicons name="volume-high-outline" size={16} color={active ? p.accent : colors.textMuted} />
-                        </AnimatedPressable>
-                        {p.warningMessage && (
-                          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, padding: 9, borderRadius: 10, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5' }}>
-                            <Ionicons name="warning" size={14} color="#B91C1C" style={{ marginTop: 1 }} />
-                            <Text style={{ flex: 1, fontSize: 11, color: '#7F1D1D', lineHeight: 15 }}>
-                              <Text style={{ fontWeight: '900' }}>{p.warningTitle}: </Text>
-                              {p.warningMessage}
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-                    );
-                  })}
-                </View>
+                <Text style={[styles.label, { color: colors.text, marginTop: 4 }]}>AI Teacher Persona (29 Styles)</Text>
+                <TeacherPersonaSelectorList
+                  selectedId={personalityId}
+                  acknowledgedWarnings={acknowledgedWarnings}
+                  onSelect={(nextId, nextAck) => {
+                    setPersonalityId(nextId);
+                    setAcknowledgedWarnings(nextAck);
+                    triggerMollyBounce();
+                  }}
+                  onPreview={(spec) => previewPersonality(spec.id)}
+                  compact
+                />
 
                 <View style={[styles.card, { backgroundColor: colors.surfaceMint, borderColor: colors.mintDark }]}>
                   <Text style={{ fontSize: 12.5, fontWeight: '900', color: colors.mintDark }}>

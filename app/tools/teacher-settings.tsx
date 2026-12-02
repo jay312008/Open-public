@@ -13,11 +13,11 @@ import { useApp } from '@/store/AppContext';
 import {
   getPersonalityById,
   getVoiceById,
-  TEACHER_PERSONALITIES,
   TEACHER_VOICES,
   TeacherConfig,
   TeacherPersonalityId,
 } from '@/services/teaching/TeacherPersonalityConfig';
+import { TeacherPersonaSelectorList } from '@/components/teaching/TeacherPersonaPickerModal';
 import {
   speakTextEngine,
   stopSpeechEngine,
@@ -28,9 +28,13 @@ export default function TeacherSettingsScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { onboarding } = useLocalSearchParams<{ onboarding?: string }>();
-  const { teacherConfig, updateTeacherConfig, setCompanion } = useApp();
+  const { profile, teacherConfig, updateTeacherConfig, updateProfile, setCompanion } = useApp();
 
-  const [draft, setDraft] = useState<TeacherConfig>(teacherConfig);
+  const [draft, setDraft] = useState<TeacherConfig>({
+    ...teacherConfig,
+    acknowledgedWarnings:
+      profile.teacherPreferences?.acknowledgedWarnings ?? teacherConfig.acknowledgedWarnings ?? [],
+  });
   const isOnboarding = onboarding === '1' || !teacherConfig.onboardingCompleted;
 
   const activePersonality = getPersonalityById(draft.personalityId);
@@ -55,6 +59,12 @@ export default function TeacherSettingsScreen() {
     stopSpeechEngine();
     const finalCfg: TeacherConfig = { ...draft, onboardingCompleted: true };
     updateTeacherConfig(finalCfg);
+    updateProfile({
+      teacherPreferences: {
+        activeTeacherId: finalCfg.personalityId,
+        acknowledgedWarnings: finalCfg.acknowledgedWarnings ?? [],
+      },
+    });
     setCompanion(finalCfg.characterId);
     if (isOnboarding) {
       router.replace('/tools/live-teacher' as never);
@@ -118,83 +128,20 @@ export default function TeacherSettingsScreen() {
             </View>
           </View>
 
-          {/* 2. Teaching Personality (8 Behavioral Styles) */}
+          {/* 2. Teaching Personality (All 29 Personas: Standard & Vibe + Harsh with Warning Badges) */}
           <View style={[styles.section, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>2. Choose Teaching Personality</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>2. Choose AI Teacher Persona (29)</Text>
             <Text style={{ fontSize: 12.5, color: colors.textSecondary }}>
-              Changes how your AI teacher explains, questions, encourages, and corrects mistakes.
+              Swap between Standard &amp; Vibe personas or Harsh Tough-Love personas (flagged with a warning icon). Accuracy is never sacrificed.
             </Text>
-            <View style={{ gap: 8 }}>
-              {TEACHER_PERSONALITIES.map((p) => {
-                const selected = draft.personalityId === p.id;
-                return (
-                  <View key={p.id} style={{ gap: 6 }}>
-                    <AnimatedPressable
-                      onPress={() => {
-                        setDraft((d) => ({ ...d, personalityId: p.id }));
-                        previewVoiceAndPersonality(p.id, draft.voiceId, draft.speakingSpeed);
-                      }}
-                      style={[
-                        styles.personalityRow,
-                        {
-                          backgroundColor: selected ? `${p.accent}18` : colors.surfaceMuted,
-                          borderColor: selected ? p.accent : colors.border,
-                        },
-                      ]}
-                    >
-                      <View style={[styles.dot, { backgroundColor: p.accent }]} />
-                      <View style={{ flex: 1 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <Text style={[styles.pName, { color: colors.text }]}>{p.name}</Text>
-                          {p.warningTitle && (
-                            <View
-                              style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                gap: 3,
-                                backgroundColor: '#FEE2E2',
-                                paddingHorizontal: 6,
-                                paddingVertical: 2,
-                                borderRadius: 6,
-                              }}
-                            >
-                              <Ionicons name="warning" size={11} color="#B91C1C" />
-                              <Text style={{ fontSize: 10, fontWeight: '900', color: '#B91C1C' }}>WARNING</Text>
-                            </View>
-                          )}
-                        </View>
-                        <Text style={{ fontSize: 12, color: colors.textSecondary }}>{p.tagline}</Text>
-                      </View>
-                      {selected && <Ionicons name="checkmark-circle" size={20} color={p.accent} />}
-                    </AnimatedPressable>
-                    {p.warningMessage && (
-                      <View
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'flex-start',
-                          gap: 8,
-                          padding: 10,
-                          borderRadius: 12,
-                          backgroundColor: '#FEF2F2',
-                          borderWidth: 1,
-                          borderColor: '#FCA5A5',
-                        }}
-                      >
-                        <Ionicons name="warning" size={16} color="#B91C1C" style={{ marginTop: 1 }} />
-                        <View style={{ flex: 1, gap: 2 }}>
-                          <Text style={{ fontSize: 11.5, fontWeight: '900', color: '#991B1B' }}>
-                            {p.warningTitle}
-                          </Text>
-                          <Text style={{ fontSize: 11.5, color: '#7F1D1D', lineHeight: 16 }}>
-                            {p.warningMessage}
-                          </Text>
-                        </View>
-                      </View>
-                    )}
-                  </View>
-                );
-              })}
-            </View>
+            <TeacherPersonaSelectorList
+              selectedId={draft.personalityId}
+              acknowledgedWarnings={draft.acknowledgedWarnings ?? []}
+              onSelect={(nextId, nextAck) => {
+                setDraft((d) => ({ ...d, personalityId: nextId, acknowledgedWarnings: nextAck }));
+              }}
+              onPreview={(spec) => previewVoiceAndPersonality(spec.id, draft.voiceId, draft.speakingSpeed)}
+            />
           </View>
 
           {/* 3. Voice & Speaking Speed */}

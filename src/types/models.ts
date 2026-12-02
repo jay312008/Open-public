@@ -31,6 +31,10 @@ export interface StudentProfile {
   academicStream?: 'Science' | 'Arts' | 'Commercial' | 'General';
   selectedSubjectIds?: string[];
   selectedSubjects?: string[];
+  teacherPreferences?: {
+    activeTeacherId: string;
+    acknowledgedWarnings: string[];
+  };
   onboardingComplete: boolean;
 }
 
