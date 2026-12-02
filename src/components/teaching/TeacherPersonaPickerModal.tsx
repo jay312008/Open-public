@@ -137,48 +137,87 @@ export function TeacherPersonaSelectorList({
         )}
       </View>
 
-      {/* First-Time Harsh Persona Confirmation Banner */}
-      {pendingWarningPersona && (
+      {/* First-Time Harsh Persona Centered Pop-Up Confirmation Modal */}
+      <Modal
+        visible={Boolean(pendingWarningPersona)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPendingWarningPersona(null)}
+      >
         <View
-          style={[
-            styles.confirmCard,
-            {
-              backgroundColor: isDark ? 'rgba(185,28,28,0.22)' : '#FEF2F2',
-              borderColor: '#DC2626',
-            },
-          ]}
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(15, 23, 42, 0.6)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+          }}
         >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Ionicons name="warning" size={20} color="#DC2626" />
-            <Text style={{ flex: 1, fontSize: 14, fontWeight: '900', color: isDark ? '#FCA5A5' : '#991B1B' }}>
-              Enable {pendingWarningPersona.name}?
-            </Text>
-          </View>
-          <Text style={{ fontSize: 12.5, color: isDark ? '#FECACA' : '#7F1D1D', lineHeight: 18 }}>
-            Warning: {pendingWarningPersona.warningMessage}
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-            <AnimatedPressable
-              onPress={() => setPendingWarningPersona(null)}
+          {pendingWarningPersona && (
+            <View
               style={[
-                styles.confirmBtn,
-                { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+                styles.confirmCard,
+                {
+                  width: '100%',
+                  maxWidth: 360,
+                  backgroundColor: isDark ? '#1E2430' : '#FFFFFF',
+                  borderColor: '#DC2626',
+                  borderWidth: 2,
+                  padding: 18,
+                  borderRadius: 20,
+                  gap: 12,
+                },
               ]}
             >
-              <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.text }}>Cancel</Text>
-            </AnimatedPressable>
-            <AnimatedPressable
-              onPress={confirmWarningPersona}
-              style={[styles.confirmBtn, { backgroundColor: '#DC2626', flex: 1 }]}
-            >
-              <Ionicons name="checkmark-circle" size={15} color="#FFFFFF" />
-              <Text style={{ fontSize: 12.5, fontWeight: '900', color: '#FFFFFF' }}>
-                Yes, Enable Teacher
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 19,
+                    backgroundColor: '#FEE2E2',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Ionicons name="warning" size={22} color="#DC2626" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 15.5, fontWeight: '900', color: colors.text }}>
+                    Enable {pendingWarningPersona.name}?
+                  </Text>
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#DC2626' }}>
+                    HARSH PERSONA WARNING
+                  </Text>
+                </View>
+              </View>
+              <Text style={{ fontSize: 13.5, color: colors.textSecondary, lineHeight: 20 }}>
+                {pendingWarningPersona.warningMessage}
               </Text>
-            </AnimatedPressable>
-          </View>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                <AnimatedPressable
+                  onPress={() => setPendingWarningPersona(null)}
+                  style={[
+                    styles.confirmBtn,
+                    { backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border, flex: 1 },
+                  ]}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>Cancel</Text>
+                </AnimatedPressable>
+                <AnimatedPressable
+                  onPress={confirmWarningPersona}
+                  style={[styles.confirmBtn, { backgroundColor: '#DC2626', flex: 1.4 }]}
+                >
+                  <Ionicons name="checkmark-circle" size={16} color="#FFFFFF" />
+                  <Text style={{ fontSize: 13, fontWeight: '900', color: '#FFFFFF' }}>
+                    Yes, Enable
+                  </Text>
+                </AnimatedPressable>
+              </View>
+            </View>
+          )}
         </View>
-      )}
+      </Modal>
 
       {/* Persona List */}
       <View style={{ gap: compact ? 7 : 8 }}>

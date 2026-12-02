@@ -815,6 +815,18 @@ export default function LiveTeacherScreen() {
       return;
     }
 
+    // If student says "yes" / "I understand" / "continue" / "next part", advance to the NEXT deeper section of the current topic!
+    const isContinueNextPart =
+      boardItems.length > 0 &&
+      /^(yes|yeah|yep|yup|ok|okay|i understand|got it|understood|clear|next|next part|continue|go on|keep going|move on|proceed)\b/i.test(q);
+
+    if (isContinueNextPart) {
+      await startProgressiveTopic(
+        `Continue teaching "${topic || 'this topic'}" — teach the NEXT deeper section/subtopic that has NOT been covered yet on the board, break it down thoroughly step by step, and ask "Do you understand?" at the end.`
+      );
+      return;
+    }
+
     // Only start a brand-new progressive board when the board is empty OR the student explicitly requests a new lesson/example/exercise
     const isExplicitNewBoardRequest =
       boardItems.length === 0 ||
@@ -1016,19 +1028,42 @@ export default function LiveTeacherScreen() {
     <View style={[styles.boardShell, { backgroundColor: boardBg, borderColor: boardBorder }]}>
       <GraphPaperGrid isDark={isDark} />
 
-      {/* Compact Board Top Strip */}
-      <View style={styles.boardTopStrip}>
-        <AnimatedPressable
-          onPress={() => setTopicEditorOpen((v) => !v)}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}
-        >
-          <Text style={[styles.boardTitle, { color: isDark ? '#F8FAFC' : '#1E1B18' }]} numberOfLines={1}>
-            {topic || 'New Live Session'}
-          </Text>
-          <Ionicons name="pencil" size={13} color={colors.textMuted} />
-        </AnimatedPressable>
+      {/* Clean Non-Overflowing Board Top Strip */}
+      <View style={[styles.boardTopStrip, { flexDirection: 'column', alignItems: 'stretch', gap: 6 }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <AnimatedPressable
+            onPress={() => setTopicEditorOpen((v) => !v)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}
+          >
+            <Text style={[styles.boardTitle, { color: isDark ? '#F8FAFC' : '#1E1B18', flexShrink: 1 }]} numberOfLines={1}>
+              {topic || 'New Live Session'}
+            </Text>
+            <Ionicons name="pencil" size={13} color={colors.textMuted} />
+          </AnimatedPressable>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {boardItems.length > 0 && (
+              <>
+                <AnimatedPressable
+                  onPress={handleNewSession}
+                  style={[styles.boardMiniBtn, { backgroundColor: colors.surfaceMint }]}
+                  accessibilityLabel="Start new conversation"
+                >
+                  <Ionicons name="add-circle-outline" size={15} color={colors.mintDark} />
+                </AnimatedPressable>
+                <AnimatedPressable
+                  onPress={handleSaveSession}
+                  style={[styles.boardMiniBtn, { backgroundColor: colors.surfacePurpleSoft }]}
+                  accessibilityLabel="Save to History"
+                >
+                  <Ionicons name="bookmark" size={13} color={colors.purple} />
+                </AnimatedPressable>
+              </>
+            )}
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
           {steps.length > 0 && (
             <>
               <AnimatedPressable onPress={() => handleStepNav(-1)} style={[styles.boardMiniBtn, { backgroundColor: colors.surfaceMuted }]}>
@@ -1055,23 +1090,15 @@ export default function LiveTeacherScreen() {
               {loadingPlan ? '...' : steps.length > 0 ? 'Replay' : 'Teach'}
             </Text>
           </AnimatedPressable>
-          {boardItems.length > 0 && (
-            <>
-              <AnimatedPressable
-                onPress={handleNewSession}
-                style={[styles.boardMiniBtn, { backgroundColor: colors.surfaceMint }]}
-                accessibilityLabel="Start new conversation"
-              >
-                <Ionicons name="add-circle-outline" size={14} color={colors.mintDark} />
-              </AnimatedPressable>
-              <AnimatedPressable
-                onPress={handleSaveSession}
-                style={[styles.boardMiniBtn, { backgroundColor: colors.surfacePurpleSoft }]}
-                accessibilityLabel="Save to History"
-              >
-                <Ionicons name="bookmark" size={12} color={colors.purple} />
-              </AnimatedPressable>
-            </>
+          {boardItems.length > 0 && !isPlaying && (
+            <AnimatedPressable
+              onPress={() => handleAskLiveQuestion('Yes, I understand — continue to the next part!')}
+              disabled={loadingPlan}
+              style={[styles.teachChip, { backgroundColor: colors.mintDark }]}
+            >
+              <Ionicons name="arrow-forward-circle-outline" size={12} color="#FFFFFF" />
+              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>Next Part</Text>
+            </AnimatedPressable>
           )}
         </View>
       </View>
