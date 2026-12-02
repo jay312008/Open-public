@@ -42,6 +42,7 @@ import {
   EducationalDiagramAsset,
   fetchOrGenerateDiagramAsync,
 } from '@/services/teaching/VisualDiagramAgent';
+import { startVoiceInput } from '@/services/voice/NativeVoiceInput';
 
 type SemanticRole = 'question' | 'explanation' | 'formula' | 'example' | 'tip' | 'solution';
 
@@ -619,7 +620,7 @@ export default function LiveTeacherScreen() {
     }
   };
 
-  const toggleHandsFree = () => {
+  const toggleHandsFree = async () => {
     if (handsFree) {
       try {
         handsFreeRecRef.current?.abort();
@@ -629,90 +630,53 @@ export default function LiveTeacherScreen() {
       setIsListening(false);
       return;
     }
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      const SR =
-        (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
-          .SpeechRecognition ||
-        (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
-      if (!SR) {
-        Alert.alert('Hands-Free Unavailable', 'Your browser does not support continuous Web Speech Recognition.');
-        return;
-      }
-      const rec = new SR() as {
-        lang: string;
-        continuous: boolean;
-        interimResults: boolean;
-        onstart: () => void;
-        onend: () => void;
-        onerror: () => void;
-        onresult: (ev: { resultIndex: number; results: { length: number; [i: number]: { isFinal: boolean; [j: number]: { transcript: string } } } }) => void;
-        start: () => void;
-        stop: () => void;
-        abort: () => void;
-      };
-      rec.lang = voice.language;
-      rec.continuous = true;
-      rec.interimResults = false;
-      rec.onstart = () => {
+    const session = await startVoiceInput({
+      lang: voice.language,
+      continuous: true,
+      onStart: () => {
         setHandsFree(true);
         setIsListening(true);
-      };
-      rec.onend = () => {
+      },
+      onResult: (spoken) => {
+        handleAskLiveQuestion(spoken);
+      },
+      onEnd: () => {
         setHandsFree(false);
         setIsListening(false);
-      };
-      rec.onerror = () => {
+      },
+      onError: (msg) => {
         setHandsFree(false);
         setIsListening(false);
-      };
-      rec.onresult = (ev) => {
-        for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          const r = ev.results[i];
-          if (r?.isFinal && r[0]?.transcript?.trim()) {
-            handleAskLiveQuestion(r[0].transcript.trim());
-          }
-        }
-      };
-      handsFreeRecRef.current = rec;
-      rec.start();
-      return;
-    }
-    Alert.alert('Hands-Free Voice', 'Continuous voice barge-in is available on Web/Chrome. Type below on mobile.');
+        Alert.alert('Hands-Free Voice', msg);
+      },
+    });
+    handsFreeRecRef.current = session;
   };
 
-  const handleVoiceMic = () => {
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      const SR =
-        (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
-          .SpeechRecognition ||
-        (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
-      if (!SR) {
-        Alert.alert('Voice Unavailable', 'Type your question below to interrupt Molly live.');
-        return;
-      }
-      handlePauseOrInterrupt();
-      const rec = new SR() as {
-        lang: string;
-        interimResults: boolean;
-        onstart: () => void;
-        onend: () => void;
-        onerror: () => void;
-        onresult: (ev: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void;
-        start: () => void;
-      };
-      rec.lang = voice.language;
-      rec.interimResults = false;
-      rec.onstart = () => setIsListening(true);
-      rec.onend = () => setIsListening(false);
-      rec.onerror = () => setIsListening(false);
-      rec.onresult = (ev) => {
-        const spoken = ev.results?.[0]?.[0]?.transcript;
-        if (spoken) handleAskLiveQuestion(spoken);
-      };
-      rec.start();
+  const handleVoiceMic = async () => {
+    if (isListening && !handsFree) {
+      try {
+        handsFreeRecRef.current?.stop();
+      } catch {}
+      setIsListening(false);
       return;
     }
-    Alert.alert('Voice Input', 'Type your question below to interrupt Molly live, or use LearnyMol Web on Chrome.');
+    handlePauseOrInterrupt();
+    const session = await startVoiceInput({
+      lang: voice.language,
+      continuous: false,
+      onStart: () => setIsListening(true),
+      onResult: (spoken) => {
+        setIsListening(false);
+        handleAskLiveQuestion(spoken);
+      },
+      onEnd: () => setIsListening(false),
+      onError: (msg) => {
+        setIsListening(false);
+        Alert.alert('Voice Input', msg);
+      },
+    });
+    handsFreeRecRef.current = session;
   };
 
   const handleSaveSession = () => {

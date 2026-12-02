@@ -26,6 +26,7 @@ import { askMollyAI, MollyChatReply } from '@/lib/aiGateway';
 import { getCompanionById } from '@/constants/assets';
 import { ChatVisualWidget, ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
 import { buildPersonalityPromptContext } from '@/services/teaching/TeacherPersonalityConfig';
+import { startVoiceInput } from '@/services/voice/NativeVoiceInput';
 
 interface RichStep {
   title: string;
@@ -269,36 +270,21 @@ export default function AskMollyScreen() {
     return () => clearTimeout(t);
   }, [messages.length, loading]);
 
-  const handleVoiceInput = () => {
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      const SR =
-        (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
-          .SpeechRecognition ||
-        (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
-      if (!SR) {
-        Alert.alert('Voice Input', 'Speech recognition is not supported in this browser.');
-        return;
-      }
-      const rec = new SR() as {
-        lang: string;
-        onstart: () => void;
-        onend: () => void;
-        onerror: () => void;
-        onresult: (ev: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void;
-        start: () => void;
-      };
-      rec.lang = 'en-US';
-      rec.onstart = () => setIsListening(true);
-      rec.onend = () => setIsListening(false);
-      rec.onerror = () => setIsListening(false);
-      rec.onresult = (ev) => {
-        const spoken = ev.results?.[0]?.[0]?.transcript;
-        if (spoken) sendMessage(spoken);
-      };
-      rec.start();
-    } else {
-      Alert.alert('Voice Input', 'Tap the input box or use your keyboard microphone to dictate.');
-    }
+  const handleVoiceInput = async () => {
+    await startVoiceInput({
+      lang: teacherConfig?.language || 'en-US',
+      continuous: false,
+      onStart: () => setIsListening(true),
+      onResult: (spoken) => {
+        setIsListening(false);
+        sendMessage(spoken);
+      },
+      onEnd: () => setIsListening(false),
+      onError: (msg) => {
+        setIsListening(false);
+        Alert.alert('Voice Input', msg);
+      },
+    });
   };
 
   const followUps = [

@@ -44,7 +44,8 @@
       ],
       "expo-notifications",
       "expo-status-bar",
-      "expo-font"
+      "expo-font",
+      "expo-speech-recognition"
     ],
     "experiments": {
       "typedRoutes": true
