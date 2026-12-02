@@ -137,16 +137,21 @@ export default function SubjectsScreen() {
     : profile.educationLevel.toLowerCase().includes('a-level')
       ? 'a-level'
       : 'o-level';
+  const mySubjectIds = profile.selectedSubjectIds ?? [];
   const mySubjectNames = (profile.selectedSubjects ?? []).map((x) => x.toLowerCase());
 
   const filteredSubjects = subjects.filter((s) => {
     let levelMatch = true;
     if (levelFilter === 'My Subjects') {
-      const nameMatches =
-        mySubjectNames.length === 0 ||
-        mySubjectNames.some((picked) => s.name.toLowerCase().includes(picked) || picked.includes(s.name.toLowerCase()));
-      const lvlMatches = s.level.toLowerCase().includes(preferredLevelKey);
-      levelMatch = nameMatches && lvlMatches;
+      if (mySubjectIds.length > 0) {
+        levelMatch = mySubjectIds.includes(s.id);
+      } else {
+        const nameMatches =
+          mySubjectNames.length === 0 ||
+          mySubjectNames.some((picked) => s.name.toLowerCase() === picked || s.name.toLowerCase().includes(picked));
+        const lvlMatches = s.level.toLowerCase().includes(preferredLevelKey);
+        levelMatch = nameMatches && lvlMatches;
+      }
     } else {
       levelMatch = s.level.toLowerCase().includes(levelFilter.toLowerCase());
     }

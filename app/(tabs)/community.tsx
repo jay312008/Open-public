@@ -73,6 +73,37 @@ export default function CommunityScreen() {
     [posts, activePostIdForComments]
   );
 
+  const filteredPosts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return posts.filter((p) => {
+      if (activeTab === 'Following') {
+        if (!profile.following.includes(p.authorId) && p.authorId !== profile.id) return false;
+      } else if (activeTab === 'Saved') {
+        if (!p.bookmarks.includes(profile.id)) return false;
+      }
+      if (q) {
+        return (
+          p.content.toLowerCase().includes(q) ||
+          p.authorName.toLowerCase().includes(q) ||
+          p.authorUsername.toLowerCase().includes(q) ||
+          (p.subjectTag ?? '').toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [posts, activeTab, searchQuery, profile.following, profile.id]);
+
+  const filteredGroups = useMemo(() => {
+    const q = grpSearch.trim().toLowerCase();
+    return groups.filter(
+      (g) =>
+        !q ||
+        g.name.toLowerCase().includes(q) ||
+        g.subject.toLowerCase().includes(q) ||
+        g.description.toLowerCase().includes(q)
+    );
+  }, [groups, grpSearch]);
+
   if (!hydrated) {
     return (
       <AppBackground>
@@ -153,37 +184,6 @@ export default function CommunityScreen() {
       ]);
     }
   };
-
-  const filteredPosts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return posts.filter((p) => {
-      if (activeTab === 'Following') {
-        if (!profile.following.includes(p.authorId) && p.authorId !== profile.id) return false;
-      } else if (activeTab === 'Saved') {
-        if (!p.bookmarks.includes(profile.id)) return false;
-      }
-      if (q) {
-        return (
-          p.content.toLowerCase().includes(q) ||
-          p.authorName.toLowerCase().includes(q) ||
-          p.authorUsername.toLowerCase().includes(q) ||
-          (p.subjectTag ?? '').toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [posts, activeTab, searchQuery, profile.following, profile.id]);
-
-  const filteredGroups = useMemo(() => {
-    const q = grpSearch.trim().toLowerCase();
-    return groups.filter(
-      (g) =>
-        !q ||
-        g.name.toLowerCase().includes(q) ||
-        g.subject.toLowerCase().includes(q) ||
-        g.description.toLowerCase().includes(q)
-    );
-  }, [groups, grpSearch]);
 
   const handleCreateGroup = () => {
     if (!grpName.trim()) {

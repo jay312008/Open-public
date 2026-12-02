@@ -204,11 +204,14 @@ export default function AskMollyScreen() {
         content: [m.heading, m.text, m.equation].filter(Boolean).join('\n'),
       }));
 
+    const studentProfileCtx = `[Student Profile: Name=${profile.displayName}, Level=${profile.educationLevel}, Stream=${profile.academicStream || 'General'}, My Subjects=${(profile.selectedSubjects || []).join(', ') || 'General'}]`;
+    const enrichedMemContext = [studentProfileCtx, memContext].filter(Boolean).join('\n');
+
     try {
       const res = await askMollyAI(
         promptToShow,
         undefined,
-        memContext,
+        enrichedMemContext,
         historyPayload,
         companion.name,
         profile.educationLevel,

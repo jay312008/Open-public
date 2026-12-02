@@ -135,10 +135,11 @@ export default function StudyGroupWorkspaceScreen() {
         role: (m.role === 'student' ? 'user' : 'assistant') as 'user' | 'assistant',
         content: m.text,
       }));
+      const studentProfileCtx = `[Student Profile: Name=${profile.displayName}, Level=${profile.educationLevel}, Stream=${profile.academicStream || 'General'}, My Subjects=${(profile.selectedSubjects || []).join(', ') || 'General'}]`;
       const personalityLine = `[Teacher Personality: ${activeGroupPersonality.name}] ${activeGroupPersonality.systemDirective}`;
       const teacherPersona = activeTeacher
-        ? `Act as ${activeTeacher.name} (${activeTeacher.subjectName}, style: ${activeTeacher.teachingStyle}) teaching in the "${group.name}" study group. ${activeTeacher.instructions} ${personalityLine}`
-        : `Act as Group AI Teacher for ${group.subject} in "${group.name}". ${personalityLine}`;
+        ? `Act as ${activeTeacher.name} (${activeTeacher.subjectName}, style: ${activeTeacher.teachingStyle}) teaching in the "${group.name}" study group. ${activeTeacher.instructions} ${personalityLine} ${studentProfileCtx}`
+        : `Act as Group AI Teacher for ${group.subject} in "${group.name}". ${personalityLine} ${studentProfileCtx}`;
       const res = await askMollyAI(
         clean,
         group.subject,

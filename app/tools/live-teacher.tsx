@@ -499,9 +499,12 @@ export default function LiveTeacherScreen() {
         return;
       }
 
+      const studentProfileCtx = `[Student Profile: Name=${profile.displayName}, Level=${selectedLevel}, Stream=${profile.academicStream || 'General'}, My Subjects=${(profile.selectedSubjects || []).join(', ') || 'General'}]`;
+      const combinedContext = [studentProfileCtx, prevMemory].filter(Boolean).join('\n');
+
       const res = await generateLiveLessonSteps(targetRequest, {
         currentTopic: prevTopic || undefined,
-        recentContext: prevMemory || undefined,
+        recentContext: combinedContext || undefined,
         educationLevel: selectedLevel,
         teacherName: companion.name,
         personalityName: personality.name,

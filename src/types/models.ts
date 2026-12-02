@@ -28,6 +28,8 @@ export interface StudentProfile {
   credits: number;
   followers: string[]; // user IDs
   following: string[]; // user IDs
+  academicStream?: 'Science' | 'Arts' | 'Commercial' | 'General';
+  selectedSubjectIds?: string[];
   selectedSubjects?: string[];
   onboardingComplete: boolean;
 }
