@@ -219,62 +219,99 @@ export function TeacherPersonaSelectorList({
         </View>
       </Modal>
 
-      {/* Persona List */}
-      <View style={{ gap: compact ? 7 : 8 }}>
-        {visiblePersonas.map((p) => {
-          const active = getPersonalityById(selectedId).id === p.id;
-          const isAcked = acknowledgedWarnings.includes(p.id);
+      {/* Two Clearly Separated Sections: Top 'Popular & Fun Teachers' & Bottom 'Harsh & Tough-Love Teachers' */}
+      <View style={{ gap: 14 }}>
+        {(['standard', 'harsh'] as const).map((groupKey) => {
+          const groupItems = visiblePersonas.filter((p) => p.category === groupKey);
+          if (groupItems.length === 0) return null;
+          const isHarshGroup = groupKey === 'harsh';
           return (
-            <AnimatedPressable
-              key={p.id}
-              onPress={() => handleTapPersona(p)}
-              style={[
-                styles.personaRow,
-                {
-                  padding: compact ? 10 : 12,
-                  backgroundColor: active ? `${p.accent}18` : colors.surface,
-                  borderColor: active ? p.accent : p.hasWarning ? 'rgba(220,38,38,0.28)' : colors.border,
-                },
-              ]}
-            >
-              <View style={[styles.dot, { backgroundColor: p.accent }]} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.text }}>{p.name}</Text>
-                  {p.hasWarning && (
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 3,
-                        backgroundColor: '#FEE2E2',
-                        paddingHorizontal: 6,
-                        paddingVertical: 1.5,
-                        borderRadius: 6,
-                      }}
-                    >
-                      <Ionicons name="warning" size={11} color="#B91C1C" />
-                      <Text style={{ fontSize: 9.5, fontWeight: '900', color: '#B91C1C' }}>
-                        {isAcked ? 'HARSH' : 'WARNING'}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={{ fontSize: 11.5, color: colors.textSecondary }} numberOfLines={2}>
-                  {p.tagline}
+            <View key={groupKey} style={{ gap: compact ? 7 : 8 }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingHorizontal: 4,
+                  paddingTop: isHarshGroup ? 4 : 0,
+                }}
+              >
+                <Ionicons
+                  name={isHarshGroup ? 'warning' : 'sparkles'}
+                  size={14}
+                  color={isHarshGroup ? '#DC2626' : colors.coral}
+                />
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '900',
+                    letterSpacing: 0.4,
+                    color: isHarshGroup ? '#DC2626' : colors.text,
+                  }}
+                >
+                  {isHarshGroup
+                    ? `HARSH & TOUGH-LOVE TEACHERS (${groupItems.length})`
+                    : `POPULAR & FUN TEACHERS (${groupItems.length})`}
                 </Text>
               </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                {onPreview && (
-                  <Ionicons
-                    name="volume-high-outline"
-                    size={16}
-                    color={active ? p.accent : colors.textMuted}
-                  />
-                )}
-                {active && <Ionicons name="checkmark-circle" size={19} color={p.accent} />}
-              </View>
-            </AnimatedPressable>
+
+              {groupItems.map((p) => {
+                const active = getPersonalityById(selectedId).id === p.id;
+                const isAcked = acknowledgedWarnings.includes(p.id);
+                return (
+                  <AnimatedPressable
+                    key={p.id}
+                    onPress={() => handleTapPersona(p)}
+                    style={[
+                      styles.personaRow,
+                      {
+                        padding: compact ? 10 : 12,
+                        backgroundColor: active ? `${p.accent}18` : colors.surface,
+                        borderColor: active ? p.accent : p.hasWarning ? 'rgba(220,38,38,0.28)' : colors.border,
+                      },
+                    ]}
+                  >
+                    <View style={[styles.dot, { backgroundColor: p.accent }]} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.text }}>{p.name}</Text>
+                        {p.hasWarning && (
+                          <View
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 3,
+                              backgroundColor: '#FEE2E2',
+                              paddingHorizontal: 6,
+                              paddingVertical: 1.5,
+                              borderRadius: 6,
+                            }}
+                          >
+                            <Ionicons name="warning" size={11} color="#B91C1C" />
+                            <Text style={{ fontSize: 9.5, fontWeight: '900', color: '#B91C1C' }}>
+                              {isAcked ? 'HARSH' : 'WARNING'}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text style={{ fontSize: 11.5, color: colors.textSecondary }} numberOfLines={2}>
+                        {p.tagline}
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      {onPreview && (
+                        <Ionicons
+                          name="volume-high-outline"
+                          size={16}
+                          color={active ? p.accent : colors.textMuted}
+                        />
+                      )}
+                      {active && <Ionicons name="checkmark-circle" size={19} color={p.accent} />}
+                    </View>
+                  </AnimatedPressable>
+                );
+              })}
+            </View>
           );
         })}
       </View>
