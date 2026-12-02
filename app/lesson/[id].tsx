@@ -414,17 +414,86 @@ export default function LessonViewerScreen() {
                     </View>
                   )}
 
-                  {/* Main Lesson Subtopics (open textbook flow) */}
-                  {block.sections.map((sec, sIdx) => (
-                    <View key={sIdx} style={{ gap: 6 }}>
-                      <Text style={{ color: colors.text, fontSize: fs(18.5), fontWeight: '900', lineHeight: fs(25) }}>
-                        {sec.heading}
-                      </Text>
-                      <Text style={{ color: colors.text, fontSize: fs(16), lineHeight: fs(26) }}>
-                        {sec.body}
-                      </Text>
-                    </View>
-                  ))}
+                  {/* Main Lesson Subtopics (clean textbook flow with Formula Boxes & Step Cards) */}
+                  {block.sections.map((sec, sIdx) => {
+                    const lines = String(sec.body ?? '')
+                      .replace(/\*\*/g, '')
+                      .replace(/^#+\s*/gm, '')
+                      .split(/\n+/)
+                      .map((l) => l.trim())
+                      .filter(Boolean);
+                    return (
+                      <View
+                        key={sIdx}
+                        style={[
+                          styles.card,
+                          {
+                            backgroundColor: colors.surface,
+                            borderColor: colors.border,
+                            gap: 8,
+                          },
+                        ]}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          <View
+                            style={{
+                              width: 24,
+                              height: 24,
+                              borderRadius: 12,
+                              backgroundColor: colors.surfaceCoralSoft,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Text style={{ fontSize: 12, fontWeight: '900', color: colors.coral }}>
+                              {sIdx + 1}
+                            </Text>
+                          </View>
+                          <Text style={{ flex: 1, color: colors.text, fontSize: fs(17.5), fontWeight: '900', lineHeight: fs(24) }}>
+                            {String(sec.heading ?? '').replace(/\*\*/g, '')}
+                          </Text>
+                        </View>
+                        {lines.map((line, lIdx) => {
+                          const isFormula = /^formula\s*:/i.test(line) || (/=/.test(line) && line.length < 72 && /[+\-×÷²³√πθ/]/.test(line));
+                          const isBullet = /^[•\-*]\s+/.test(line);
+                          if (isFormula) {
+                            return (
+                              <View
+                                key={lIdx}
+                                style={{
+                                  backgroundColor: isDark ? 'rgba(124,58,237,0.18)' : '#F5F3FF',
+                                  borderLeftWidth: 3.5,
+                                  borderLeftColor: colors.purple,
+                                  borderRadius: 10,
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 8,
+                                }}
+                              >
+                                <Text style={{ color: isDark ? '#EDE9FE' : '#4C1D95', fontSize: fs(15.5), fontWeight: '900', lineHeight: fs(23) }}>
+                                  {line}
+                                </Text>
+                              </View>
+                            );
+                          }
+                          if (isBullet) {
+                            return (
+                              <View key={lIdx} style={{ flexDirection: 'row', gap: 7, paddingLeft: 4 }}>
+                                <Text style={{ color: colors.coral, fontSize: fs(15.5), fontWeight: '900' }}>•</Text>
+                                <Text style={{ flex: 1, color: colors.text, fontSize: fs(15.5), lineHeight: fs(24) }}>
+                                  {line.replace(/^[•\-*]\s+/, '')}
+                                </Text>
+                              </View>
+                            );
+                          }
+                          return (
+                            <Text key={lIdx} style={{ color: colors.text, fontSize: fs(15.5), lineHeight: fs(25) }}>
+                              {line}
+                            </Text>
+                          );
+                        })}
+                      </View>
+                    );
+                  })}
 
                   {/* Interactive Canvas Diagrams / Graphs / Waves */}
                   {block.widgets && block.widgets.length > 0 && (
@@ -435,15 +504,51 @@ export default function LessonViewerScreen() {
                     </View>
                   )}
 
-                  {/* 9-Step Worked Example */}
+                  {/* Line-by-Line Worked Example */}
                   {block.workedExample ? (
-                    <View style={[styles.accentStrip, { borderLeftColor: colors.purple, backgroundColor: colors.surfacePurpleSoft }]}>
+                    <View style={[styles.accentStrip, { borderLeftColor: colors.purple, backgroundColor: colors.surfacePurpleSoft, gap: 7 }]}>
                       <Text style={{ color: colors.purple, fontSize: fs(13), fontWeight: '900', letterSpacing: 0.4 }}>
                         STEP-BY-STEP WORKED EXAMPLE
                       </Text>
-                      <Text style={{ color: colors.text, fontSize: fs(15.5), lineHeight: fs(25) }}>
-                        {block.workedExample}
-                      </Text>
+                      {String(block.workedExample)
+                        .replace(/\*\*/g, '')
+                        .split(/\n+/)
+                        .map((l) => l.trim())
+                        .filter(Boolean)
+                        .map((line, wIdx) => {
+                          const matchLabel = line.match(/^(Problem|Given|Required|Formula|Substitution|Step\s*\d+|Answer|Result|Conclusion)\s*:(.*)$/i);
+                          if (matchLabel) {
+                            const isAns = /^(Answer|Result)/i.test(matchLabel[1]);
+                            return (
+                              <View
+                                key={wIdx}
+                                style={
+                                  isAns
+                                    ? {
+                                        backgroundColor: isDark ? 'rgba(22,163,74,0.25)' : '#DCFCE7',
+                                        borderRadius: 10,
+                                        paddingHorizontal: 10,
+                                        paddingVertical: 7,
+                                        marginTop: 2,
+                                      }
+                                    : undefined
+                                }
+                              >
+                                <Text style={{ color: colors.text, fontSize: fs(15), lineHeight: fs(23) }}>
+                                  <Text style={{ fontWeight: '900', color: isAns ? colors.mintDark : colors.purple }}>
+                                    {matchLabel[1]}:
+                                  </Text>
+                                  {matchLabel[2]}
+                                </Text>
+                              </View>
+                            );
+                          }
+                          return (
+                            <Text key={wIdx} style={{ color: colors.text, fontSize: fs(15), lineHeight: fs(23) }}>
+                              {line}
+                            </Text>
+                          );
+                        })}
                     </View>
                   ) : null}
 

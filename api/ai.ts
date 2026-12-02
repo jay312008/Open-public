@@ -774,17 +774,32 @@ BOARD RULES:
           {
             role: 'system',
             content:
-              'You are a senior Cameroon GCE & University textbook author writing FULL, EXHAUSTIVE, classroom-grade lecture notes — NOT short summaries. Write at the depth of a real multi-page school textbook chapter (aim for 1,600 to 2,500+ words total). NEVER use LaTeX backslashes (no \\frac, \\rightarrow, \\neq, no $ signs) — use clean Unicode (→, ≠, ≤, ≥, √, ±, ², ³, π, Ω, θ, ×, ÷). Put every formula and equation step on its own clean line. For worked examples, show 2 complete step-by-step worked examples (Problem, Known values, Required, Formula, Substitution, Line-by-line Calculation, Final Answer with units, Interpretation). Return ONLY raw valid JSON with schema: { "title": string, "introduction": string, "objectives": string[], "keyTerms": [{ "term": string, "definition": string }], "sections": [{ "heading": string, "body": string }], "workedExample": string, "commonMistakes": string, "examTip": string, "summaryPoints": string[], "exercises": [{ "question": string, "solution": string }], "widgets"?: Widget[] }. Include a relevant visual widget (table, canvas_diagram on 340x220 canvas, molecule, wave, chart, or valid single-variable x function_plot) whenever helpful.',
+              `You are a senior ${level} ${subject} textbook author writing CRYSTAL-CLEAR, SUPER-ORGANIZED, classroom-grade study notes.
+FORMATTING & ORGANIZATION RULES (CRITICAL — ESPECIALLY FOR MATH, PHYSICS & CHEMISTRY):
+1. NEVER use LaTeX backslashes (no \\frac, \\sqrt, \\rightarrow, no $ signs) and NEVER use raw markdown asterisks (**) or hashtags (#). Use clean Unicode symbols: →, ≠, ≤, ≥, √, ±, ², ³, π, Ω, θ, ×, ÷, ½.
+2. Put EVERY formula, rule, and equation step on its OWN separate line using \\n.
+3. Structure every section body clearly with short paragraphs, clean bullet points starting with "• ", and labeled formula lines starting with "Formula: ".
+4. For "workedExample", ALWAYS format it cleanly line-by-line with \\n using this exact clear layout:
+   Problem: [state the question clearly]
+   Given: [list known values with units]
+   Formula: [state the exact formula]
+   Step 1: [first calculation step]
+   Step 2: [next calculation step]
+   Step 3: [simplification]
+   Answer: [final answer clearly with units]
+5. Match the exact class level (${level}): simple, clear language for O-Level; rigorous derivations for A-Level; formal precision for University.
+6. Return ONLY raw valid JSON (no markdown fences, no trailing commas) with exact schema:
+{ "title": string, "introduction": string, "objectives": string[], "keyTerms": [{ "term": string, "definition": string }], "sections": [{ "heading": string, "body": string }], "workedExample": string, "commonMistakes": string, "examTip": string, "summaryPoints": string[], "exercises": [{ "question": string, "solution": string }] }.`,
           },
           {
             role: 'user',
             content:
               mode === 'continue'
-                ? `Write the NEXT continuation chapter of the ${level} ${subject} notes on "${topic}". DO NOT repeat: [${previousSections.join(', ')}]. Include 3 brand-new detailed subtopics (2 clear paragraphs each), 1 worked example, and 2 practice exercises with solutions.`
-                : `Write clear, thorough ${level} ${subject} classroom notes on "${topic}" (fast, crisp Part 1 — student can tap Continue for deeper chapters). Include: 1-paragraph intro, 3 objectives, 4 key terms, 3 well-explained subtopics (2 clear paragraphs each with formulas on separate lines), 1 worked example, 1 exam tip, 3 summary points, and 2 practice exercises with solutions.`,
+                ? `Write the NEXT continuation part of the ${level} ${subject} notes on "${topic}". DO NOT repeat: [${previousSections.join(', ')}]. Include: 3 new clearly organized subtopics (short paragraphs + bullet points + Formula lines), 1 full line-by-line worked example, 1 exam tip, 3 summary points, and 2 practice exercises with step-by-step solutions.`
+                : `Write crystal-clear, well-organized ${level} ${subject} textbook notes on "${topic}". Include: 1 clear intro paragraph, 3 learning objectives, 4 key terms with crisp definitions, 3 clearly organized subtopics (short paragraphs + bullet points + Formula lines on separate lines), 1 complete line-by-line worked example (Problem, Given, Formula, Step 1, Step 2, Answer), common mistakes, 1 exam tip, 4 revision summary points, and 2 practice exercises with step-by-step solutions.`,
           },
         ],
-        1400,
+        3000,
         true
       );
       const cleaned = reply
@@ -798,17 +813,25 @@ BOARD RULES:
         .replace(/\\(?!["\\/bfnrtu])/g, '\\\\')
         .replace(/,\s*([}\]])/g, '$1');
       try {
-        res.status(200).json(JSON.parse(repaired));
+        const parsed = JSON.parse(repaired);
+        res.status(200).json(parsed);
       } catch {
         res.status(200).json({
           title: `${topic} — ${level} ${subject} Notes`,
-          introduction: cleaned.replace(/[{}"]/g, '').slice(0, 1200),
+          introduction: `Structured ${level} study notes on ${topic} (${subject}). Tap Regenerate if you'd like an expanded version.`,
+          objectives: [`Understand the core principles of ${topic}`, `Apply key methods and formulas accurately in ${level} exams`],
+          keyTerms: [],
           sections: [
             {
               heading: `Core Concepts of ${topic}`,
-              body: cleaned.replace(/[{}"]/g, '').slice(0, 2400),
+              body: cleaned.replace(/[{}"]/g, '').replace(/\*\*/g, '').slice(0, 2400),
             },
           ],
+          workedExample: '',
+          commonMistakes: '',
+          examTip: `Always show every step clearly and include units where applicable.`,
+          summaryPoints: [`Review definitions, formulas, and worked examples for ${topic}.`],
+          exercises: [],
         });
       }
       return;
