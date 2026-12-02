@@ -251,6 +251,7 @@ interface ModalProps {
   onSelect: (id: TeacherPersonalityId, newAcknowledgedWarnings: string[]) => void;
   onPreview?: (spec: TeacherPersonalitySpec) => void;
   onOpenFullSettings?: () => void;
+  onOpenHistory?: () => void;
 }
 
 export function TeacherPersonaPickerModal({
@@ -261,6 +262,7 @@ export function TeacherPersonaPickerModal({
   onSelect,
   onPreview,
   onOpenFullSettings,
+  onOpenHistory,
 }: ModalProps) {
   const { colors } = useTheme();
   const activePersona = getPersonalityById(selectedId);
@@ -303,6 +305,18 @@ export function TeacherPersonaPickerModal({
           </ScrollView>
 
           <View style={[styles.sheetFooter, { borderTopColor: colors.border }]}>
+            {onOpenHistory && (
+              <AnimatedPressable
+                onPress={() => {
+                  onClose();
+                  onOpenHistory();
+                }}
+                style={[styles.footerBtn, { backgroundColor: colors.surfacePurpleSoft, borderColor: colors.purple, borderWidth: 1 }]}
+              >
+                <Ionicons name="time-outline" size={15} color={colors.purple} />
+                <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.purple }}>History</Text>
+              </AnimatedPressable>
+            )}
             {onOpenFullSettings && (
               <AnimatedPressable
                 onPress={() => {
@@ -312,7 +326,7 @@ export function TeacherPersonaPickerModal({
                 style={[styles.footerBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.border, borderWidth: 1 }]}
               >
                 <Ionicons name="options-outline" size={15} color={colors.text} />
-                <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.text }}>Voice &amp; Speed</Text>
+                <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.text }}>Voice</Text>
               </AnimatedPressable>
             )}
             <AnimatedPressable

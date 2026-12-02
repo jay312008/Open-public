@@ -3,6 +3,7 @@ import {
   Animated,
   Modal,
   PanResponder,
+  Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -15,64 +16,26 @@ import { evaluate } from '@/services/visuals/safeMath';
 
 type AngleMode = 'DEG' | 'RAD';
 
-export function FloatingCalculator() {
+export function ScientificCalculatorModal({
+  visible,
+  onClose,
+}: {
+  visible: boolean;
+  onClose: () => void;
+}) {
   const { colors, isDark } = useTheme();
-  const { width, height } = useWindowDimensions();
-
-  const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(true);
   const [expr, setExpr] = useState('');
   const [result, setResult] = useState('0');
   const [lastAns, setLastAns] = useState(0);
   const [angleMode, setAngleMode] = useState<AngleMode>('DEG');
 
-  // Draggable floating button position (starts bottom-left above tab/composer bar)
-  const pan = useRef(new Animated.ValueXY({ x: 14, y: Math.max(120, height - 180) })).current;
-  const posRef = useRef({ x: 14, y: Math.max(120, height - 180) });
-  const movedRef = useRef(false);
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 4 || Math.abs(g.dy) > 4,
-      onPanResponderGrant: () => {
-        movedRef.current = false;
-        pan.setOffset({ x: posRef.current.x, y: posRef.current.y });
-        pan.setValue({ x: 0, y: 0 });
-      },
-      onPanResponderMove: (_, g) => {
-        if (Math.abs(g.dx) > 5 || Math.abs(g.dy) > 5) movedRef.current = true;
-        pan.setValue({ x: g.dx, y: g.dy });
-      },
-      onPanResponderRelease: (_, g) => {
-        pan.flattenOffset();
-        const nextX = Math.max(8, Math.min(width - 56, posRef.current.x + g.dx));
-        const nextY = Math.max(60, Math.min(height - 110, posRef.current.y + g.dy));
-        posRef.current = { x: nextX, y: nextY };
-        Animated.spring(pan, {
-          toValue: { x: nextX, y: nextY },
-          useNativeDriver: false,
-          friction: 7,
-        }).start();
-        if (!movedRef.current) {
-          setOpen(true);
-        }
-      },
-    })
-  ).current;
-
-  const append = (token: string) => {
-    setExpr((prev) => prev + token);
-  };
-
+  const append = (token: string) => setExpr((prev) => prev + token);
   const handleClear = () => {
     setExpr('');
     setResult('0');
   };
-
-  const handleDelete = () => {
-    setExpr((prev) => prev.slice(0, -1));
-  };
+  const handleDelete = () => setExpr((prev) => prev.slice(0, -1));
 
   const handleEvaluate = () => {
     const raw = expr.trim();
@@ -97,7 +60,6 @@ export function FloatingCalculator() {
           .replace(/\batan\(/g, '(180/pi)*atan(');
       }
 
-      // Auto-close unmatched parentheses
       const openCount = (normalized.match(/\(/g) ?? []).length;
       const closeCount = (normalized.match(/\)/g) ?? []).length;
       if (openCount > closeCount) {
@@ -173,8 +135,157 @@ export function FloatingCalculator() {
   ];
 
   return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.backdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View
+          style={[
+            styles.calcShell,
+            {
+              backgroundColor: isDark ? '#171C26' : '#1E2430',
+              borderColor: '#334155',
+            },
+          ]}
+        >
+          {/* Casio Header */}
+          <View style={styles.calcHeader}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={styles.brandText}>CASIO · fx-LearnyMol</Text>
+              <AnimatedPressable
+                onPress={() => setAngleMode((m) => (m === 'DEG' ? 'RAD' : 'DEG'))}
+                style={styles.modeChip}
+              >
+                <Text style={styles.modeChipText}>{angleMode}</Text>
+              </AnimatedPressable>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <AnimatedPressable
+                onPress={() => setExpanded((e) => !e)}
+                style={styles.headerBtn}
+                accessibilityLabel="Toggle scientific keys"
+              >
+                <Ionicons name={expanded ? 'contract-outline' : 'expand-outline'} size={16} color="#CBD5E1" />
+              </AnimatedPressable>
+              <AnimatedPressable
+                onPress={onClose}
+                style={styles.headerBtn}
+                accessibilityLabel="Close calculator"
+              >
+                <Ionicons name="close" size={18} color="#CBD5E1" />
+              </AnimatedPressable>
+            </View>
+          </View>
+
+          {/* LCD Screen */}
+          <View style={styles.lcd}>
+            <Text style={styles.lcdExpr} numberOfLines={2}>
+              {expr || '0'}
+            </Text>
+            <Text style={styles.lcdResult} numberOfLines={1}>
+              = {result}
+            </Text>
+          </View>
+
+          {/* Scientific Function Keys */}
+          {expanded && (
+            <View style={{ gap: 7, marginBottom: 9 }}>
+              {sciRows.map((row, rIdx) => (
+                <View key={`sci-${rIdx}`} style={styles.keyRow}>
+                  {row.map((k) => (
+                    <AnimatedPressable
+                      key={k.label}
+                      onPress={() => append(k.insert)}
+                      style={styles.sciKey}
+                    >
+                      <Text style={styles.sciKeyText}>{k.label}</Text>
+                    </AnimatedPressable>
+                  ))}
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Main Numeric & Operator Pad */}
+          <View style={{ gap: 8 }}>
+            {numRows.map((row, rIdx) => (
+              <View key={`num-${rIdx}`} style={styles.keyRow}>
+                {row.map((k) => {
+                  const isEq = k.action === 'eq';
+                  const isClear = k.action === 'clear' || k.action === 'del';
+                  return (
+                    <AnimatedPressable
+                      key={k.label}
+                      onPress={() => {
+                        if (k.action === 'clear') handleClear();
+                        else if (k.action === 'del') handleDelete();
+                        else if (k.action === 'eq') handleEvaluate();
+                        else if (k.action === 'ans') append('ANS');
+                        else if (k.insert) append(k.insert);
+                      }}
+                      style={[
+                        styles.numKey,
+                        isEq && { backgroundColor: colors.coral },
+                        isClear && { backgroundColor: '#B91C1C' },
+                      ]}
+                    >
+                      <Text style={[styles.numKeyText, (isEq || isClear) && { color: '#FFFFFF' }]}>
+                        {k.label}
+                      </Text>
+                    </AnimatedPressable>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+export function FloatingCalculator() {
+  const { colors, isDark } = useTheme();
+  const { width, height } = useWindowDimensions();
+  const [open, setOpen] = useState(false);
+
+  // Draggable floating button position
+  const pan = useRef(new Animated.ValueXY({ x: 14, y: Math.max(120, height - 180) })).current;
+  const posRef = useRef({ x: 14, y: Math.max(120, height - 180) });
+  const movedRef = useRef(false);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 4 || Math.abs(g.dy) > 4,
+      onPanResponderGrant: () => {
+        movedRef.current = false;
+        pan.setOffset({ x: posRef.current.x, y: posRef.current.y });
+        pan.setValue({ x: 0, y: 0 });
+      },
+      onPanResponderMove: (_, g) => {
+        if (Math.abs(g.dx) > 5 || Math.abs(g.dy) > 5) movedRef.current = true;
+        pan.setValue({ x: g.dx, y: g.dy });
+      },
+      onPanResponderRelease: (_, g) => {
+        pan.flattenOffset();
+        const nextX = Math.max(8, Math.min(width - 62, posRef.current.x + g.dx));
+        const nextY = Math.max(60, Math.min(height - 110, posRef.current.y + g.dy));
+        posRef.current = { x: nextX, y: nextY };
+        Animated.spring(pan, {
+          toValue: { x: nextX, y: nextY },
+          useNativeDriver: false,
+          friction: 7,
+        }).start();
+        if (!movedRef.current) {
+          setOpen(true);
+        }
+      },
+    })
+  ).current;
+
+  return (
     <>
-      {/* Draggable Floating Calculator Icon */}
+      {/* Draggable Floating Calculator Icon (Enlarged for easy tapping) */}
       <Animated.View
         {...panResponder.panHandlers}
         style={[
@@ -194,115 +305,11 @@ export function FloatingCalculator() {
           ]}
           accessibilityLabel="Open Scientific Calculator"
         >
-          <Ionicons name="calculator" size={20} color="#FFFFFF" />
+          <Ionicons name="calculator" size={24} color="#FFFFFF" />
         </View>
       </Animated.View>
 
-      {/* Casio-Style Scientific Calculator Panel */}
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <View style={styles.backdrop}>
-          <View
-            style={[
-              styles.calcShell,
-              {
-                backgroundColor: isDark ? '#171C26' : '#1E2430',
-                borderColor: isDark ? '#334155' : '#334155',
-              },
-            ]}
-          >
-            {/* Casio Header */}
-            <View style={styles.calcHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={styles.brandText}>CASIO · fx-LearnyMol</Text>
-                <AnimatedPressable
-                  onPress={() => setAngleMode((m) => (m === 'DEG' ? 'RAD' : 'DEG'))}
-                  style={styles.modeChip}
-                >
-                  <Text style={styles.modeChipText}>{angleMode}</Text>
-                </AnimatedPressable>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <AnimatedPressable
-                  onPress={() => setExpanded((e) => !e)}
-                  style={styles.headerBtn}
-                  accessibilityLabel="Toggle scientific keys"
-                >
-                  <Ionicons name={expanded ? 'contract-outline' : 'expand-outline'} size={15} color="#CBD5E1" />
-                </AnimatedPressable>
-                <AnimatedPressable
-                  onPress={() => setOpen(false)}
-                  style={styles.headerBtn}
-                  accessibilityLabel="Close calculator"
-                >
-                  <Ionicons name="close" size={16} color="#CBD5E1" />
-                </AnimatedPressable>
-              </View>
-            </View>
-
-            {/* LCD Screen */}
-            <View style={styles.lcd}>
-              <Text style={styles.lcdExpr} numberOfLines={2}>
-                {expr || '0'}
-              </Text>
-              <Text style={styles.lcdResult} numberOfLines={1}>
-                = {result}
-              </Text>
-            </View>
-
-            {/* Scientific Function Keys (Expandable) */}
-            {expanded && (
-              <View style={{ gap: 6, marginBottom: 8 }}>
-                {sciRows.map((row, rIdx) => (
-                  <View key={`sci-${rIdx}`} style={styles.keyRow}>
-                    {row.map((k) => (
-                      <AnimatedPressable
-                        key={k.label}
-                        onPress={() => append(k.insert)}
-                        style={styles.sciKey}
-                      >
-                        <Text style={styles.sciKeyText}>{k.label}</Text>
-                      </AnimatedPressable>
-                    ))}
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {/* Main Numeric & Operator Pad */}
-            <View style={{ gap: 7 }}>
-              {numRows.map((row, rIdx) => (
-                <View key={`num-${rIdx}`} style={styles.keyRow}>
-                  {row.map((k) => {
-                    const isEq = k.action === 'eq';
-                    const isClear = k.action === 'clear' || k.action === 'del';
-                    return (
-                      <AnimatedPressable
-                        key={k.label}
-                        onPress={() => {
-                          if (k.action === 'clear') handleClear();
-                          else if (k.action === 'del') handleDelete();
-                          else if (k.action === 'eq') handleEvaluate();
-                          else if (k.action === 'ans') append('ANS');
-                          else if (k.insert) append(k.insert);
-                        }}
-                        style={[
-                          styles.numKey,
-                          isEq && { backgroundColor: colors.coral },
-                          isClear && { backgroundColor: '#B91C1C' },
-                        ]}
-                      >
-                        <Text style={[styles.numKeyText, (isEq || isClear) && { color: '#FFFFFF' }]}>
-                          {k.label}
-                        </Text>
-                      </AnimatedPressable>
-                    );
-                  })}
-                </View>
-              ))}
-            </View>
-          </View>
-        </View>
-      </Modal>
+      <ScientificCalculatorModal visible={open} onClose={() => setOpen(false)} />
     </>
   );
 }
@@ -315,82 +322,82 @@ const styles = StyleSheet.create({
     zIndex: 999,
   },
   fab: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 2,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    borderWidth: 2.5,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOpacity: 0.24,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 6,
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8,
   },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 16,
+    padding: 14,
   },
   calcShell: {
     width: '100%',
-    maxWidth: 350,
-    borderRadius: 24,
+    maxWidth: 400,
+    borderRadius: 26,
     borderWidth: 1.5,
-    padding: 14,
+    padding: 16,
   },
   calcHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 12,
   },
-  brandText: { color: '#E2E8F0', fontSize: 12.5, fontWeight: '900', letterSpacing: 0.6 },
+  brandText: { color: '#E2E8F0', fontSize: 13.5, fontWeight: '900', letterSpacing: 0.6 },
   modeChip: {
     backgroundColor: '#334155',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 7,
   },
-  modeChipText: { color: '#38BDF8', fontSize: 10.5, fontWeight: '900' },
+  modeChipText: { color: '#38BDF8', fontSize: 11, fontWeight: '900' },
   headerBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: '#273042',
     alignItems: 'center',
     justifyContent: 'center',
   },
   lcd: {
     backgroundColor: '#C8DEC6',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 12,
-    minHeight: 68,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 14,
+    minHeight: 82,
     justifyContent: 'space-between',
   },
-  lcdExpr: { color: '#1E293B', fontSize: 15, fontWeight: '700' },
-  lcdResult: { color: '#0F172A', fontSize: 22, fontWeight: '900', textAlign: 'right' },
-  keyRow: { flexDirection: 'row', gap: 6 },
+  lcdExpr: { color: '#1E293B', fontSize: 16.5, fontWeight: '700' },
+  lcdResult: { color: '#0F172A', fontSize: 26, fontWeight: '900', textAlign: 'right' },
+  keyRow: { flexDirection: 'row', gap: 7 },
   sciKey: {
     flex: 1,
     backgroundColor: '#2B3447',
-    borderRadius: 10,
-    paddingVertical: 8,
+    borderRadius: 11,
+    paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sciKeyText: { color: '#E2E8F0', fontSize: 11.5, fontWeight: '800' },
+  sciKeyText: { color: '#E2E8F0', fontSize: 12.5, fontWeight: '800' },
   numKey: {
     flex: 1,
     backgroundColor: '#334155',
-    borderRadius: 11,
-    paddingVertical: 12,
+    borderRadius: 12,
+    paddingVertical: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  numKeyText: { color: '#F8FAFC', fontSize: 14, fontWeight: '900' },
+  numKeyText: { color: '#F8FAFC', fontSize: 16, fontWeight: '900' },
 });

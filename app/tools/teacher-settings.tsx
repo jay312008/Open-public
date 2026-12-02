@@ -101,6 +101,33 @@ export default function TeacherSettingsScreen() {
             </AnimatedPressable>
           </View>
 
+          {/* Direct History Button */}
+          <AnimatedPressable
+            onPress={() => router.push('/saved-resources' as never)}
+            style={[
+              styles.section,
+              {
+                backgroundColor: colors.surfacePurpleSoft,
+                borderColor: colors.purple,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 10,
+                paddingVertical: 12,
+              },
+            ]}
+          >
+            <Ionicons name="time-outline" size={20} color={colors.purple} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 14, fontWeight: '900', color: colors.text }}>
+                Conversation &amp; Live Board History
+              </Text>
+              <Text style={{ fontSize: 11.5, color: colors.textSecondary }}>
+                View &amp; replay your previous AI Live Teacher lessons and chats
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.purple} />
+          </AnimatedPressable>
+
           {/* 1. Character Selection */}
           <View style={[styles.section, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>1. Choose Your Teacher Character</Text>

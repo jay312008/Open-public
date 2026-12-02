@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -280,6 +281,102 @@ export default function LiveTeacherScreen() {
     setCurrentStepIdx(Math.max(0, (saved.boardReplay.steps?.length ?? 1) - 1));
   }, [replayId, conversations]);
 
+  const activeSessionIdRef = useRef<string>(`live-session-${Date.now()}`);
+  const restoredSessionRef = useRef(false);
+  const currentSpokenTextRef = useRef('');
+
+  // Auto-resume previous Live Teacher session unless opening a replay or auto-starting a lesson handoff
+  useEffect(() => {
+    if (!hydrated || replayId || (paramTopic && autoStart === '1') || restoredSessionRef.current) return;
+    restoredSessionRef.current = true;
+    AsyncStorage.getItem('@learnymol_live_session_v1')
+      .then((raw) => {
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (Array.isArray(saved.boardItems) && saved.boardItems.length > 0) {
+          if (saved.sessionId) activeSessionIdRef.current = saved.sessionId;
+          setTopic(saved.topic || '');
+          setTopicEditorOpen(false);
+          if (saved.selectedLevel) setSelectedLevel(saved.selectedLevel);
+          setSteps(saved.steps || []);
+          setBoardItems(saved.boardItems || []);
+          setTranscript(saved.transcript || []);
+          if (saved.practiceQuestion) {
+            setPracticeQuestion(saved.practiceQuestion);
+            setPracticeReady(true);
+          }
+          setCurrentStepIdx(typeof saved.currentStepIdx === 'number' ? saved.currentStepIdx : Math.max(0, (saved.steps?.length ?? 1) - 1));
+          setIsPaused(true);
+          setSpeechBubbleText(`Welcome back! Continuing "${saved.topic || 'your last lesson'}" right where we left off.`);
+        }
+      })
+      .catch(() => {});
+  }, [hydrated, replayId, paramTopic, autoStart]);
+
+  // Auto-save active Live Session to AsyncStorage AND History whenever the board/chat updates
+  useEffect(() => {
+    if (!hydrated || boardItems.length === 0) return;
+    const payload = {
+      sessionId: activeSessionIdRef.current,
+      topic,
+      selectedLevel,
+      steps,
+      boardItems,
+      transcript,
+      practiceQuestion,
+      currentStepIdx,
+      updatedAt: Date.now(),
+    };
+    AsyncStorage.setItem('@learnymol_live_session_v1', JSON.stringify(payload)).catch(() => {});
+    saveConversation({
+      id: activeSessionIdRef.current,
+      tool: 'live-teacher',
+      title: `Live Board: ${topic.trim() || 'Lesson'}`,
+      subject: topic.trim() || 'General',
+      updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      messages: transcript.slice(-20).map((t, i) => ({
+        id: `live-msg-${i}`,
+        role: t.startsWith('You:') ? 'user' : 'assistant',
+        text: t,
+        createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      })),
+      boardReplay: {
+        version: 1,
+        steps,
+        cards: boardItems.map((b) => ({
+          id: b.id,
+          role: b.role,
+          label: b.label,
+          content: b.content,
+          explanation: b.explanation,
+          widgets: b.widgets,
+        })),
+        speed: speedRef.current,
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, topic, boardItems, transcript, practiceQuestion]);
+
+  const handleNewSession = () => {
+    stopTeacherSpeech();
+    if (timerRef.current) clearTimeout(timerRef.current);
+    activeSessionIdRef.current = `live-session-${Date.now()}`;
+    AsyncStorage.removeItem('@learnymol_live_session_v1').catch(() => {});
+    setTopic('');
+    setTopicEditorOpen(true);
+    setSteps([]);
+    setBoardItems([]);
+    setTranscript([]);
+    setPracticeQuestion('');
+    setPracticeReady(false);
+    setBoardDiagram(null);
+    setCurrentStepIdx(-1);
+    setHighlightedId(null);
+    setIsPlaying(false);
+    setIsPaused(false);
+    setSpeechBubbleText('Started a fresh Live Board! Type a new topic or tap the mic to begin.');
+  };
+
   useEffect(() => {
     return () => {
       stopSpeechEngine();
@@ -303,6 +400,7 @@ export default function LiveTeacherScreen() {
     opts?: { rateMultiplier?: number; onDone?: () => void; onError?: () => void }
   ) => {
     const activeSpeed = opts?.rateMultiplier ?? speedRef.current;
+    currentSpokenTextRef.current = rawText;
     setIsSpeaking(true);
     speakTextEngine(rawText, {
       language: voice.language,
@@ -321,6 +419,20 @@ export default function LiveTeacherScreen() {
     });
   };
 
+  const handleSpeedChange = (nextSpeed: number) => {
+    unlockSpeechEngine();
+    setSpeed(nextSpeed);
+    speedRef.current = nextSpeed;
+    lessonManagerRef.current?.setSpeed(nextSpeed);
+    updateTeacherConfig({ speakingSpeed: nextSpeed });
+    if (isSpeaking && currentSpokenTextRef.current) {
+      stopSpeechEngine();
+      speakTeacherText(currentSpokenTextRef.current, { rateMultiplier: nextSpeed });
+    } else {
+      setSpeechBubbleText(`Voice speed set to ${nextSpeed}x.`);
+    }
+  };
+
   const speakStep = (stepList: LiveLessonStep[], idx: number, topicName: string) => {
     if (idx >= stepList.length) {
       setIsPlaying(false);
@@ -328,12 +440,18 @@ export default function LiveTeacherScreen() {
       setIsSpeaking(false);
       setHighlightedId(null);
       if (teacherConfig.autoPracticeQuestion) {
-        setPracticeQuestion(
-          `Now try one yourself on "${topicName}": write down the formula, substitute your values step by step, and submit to ${companion.name} for marking!`
-        );
+        const foundPracticeStep = stepList.find((st) => {
+          const lbl = String(st?.boardElement?.label ?? '').toLowerCase();
+          return lbl.includes('practice') || lbl.includes('question') || lbl.includes('exercise');
+        });
+        const realQuestion =
+          foundPracticeStep?.boardElement?.content?.trim() ||
+          practiceQuestion ||
+          `Try a practice problem on "${topicName}": write down the formula, substitute your values step by step, and submit to ${companion.name} for marking!`;
+        setPracticeQuestion(realQuestion);
         setPracticeReady(true);
         setSpeechBubbleText(
-          'Great work! Tap the + button on the board to try a practice question yourself.'
+          'Great work! Tap the + button on the board to solve the practice question yourself.'
         );
       }
       return;
@@ -345,16 +463,24 @@ export default function LiveTeacherScreen() {
     }
     setCurrentStepIdx(idx);
     setHighlightedId(step.boardElement.id ?? `el-${idx + 1}`);
-    setTranscript((prev) => [...prev, step.speechText ?? step.boardElement.explanation ?? '']);
+    setTranscript((prev) => [...prev, `${companion.name}: ${step.speechText ?? step.boardElement.explanation ?? step.boardElement.content ?? ''}`]);
+    const role = mapElementTypeToRole(step.boardElement);
     const item: BoardVisualItem = {
       id: step.boardElement.id ?? `el-${idx + 1}`,
-      role: mapElementTypeToRole(step.boardElement),
+      role,
       label: step.boardElement.label ?? `Step ${idx + 1}`,
       content: step.boardElement.content ?? '',
       explanation: step.boardElement.explanation ?? step.speechText ?? '',
       highlight: step.boardElement.highlight,
       widgets: step.boardElement.widgets,
     };
+    if (
+      role === 'question' ||
+      /practice|question|exercise|try\s+this/i.test(item.label)
+    ) {
+      setPracticeQuestion(item.content || item.explanation);
+      setPracticeReady(true);
+    }
     setBoardItems((prev) => (prev.some((c) => c.id === item.id) ? prev : [...prev, item]));
 
     const activeSpeed = speedRef.current;
@@ -374,9 +500,14 @@ export default function LiveTeacherScreen() {
   };
 
   const buildBoardMemory = () => {
-    const boardLines = boardItems.map((b, i) => `Board ${i + 1} (${b.label}): ${b.content}`).join('\n');
-    const recentChat = transcript.slice(-8).join('\n');
+    const boardLines = boardItems
+      .map((b, i) => `Step ${i + 1} [${b.label}]: ${b.content}${b.explanation && b.explanation !== b.content ? ` — (${b.explanation})` : ''}`)
+      .join('\n');
+    const recentChat = transcript.slice(-14).join('\n');
     return [
+      practiceQuestion
+        ? `[ACTIVE PRACTICE QUESTION YOU GAVE THE STUDENT]\n"${practiceQuestion}"\nCRITICAL: You ALREADY gave this exact practice question above. NEVER deny giving it — reference it directly when the student asks for help or answers it!`
+        : '',
       boardLines ? `[CURRENT WHITEBOARD CONTENT]\n${boardLines}` : '',
       recentChat ? `[RECENT CONVERSATION]\n${recentChat}` : '',
     ]
@@ -598,6 +729,37 @@ export default function LiveTeacherScreen() {
     handlePauseOrInterrupt();
     setHighlightedId(item.id);
     speakTeacherText(item.explanation, { rateMultiplier: speedRef.current });
+  };
+
+  // Long-press (~1.8s) any board step card to activate voice speech-to-text specifically about THAT step
+  const handleLongPressBoardItem = async (item: BoardVisualItem, idx: number) => {
+    unlockSpeechEngine();
+    handlePauseOrInterrupt();
+    setHighlightedId(item.id);
+    setIsListening(true);
+    setSpeechBubbleText(`Listening about Step ${idx + 1} ("${item.label}") — speak your question now...`);
+    const session = await startVoiceInput({
+      lang: voice.language,
+      onResult: (spoken) => {
+        setIsListening(false);
+        const cleanSpoken = spoken.trim();
+        if (cleanSpoken) {
+          handleAskLiveQuestion(
+            `Regarding Step ${idx + 1} ("${item.label}": "${item.content}"): ${cleanSpoken}`
+          );
+        }
+      },
+      onError: () => {
+        setIsListening(false);
+        setSpeechBubbleText(`Hold Step ${idx + 1} again or type below to ask about "${item.label}".`);
+      },
+      onEnd: () => setIsListening(false),
+    });
+    if (!session) {
+      setIsListening(false);
+    } else {
+      handsFreeRecRef.current = session;
+    }
   };
 
   const handleAskLiveQuestion = async (promptOverride?: string) => {
@@ -894,9 +1056,22 @@ export default function LiveTeacherScreen() {
             </Text>
           </AnimatedPressable>
           {boardItems.length > 0 && (
-            <AnimatedPressable onPress={handleSaveSession} style={[styles.boardMiniBtn, { backgroundColor: colors.surfacePurpleSoft }]}>
-              <Ionicons name="bookmark" size={12} color={colors.purple} />
-            </AnimatedPressable>
+            <>
+              <AnimatedPressable
+                onPress={handleNewSession}
+                style={[styles.boardMiniBtn, { backgroundColor: colors.surfaceMint }]}
+                accessibilityLabel="Start new conversation"
+              >
+                <Ionicons name="add-circle-outline" size={14} color={colors.mintDark} />
+              </AnimatedPressable>
+              <AnimatedPressable
+                onPress={handleSaveSession}
+                style={[styles.boardMiniBtn, { backgroundColor: colors.surfacePurpleSoft }]}
+                accessibilityLabel="Save to History"
+              >
+                <Ionicons name="bookmark" size={12} color={colors.purple} />
+              </AnimatedPressable>
+            </>
           )}
         </View>
       </View>
@@ -1109,6 +1284,8 @@ export default function LiveTeacherScreen() {
                 <AnimatedPressable
                   key={item.id}
                   onPress={() => handleTapBoardItem(item)}
+                  delayLongPress={1500}
+                  onLongPress={() => handleLongPressBoardItem(item, idx)}
                   style={[
                     styles.boardItem,
                     isLandscape ? { width: '48.5%' } : { width: '100%' },
@@ -1222,7 +1399,7 @@ export default function LiveTeacherScreen() {
     <View style={rotatedWebStyle}>
       <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
         {/* Compact Reference-Style Header */}
-        <View style={styles.header}>
+        <View style={[styles.header, isLandscape && { paddingVertical: 4 }]}>
           <AnimatedPressable
             onPress={() => router.back()}
             style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
@@ -1251,7 +1428,7 @@ export default function LiveTeacherScreen() {
               accessibilityLabel="Toggle Full-Screen Tilt / Landscape Mode"
             >
               <Ionicons
-                name={tiltMode ? 'phone-portrait-outline' : 'phone-landscape-outline'}
+                name={tiltMode ? 'phone-landscape-outline' : 'phone-portrait-outline'}
                 size={18}
                 color={tiltMode ? '#FFFFFF' : colors.text}
               />
@@ -1267,30 +1444,28 @@ export default function LiveTeacherScreen() {
         </View>
 
         {/* Step Progress Row */}
-        <View style={styles.progressWrap}>
+        <View style={[styles.progressWrap, isLandscape && { paddingBottom: 4 }]}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={{ fontSize: 12.5, fontWeight: '700', color: isDark ? '#E2E8F0' : '#4A2C2A' }} numberOfLines={1}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#E2E8F0' : '#4A2C2A', flex: 1 }} numberOfLines={1}>
               {steps.length > 0
                 ? `Step ${displayStepNum} of ${totalSteps}: ${activeStepLabel}`
-                : `Topic: ${topic}`}
+                : topic
+                  ? `Topic: ${topic}`
+                  : 'Hold any step (2s) to ask by voice'}
             </Text>
             <View style={{ flexDirection: 'row', gap: 4 }}>
               {[0.75, 1.0, 1.25, 1.5].map((s) => (
                 <AnimatedPressable
                   key={s}
-                  onPress={() => {
-                    setSpeed(s);
-                    speedRef.current = s;
-                    lessonManagerRef.current?.setSpeed(s);
-                  }}
+                  onPress={() => handleSpeedChange(s)}
                   style={{
-                    paddingHorizontal: 5,
-                    paddingVertical: 2,
+                    paddingHorizontal: 6,
+                    paddingVertical: 2.5,
                     borderRadius: 6,
                     backgroundColor: speed === s ? colors.coral : 'transparent',
                   }}
                 >
-                  <Text style={{ fontSize: 10, fontWeight: '800', color: speed === s ? '#FFFFFF' : colors.textSecondary }}>
+                  <Text style={{ fontSize: 10.5, fontWeight: '800', color: speed === s ? '#FFFFFF' : colors.textSecondary }}>
                     {s}x
                   </Text>
                 </AnimatedPressable>
@@ -1302,72 +1477,121 @@ export default function LiveTeacherScreen() {
           </View>
         </View>
 
-        {/* Responsive Main Area: Portrait vs Landscape */}
+        {/* Responsive Main Area: Portrait vs Landscape (in Landscape, Voice & Ask controls dock cleanly on the RIGHT SIDE!) */}
         {isLandscape ? (
           <View style={styles.landscapeBody}>
-            <View style={{ flex: 7 }}>{BoardLayer}</View>
-            <View style={{ flex: 3, gap: 10, justifyContent: 'space-between' }}>
+            <View style={{ flex: 6.6 }}>{BoardLayer}</View>
+            <View style={{ flex: 3.4, gap: 8, justifyContent: 'space-between', paddingVertical: 2 }}>
               {SpeechLayer}
-              <AnimatedPressable
-                onPress={() => setCodeSandboxOpen(true)}
-                style={[styles.sideAction, { backgroundColor: colors.surfacePurpleSoft }]}
-              >
-                <Ionicons name="code-slash" size={15} color={colors.purple} />
-                <Text style={{ fontSize: 12, fontWeight: '800', color: colors.purple }}>Code Lab</Text>
-              </AnimatedPressable>
+
+              {/* Side-Docked Voice & Ask Controls for Tilted Landscape Mode */}
+              <View style={{ gap: 8 }}>
+                <View style={[styles.inputPill, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF', minHeight: 40 }]}>
+                  <TextInput
+                    value={liveInput}
+                    onChangeText={setLiveInput}
+                    placeholder={isListening ? 'Listening...' : `Ask ${companion.name}...`}
+                    placeholderTextColor={colors.textMuted}
+                    style={{ flex: 1, fontSize: 13, color: colors.text }}
+                    onSubmitEditing={() => handleAskLiveQuestion()}
+                  />
+                  <AnimatedPressable onPress={() => handleAskLiveQuestion()} disabled={answeringLive}>
+                    <Ionicons name="send" size={17} color="#8E4A55" />
+                  </AnimatedPressable>
+                </View>
+
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <AnimatedPressable
+                    onPress={handleVoiceMic}
+                    style={[
+                      styles.sideAction,
+                      {
+                        flex: 1,
+                        backgroundColor: isListening && !handsFree ? colors.coral : '#8E4A55',
+                      },
+                    ]}
+                  >
+                    <Ionicons name={isListening && !handsFree ? 'radio' : 'mic'} size={16} color="#FFFFFF" />
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#FFFFFF' }}>
+                      {isListening ? 'Listening' : 'Talk Live'}
+                    </Text>
+                  </AnimatedPressable>
+
+                  <AnimatedPressable
+                    onPress={toggleHandsFree}
+                    style={[
+                      styles.handsFreeBtn,
+                      { backgroundColor: handsFree ? colors.coral : isDark ? '#252B3B' : '#FFFFFF' },
+                    ]}
+                    accessibilityLabel="Toggle hands-free voice interruption"
+                  >
+                    <Ionicons name={handsFree ? 'ear' : 'ear-outline'} size={17} color={handsFree ? '#FFFFFF' : '#8E4A55'} />
+                  </AnimatedPressable>
+
+                  <AnimatedPressable
+                    onPress={() => setCodeSandboxOpen(true)}
+                    style={[styles.handsFreeBtn, { backgroundColor: colors.surfacePurpleSoft }]}
+                    accessibilityLabel="Open Code Lab"
+                  >
+                    <Ionicons name="code-slash" size={16} color={colors.purple} />
+                  </AnimatedPressable>
+                </View>
+              </View>
             </View>
           </View>
         ) : (
-          <View style={styles.portraitBody}>
-            {SpeechLayer}
-            {BoardLayer}
-          </View>
+          <>
+            <View style={styles.portraitBody}>
+              {SpeechLayer}
+              {BoardLayer}
+            </View>
+
+            {/* Bottom Voice Interruption & Ask Bar (Portrait Mode Only) */}
+            <View style={styles.bottomBar}>
+              <AnimatedPressable
+                onPress={handleVoiceMic}
+                style={[
+                  styles.voiceBtn,
+                  { backgroundColor: isListening && !handsFree ? colors.coral : '#8E4A55' },
+                ]}
+                accessibilityLabel="Tap to speak and interrupt Molly"
+              >
+                <Ionicons name={isListening && !handsFree ? 'radio' : 'mic'} size={20} color="#FFFFFF" />
+              </AnimatedPressable>
+
+              <AnimatedPressable
+                onPress={toggleHandsFree}
+                style={[
+                  styles.handsFreeBtn,
+                  { backgroundColor: handsFree ? colors.coral : isDark ? '#252B3B' : '#FFFFFF' },
+                ]}
+                accessibilityLabel="Toggle hands-free voice interruption"
+              >
+                <Ionicons name={handsFree ? 'ear' : 'ear-outline'} size={17} color={handsFree ? '#FFFFFF' : '#8E4A55'} />
+              </AnimatedPressable>
+
+              <View style={[styles.inputPill, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}>
+                <TextInput
+                  value={liveInput}
+                  onChangeText={setLiveInput}
+                  placeholder={
+                    handsFree
+                      ? 'Hands-Free ON · Speak anytime...'
+                      : isListening
+                        ? 'Listening...'
+                        : `Interrupt or ask ${companion.name}...`
+                  }
+                  placeholderTextColor={colors.textMuted}
+                  style={{ flex: 1, fontSize: 14, color: colors.text }}
+                  onSubmitEditing={() => handleAskLiveQuestion()}
+                />
+                <AnimatedPressable onPress={() => handleAskLiveQuestion()} disabled={answeringLive}>
+                  <Ionicons name="send" size={18} color="#8E4A55" />
+                </AnimatedPressable>
+              </View>
+            </View>
+          </>
         )}
-
-        {/* Bottom Voice Interruption & Ask Bar */}
-        <View style={styles.bottomBar}>
-          <AnimatedPressable
-            onPress={handleVoiceMic}
-            style={[
-              styles.voiceBtn,
-              { backgroundColor: isListening && !handsFree ? colors.coral : '#8E4A55' },
-            ]}
-            accessibilityLabel="Tap to speak and interrupt Molly"
-          >
-            <Ionicons name={isListening && !handsFree ? 'radio' : 'mic'} size={20} color="#FFFFFF" />
-          </AnimatedPressable>
-
-          <AnimatedPressable
-            onPress={toggleHandsFree}
-            style={[
-              styles.handsFreeBtn,
-              { backgroundColor: handsFree ? colors.coral : isDark ? '#252B3B' : '#FFFFFF' },
-            ]}
-            accessibilityLabel="Toggle hands-free voice interruption"
-          >
-            <Ionicons name={handsFree ? 'ear' : 'ear-outline'} size={17} color={handsFree ? '#FFFFFF' : '#8E4A55'} />
-          </AnimatedPressable>
-
-          <View style={[styles.inputPill, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}>
-            <TextInput
-              value={liveInput}
-              onChangeText={setLiveInput}
-              placeholder={
-                handsFree
-                  ? 'Hands-Free ON · Speak anytime...'
-                  : isListening
-                    ? 'Listening...'
-                    : `Interrupt or ask ${companion.name}...`
-              }
-              placeholderTextColor={colors.textMuted}
-              style={{ flex: 1, fontSize: 14, color: colors.text }}
-              onSubmitEditing={() => handleAskLiveQuestion()}
-            />
-            <AnimatedPressable onPress={() => handleAskLiveQuestion()} disabled={answeringLive}>
-              <Ionicons name="send" size={18} color="#8E4A55" />
-            </AnimatedPressable>
-          </View>
-        </View>
 
         <PracticeWorkspaceModal
           visible={practiceOpen}
@@ -1408,6 +1632,7 @@ export default function LiveTeacherScreen() {
             });
           }}
           onOpenFullSettings={() => router.push('/tools/teacher-settings' as never)}
+          onOpenHistory={() => router.push('/saved-resources' as never)}
         />
       </SafeAreaView>
     </View>

@@ -1,9 +1,10 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
   PanResponder,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
@@ -15,6 +16,7 @@ import {
 import Svg, { Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
+import { ScientificCalculatorModal } from '@/components/FloatingCalculator';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { askMollyAI } from '@/lib/aiGateway';
@@ -22,6 +24,7 @@ import {
   buildPersonalityPromptContext,
   TeacherConfig,
 } from '@/services/teaching/TeacherPersonalityConfig';
+import { startVoiceInput } from '@/services/voice/NativeVoiceInput';
 
 interface PracticeStroke {
   id: string;
@@ -63,7 +66,13 @@ export function PracticeWorkspaceModal({
   const { learningMemory, updateLearningMemory } = useApp();
   const { height: winH } = useWindowDimensions();
 
-  const [snapSize, setSnapSize] = useState<SnapSize>('expanded');
+  const [snapSize, setSnapSize] = useState<SnapSize>('fullscreen');
+  const [calcOpen, setCalcOpen] = useState(false);
+  const [isListeningVoice, setIsListeningVoice] = useState(false);
+  const voiceSessionRef = useRef<{ stop: () => void; abort: () => void } | null>(null);
+  const liveGuideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastCheckedWorkRef = useRef('');
+
   const [pages, setPages] = useState<PracticePage[]>([
     { id: 'page-1', strokes: [], redoStack: [], typedWork: '' },
   ]);
@@ -254,6 +263,78 @@ ${collectWorkSummary()}`;
     }
   };
 
+  const handleCheckWorkLive = async (customSpokenQuestion?: string) => {
+    if (loadingGuide) return;
+    const summary = collectWorkSummary();
+    lastCheckedWorkRef.current = summary;
+    setLoadingGuide(true);
+    try {
+      const personalityCtx = buildPersonalityPromptContext(teacherConfig);
+      const prompt = customSpokenQuestion
+        ? `${personalityCtx}
+The student is currently working in the Practice Workspace and just asked aloud: "${customSpokenQuestion}"
+Topic: "${topic || 'Practice'}"
+Practice Question: "${practiceQuestion}"
+Student's current working:
+${summary}
+Answer their question directly, tell them whether their current step looks right or wrong, and guide their next step clearly.`
+        : `${personalityCtx}
+LIVE WORKSPACE CHECK: The student is actively solving this practice question and has "Guide me live" turned ON.
+Topic: "${topic || 'Practice'}"
+Practice Question: "${practiceQuestion}"
+Student's current working:
+${summary}
+Look at what they have written so far: briefly tell them if they are on the right track or if there is a mistake, and give ONE short encouraging/persona-authentic nudge for the next step (2-3 sentences max).`;
+      const res = await askMollyAI(prompt, topic || undefined);
+      setGuideHint(res.data.text);
+      onFeedbackSpoken?.(res.data.text);
+    } finally {
+      setLoadingGuide(false);
+    }
+  };
+
+  // Auto-watch when Guide Me Live is ON: check working 2.4s after student pauses typing
+  useEffect(() => {
+    if (!visible || !guidedMode) return;
+    const typed = currentPage.typedWork.trim();
+    if (typed.length < 3) return;
+    const summary = collectWorkSummary();
+    if (summary === lastCheckedWorkRef.current) return;
+    if (liveGuideTimerRef.current) clearTimeout(liveGuideTimerRef.current);
+    liveGuideTimerRef.current = setTimeout(() => {
+      handleCheckWorkLive();
+    }, 2400);
+    return () => {
+      if (liveGuideTimerRef.current) clearTimeout(liveGuideTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, guidedMode, currentPage.typedWork]);
+
+  const handleTogglePracticeVoice = async () => {
+    if (isListeningVoice) {
+      voiceSessionRef.current?.stop();
+      setIsListeningVoice(false);
+      return;
+    }
+    setIsListeningVoice(true);
+    const session = await startVoiceInput({
+      lang: teacherConfig.language || 'en-US',
+      onResult: (spoken) => {
+        setIsListeningVoice(false);
+        if (spoken.trim()) {
+          handleCheckWorkLive(spoken.trim());
+        }
+      },
+      onError: () => setIsListeningVoice(false),
+      onEnd: () => setIsListeningVoice(false),
+    });
+    if (!session) {
+      setIsListeningVoice(false);
+    } else {
+      voiceSessionRef.current = session;
+    }
+  };
+
   const handleSubmitToMolly = async () => {
     if (submitting) return;
     setSubmitting(true);
@@ -293,6 +374,8 @@ Provide: (1) Overall assessment & score out of 10, (2) Correct steps vs. exact p
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
+        {/* Tap outside the sheet to close cleanly */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close practice workspace" />
         <View
           style={[
             styles.sheet,
@@ -303,12 +386,17 @@ Provide: (1) Overall assessment & score out of 10, (2) Correct steps vs. exact p
             },
           ]}
         >
-          {/* Sheet Header */}
+          {/* Smooth Top Drag Handle Bar (tap to resize or close) */}
+          <Pressable onPress={onClose} style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 2 }}>
+            <View style={{ width: 42, height: 5, borderRadius: 3, backgroundColor: colors.border }} />
+          </Pressable>
+
+          {/* Sheet Header with Calculator & Live Voice Mic */}
           <View style={styles.sheetHeader}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
               <Ionicons name="create-outline" size={18} color={colors.coral} />
               <Text style={[styles.sheetTitle, { color: colors.text }]} numberOfLines={1}>
-                Student Practice Workspace
+                Practice Board
               </Text>
               {stylusDetected && (
                 <View style={[styles.stylusPill, { backgroundColor: colors.surfaceMint }]}>
@@ -316,6 +404,27 @@ Provide: (1) Overall assessment & score out of 10, (2) Correct steps vs. exact p
                 </View>
               )}
             </View>
+            <AnimatedPressable
+              onPress={handleTogglePracticeVoice}
+              style={[
+                styles.iconBtn,
+                { backgroundColor: isListeningVoice ? colors.coral : colors.surfaceCoralSoft },
+              ]}
+              accessibilityLabel="Talk to AI Teacher while solving"
+            >
+              <Ionicons
+                name={isListeningVoice ? 'radio' : 'mic'}
+                size={16}
+                color={isListeningVoice ? '#FFFFFF' : colors.coral}
+              />
+            </AnimatedPressable>
+            <AnimatedPressable
+              onPress={() => setCalcOpen(true)}
+              style={[styles.iconBtn, { backgroundColor: '#1E293B' }]}
+              accessibilityLabel="Open Casio Scientific Calculator"
+            >
+              <Ionicons name="calculator" size={16} color="#FFFFFF" />
+            </AnimatedPressable>
             <AnimatedPressable
               onPress={cycleSnap}
               style={[styles.iconBtn, { backgroundColor: colors.surfaceMuted }]}
@@ -528,7 +637,7 @@ Provide: (1) Overall assessment & score out of 10, (2) Correct steps vs. exact p
                 style={[
                   styles.canvas,
                   {
-                    height: 210,
+                    height: 340,
                     backgroundColor: isDark ? '#1E2430' : '#FFFDF9',
                     borderColor: interactionMode === 'draw' ? colors.coral : colors.border,
                     ...(Platform.OS === 'web'
@@ -603,21 +712,32 @@ Provide: (1) Overall assessment & score out of 10, (2) Correct steps vs. exact p
                 trackColor={{ false: colors.border, true: colors.coral }}
               />
               {guidedMode && (
-                <AnimatedPressable
-                  onPress={handleRequestGuideHint}
-                  disabled={loadingGuide}
-                  style={[styles.pillBtn, { backgroundColor: colors.purple }]}
-                >
-                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#FFFFFF' }}>
-                    {loadingGuide
-                      ? '...'
-                      : hintLevel === 0
-                        ? 'Hint 1/3'
-                        : hintLevel === 1
-                          ? 'Hint 2/3'
-                          : 'Hint 3/3'}
-                  </Text>
-                </AnimatedPressable>
+                <View style={{ flexDirection: 'row', gap: 5 }}>
+                  <AnimatedPressable
+                    onPress={() => handleCheckWorkLive()}
+                    disabled={loadingGuide}
+                    style={[styles.pillBtn, { backgroundColor: colors.coral }]}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#FFFFFF' }}>
+                      {loadingGuide ? '...' : 'Check Live'}
+                    </Text>
+                  </AnimatedPressable>
+                  <AnimatedPressable
+                    onPress={handleRequestGuideHint}
+                    disabled={loadingGuide}
+                    style={[styles.pillBtn, { backgroundColor: colors.purple }]}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#FFFFFF' }}>
+                      {loadingGuide
+                        ? '...'
+                        : hintLevel === 0
+                          ? 'Hint 1/3'
+                          : hintLevel === 1
+                            ? 'Hint 2/3'
+                            : 'Hint 3/3'}
+                    </Text>
+                  </AnimatedPressable>
+                </View>
               )}
             </View>
 
@@ -711,6 +831,7 @@ Provide: (1) Overall assessment & score out of 10, (2) Correct steps vs. exact p
           </ScrollView>
         </View>
       </View>
+      <ScientificCalculatorModal visible={calcOpen} onClose={() => setCalcOpen(false)} />
     </Modal>
   );
 }
