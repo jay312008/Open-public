@@ -20,6 +20,8 @@ export const HomeCardAssets = {
   bookAnalyzerFg: require('../../assets/images/home/book_analyzer_fg.png') as ImageSourcePropType,
   studyGroupsBg: require('../../assets/images/home/study_groups_bg.jpg') as ImageSourcePropType,
   studyGroupsFg: require('../../assets/images/home/study_groups_fg.png') as ImageSourcePropType,
+  practicalLabBg: require('../../assets/images/home/practical_lab_bg.jpg') as ImageSourcePropType,
+  teacherStudioBg: require('../../assets/images/home/teacher_studio_bg.jpg') as ImageSourcePropType,
 };
 
 export const SubjectCardAssets = {

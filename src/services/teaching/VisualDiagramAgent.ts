@@ -77,9 +77,91 @@ function extractCompoundName(query: string, subject?: string): string | null {
   return null;
 }
 
+const DIAGRAM_CACHE_KEY_V2 = '@learnymol_diagram_cache_v2';
+
+const NON_VISUAL_SUBJECT_OR_TOPIC =
+  /\b(number base|standard form|integer|fraction|decimal|percentage|ratio|proportion|algebra|simultaneous|inequalit|indices|logarithm|surd|sequence|series|grammar|comprehension|essay|summary writing|vocabulary|prose|poetry|drama|accounting|ledger|trial balance|balance sheet|commerce|citizenship|philosophy|religious studies|logic|ethics)\b/i;
+
+const UNRELATED_IMAGE_TERMS = [
+  'map',
+  'korea',
+  'war',
+  'theater',
+  'theatre',
+  'military',
+  'army',
+  'navy',
+  'airforce',
+  'battle',
+  'flag',
+  'coat_of_arms',
+  'coat of arms',
+  'portrait',
+  'headshot',
+  'president',
+  'king',
+  'queen',
+  'actor',
+  'singer',
+  'building',
+  'street',
+  'city',
+  'town',
+  'village',
+  'church',
+  'cathedral',
+  'stamp',
+  'coin',
+  'banknote',
+  'medal',
+  'emblem',
+  'logo',
+  'icon',
+  'signature',
+  'gravestone',
+  'cemetery',
+  'museum',
+  'statue',
+  'monument',
+];
+
+const STOP_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'from', 'into', 'over', 'under', 'base', 'bases',
+  'form', 'forms', 'standard', 'basic', 'introduction', 'principles', 'study',
+  'general', 'level', 'part', 'unit', 'system', 'systems', 'method', 'methods',
+]);
+
+function isRelevantEducationalImage(fileTitle: string, query: string, subject?: string): boolean {
+  const lowerTitle = fileTitle.toLowerCase();
+  const subj = (subject ?? '').toLowerCase();
+  const isGeoOrHist = subj.includes('geography') || subj.includes('history') || subj.includes('geology');
+
+  // Block maps, wars, portraits, flags, logos, buildings for STEM/non-geo subjects
+  for (const bad of UNRELATED_IMAGE_TERMS) {
+    if (bad === 'map' && isGeoOrHist) continue;
+    if (lowerTitle.includes(bad)) return false;
+  }
+
+  // Extract meaningful topic keywords (>= 4 chars, not generic stop words)
+  const keywords = query
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 4 && !STOP_WORDS.has(w));
+
+  if (keywords.length === 0) return false;
+  const matchedCount = keywords.filter((kw) => lowerTitle.includes(kw)).length;
+  const hasDiagramCue = /(diagram|chart|graph|structure|cycle|cell|wave|circuit|lens|pendulum|molecule|atom|organ|anatomy|spectrum|force|vector|titration|distillation|microscope|curve|plot)/i.test(
+    lowerTitle
+  );
+
+  // Require either >= 2 topic keyword matches, OR 1 specific keyword + an explicit educational diagram cue
+  return matchedCount >= 2 || (matchedCount >= 1 && hasDiagramCue);
+}
+
 async function loadCache(): Promise<Record<string, EducationalDiagramAsset>> {
   try {
-    const raw = await AsyncStorage.getItem(DIAGRAM_CACHE_KEY);
+    const raw = await AsyncStorage.getItem(DIAGRAM_CACHE_KEY_V2);
     return raw ? (JSON.parse(raw) as Record<string, EducationalDiagramAsset>) : {};
   } catch {
     return {};
@@ -94,7 +176,7 @@ async function saveToCache(asset: EducationalDiagramAsset): Promise<void> {
     if (keys.length > 80) {
       delete cache[keys[0]];
     }
-    await AsyncStorage.setItem(DIAGRAM_CACHE_KEY, JSON.stringify(cache));
+    await AsyncStorage.setItem(DIAGRAM_CACHE_KEY_V2, JSON.stringify(cache));
   } catch {
     // non-fatal
   }
@@ -121,8 +203,8 @@ async function saveToCache(asset: EducationalDiagramAsset): Promise<void> {
  * Agent 2 — Free Multi-Source Educational Diagram Engine (Zero API Key Required):
  *   1. Persistent local AsyncStorage + optional Supabase shared cache.
  *   2. PubChem REST API (official 2D chemical structure PNGs for Chemistry).
- *   3. Wikimedia Commons API (labeled open-licensed educational diagrams).
- *   4. Wikipedia REST API Summary visual (verified encyclopedia diagrams/photos).
+ *   3. Wikimedia Commons API (STRICT subject-relevance & anti-noise verified diagrams only).
+ *   4. Wikipedia REST API Summary visual (verified encyclopedia diagrams only).
  */
 export async function fetchOrGenerateDiagramAsync(request: {
   query: string;
@@ -138,13 +220,22 @@ export async function fetchOrGenerateDiagramAsync(request: {
   const topicKey = cleanQuery.toLowerCase().replace(/\s+/g, '_').slice(0, 64);
   if (!topicKey) return null;
 
+  // Never fetch random stock photos for abstract/text-only topics (e.g. Number Bases, Algebra, Grammar)
+  if (NON_VISUAL_SUBJECT_OR_TOPIC.test(`${cleanQuery} ${request.subject ?? ''}`)) {
+    return null;
+  }
+
   // 1. Check local persistent cache first
   const cache = await loadCache();
   if (cache[topicKey]) {
-    return { ...cache[topicKey], source: 'cache' };
+    if (!isRelevantEducationalImage(cache[topicKey].imageUrl + ' ' + cache[topicKey].title, cleanQuery, request.subject) && cache[topicKey].source !== 'pubchem') {
+      // Purge stale mismatched image
+    } else {
+      return { ...cache[topicKey], source: 'cache' };
+    }
   }
 
-  // 1b. Check optional shared Supabase diagram cache
+  // 1b. Check optional shared Supabase diagram cache (with relevance check)
   if (isSupabaseConfigured && supabase) {
     try {
       const { data } = await supabase
@@ -152,7 +243,11 @@ export async function fetchOrGenerateDiagramAsync(request: {
         .select('topic_key,title,image_url,source,attribution,created_at')
         .eq('topic_key', topicKey)
         .maybeSingle();
-      if (data?.image_url) {
+      if (
+        data?.image_url &&
+        (data.source === 'pubchem' ||
+          isRelevantEducationalImage(`${data.image_url} ${data.title ?? ''}`, cleanQuery, request.subject))
+      ) {
         const asset: EducationalDiagramAsset = {
           id: `sb-${topicKey}`,
           topicKey,
@@ -196,18 +291,17 @@ export async function fetchOrGenerateDiagramAsync(request: {
     }
   }
 
-  // 3. Wikimedia Commons API (100% Free, No API Key) — Open Educational Diagrams
+  // 3. Wikimedia Commons API (STRICT verified educational diagrams only)
   const wikimediaQueries = [
-    `${cleanQuery} diagram`,
+    `${cleanQuery} diagram ${request.subject ?? ''}`.trim(),
     request.subject ? `${cleanQuery} ${request.subject}` : '',
-    cleanQuery,
   ].filter(Boolean);
 
   for (const searchQuery of wikimediaQueries) {
     try {
       const url =
         `https://commons.wikimedia.org/w/api.php?action=query&generator=search` +
-        `&gsrsearch=${encodeURIComponent(searchQuery)}&gsrnamespace=6&gsrlimit=5` +
+        `&gsrsearch=${encodeURIComponent(searchQuery)}&gsrnamespace=6&gsrlimit=6` +
         `&prop=imageinfo&iiprop=url|mime&iiurlwidth=720&format=json&origin=*`;
       const res = await fetch(url);
       if (res.ok) {
@@ -226,8 +320,8 @@ export async function fetchOrGenerateDiagramAsync(request: {
         const match = pages.find((p) => {
           const info = p.imageinfo?.[0];
           const mime = info?.mime ?? '';
-          const t = (p.title ?? '').toLowerCase();
-          if (t.includes('icon') || t.includes('logo') || t.includes('flag')) return false;
+          const t = p.title ?? '';
+          if (!isRelevantEducationalImage(t, cleanQuery, request.subject)) return false;
           return Boolean(
             info &&
               (info.thumburl || info.url) &&
@@ -270,7 +364,7 @@ export async function fetchOrGenerateDiagramAsync(request: {
           originalimage?: { source?: string };
         };
         const imgUrl = data.thumbnail?.source || data.originalimage?.source || '';
-        if (imgUrl) {
+        if (imgUrl && isRelevantEducationalImage(`${imgUrl} ${data.title ?? ''}`, cleanQuery, request.subject)) {
           const asset: EducationalDiagramAsset = {
             id: `wiki-${Date.now()}`,
             topicKey,

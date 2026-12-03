@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   ScrollView,
   Share,
   StyleSheet,
@@ -11,6 +12,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
@@ -146,6 +149,8 @@ export default function TeacherStudioScreen() {
     { id: 'src-1', title: 'Textbook A Excerpt', content: '' },
     { id: 'src-2', title: 'Personal Teaching Notes', content: '' },
   ]);
+  const [uploadedPhotos, setUploadedPhotos] = useState<{ id: string; uri: string; base64?: string; label: string }[]>([]);
+  const [uploadedFiles, setUploadedFiles] = useState<{ id: string; name: string; uri: string; sizeKB?: number }[]>([]);
   const [specialInstructions, setSpecialInstructions] = useState('');
   const [synthesizing, setSynthesizing] = useState(false);
   const [activeLesson, setActiveLesson] = useState<SynthesizedLesson | null>(null);
@@ -168,6 +173,74 @@ export default function TeacherStudioScreen() {
   const [showMarkingScheme, setShowMarkingScheme] = useState(true);
 
   const selectedProfile = profiles.find((p) => p.id === selectedProfileId) ?? profiles[0];
+
+  const handlePickPhoto = async (fromCamera: boolean) => {
+    const perm = fromCamera
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission Needed', 'Please allow camera or photo library access to attach textbook or note pages.');
+      return;
+    }
+    const result = fromCamera
+      ? await ImagePicker.launchCameraAsync({ quality: 0.55, base64: true })
+      : await ImagePicker.launchImageLibraryAsync({
+          quality: 0.55,
+          base64: true,
+          allowsMultipleSelection: true,
+          selectionLimit: 4,
+        });
+    if (!result.canceled && result.assets?.length) {
+      setUploadedPhotos((prev) => [
+        ...prev,
+        ...result.assets.map((a, idx) => ({
+          id: `ph-${Date.now()}-${idx}`,
+          uri: a.uri,
+          base64: a.base64 ?? undefined,
+          label: a.fileName || `Page ${prev.length + idx + 1}`,
+        })),
+      ].slice(0, 6));
+    }
+  };
+
+  const handlePickDocument = async () => {
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'text/plain', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+        copyToCacheDirectory: true,
+        multiple: true,
+      });
+      if (!res.canceled && res.assets?.length) {
+        for (const asset of res.assets) {
+          setUploadedFiles((prev) => [
+            ...prev,
+            {
+              id: `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              name: asset.name,
+              uri: asset.uri,
+              sizeKB: asset.size ? Math.max(1, Math.round(asset.size / 1024)) : undefined,
+            },
+          ].slice(0, 6));
+          // If it's a plain text file, also extract its text automatically into sources
+          if (asset.mimeType?.includes('text') || asset.name.toLowerCase().endsWith('.txt')) {
+            try {
+              const txt = await fetch(asset.uri).then((r) => r.text());
+              if (txt.trim()) {
+                setSources((prev) => [
+                  ...prev,
+                  { id: `src-${Date.now()}`, title: asset.name, content: txt.slice(0, 2200) },
+                ]);
+              }
+            } catch {
+              // ignore unreadable text uri
+            }
+          }
+        }
+      }
+    } catch {
+      Alert.alert('Upload Cancelled', 'Could not pick the file. Try selecting a PDF or text document.');
+    }
+  };
 
   // Load saved profiles & lesson library
   useEffect(() => {
@@ -218,6 +291,8 @@ export default function TeacherStudioScreen() {
           level,
           topic: topic.trim(),
           sources: sources.filter((s) => s.content.trim().length > 0),
+          imagesBase64: uploadedPhotos.map((p) => p.base64).filter(Boolean),
+          attachedFiles: uploadedFiles.map((f) => f.name),
           teachingProfile: selectedProfile,
           specialInstructions,
         }),
@@ -306,6 +381,8 @@ export default function TeacherStudioScreen() {
           weeks: parseInt(sowWeeks, 10) || 10,
           lessonsPerWeek: parseInt(sowLessonsPerWeek, 10) || 4,
           syllabusText: sowSyllabus,
+          imagesBase64: uploadedPhotos.map((p) => p.base64).filter(Boolean),
+          attachedFiles: uploadedFiles.map((f) => f.name),
         }),
       });
       if (!res.ok) throw new Error('Scheme generation failed');
@@ -446,8 +523,89 @@ export default function TeacherStudioScreen() {
                 </ScrollView>
 
                 <Text style={[styles.secTitle, { color: colors.purple, marginTop: 4 }]}>
-                  2. MULTI-SOURCE MATERIALS ({sources.length} SOURCES)
+                  2. UPLOAD SOURCES (CAMERA · PHOTOS · PDF · TEXT)
                 </Text>
+
+                {/* Real Upload Action Bar: Camera, Textbook Photos, PDF / Word Docs */}
+                <View style={{ flexDirection: 'row', gap: 7 }}>
+                  <AnimatedPressable
+                    onPress={() => handlePickPhoto(true)}
+                    style={[styles.uploadPill, { backgroundColor: colors.surfaceCoralSoft }]}
+                  >
+                    <Ionicons name="camera-outline" size={15} color={colors.coral} />
+                    <Text style={{ color: colors.coral, fontSize: 11.5, fontWeight: '800' }}>Camera</Text>
+                  </AnimatedPressable>
+                  <AnimatedPressable
+                    onPress={() => handlePickPhoto(false)}
+                    style={[styles.uploadPill, { backgroundColor: colors.surfacePurpleSoft }]}
+                  >
+                    <Ionicons name="images-outline" size={15} color={colors.purple} />
+                    <Text style={{ color: colors.purple, fontSize: 11.5, fontWeight: '800' }}>Photos</Text>
+                  </AnimatedPressable>
+                  <AnimatedPressable
+                    onPress={handlePickDocument}
+                    style={[styles.uploadPill, { backgroundColor: colors.surfaceMint }]}
+                  >
+                    <Ionicons name="document-attach-outline" size={15} color={colors.mintDark} />
+                    <Text style={{ color: colors.mintDark, fontSize: 11.5, fontWeight: '800' }}>PDF / Doc</Text>
+                  </AnimatedPressable>
+                </View>
+
+                {/* Attached Photo Thumbnails */}
+                {uploadedPhotos.length > 0 && (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                    {uploadedPhotos.map((ph) => (
+                      <View key={ph.id} style={{ position: 'relative' }}>
+                        <Image source={{ uri: ph.uri }} style={{ width: 64, height: 64, borderRadius: 10 }} />
+                        <AnimatedPressable
+                          onPress={() => setUploadedPhotos((p) => p.filter((x) => x.id !== ph.id))}
+                          style={{
+                            position: 'absolute',
+                            top: -4,
+                            right: -4,
+                            width: 18,
+                            height: 18,
+                            borderRadius: 9,
+                            backgroundColor: '#DC2626',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Ionicons name="close" size={11} color="#FFFFFF" />
+                        </AnimatedPressable>
+                      </View>
+                    ))}
+                  </ScrollView>
+                )}
+
+                {/* Attached PDF / Document Chips */}
+                {uploadedFiles.length > 0 && (
+                  <View style={{ gap: 6 }}>
+                    {uploadedFiles.map((f) => (
+                      <View
+                        key={f.id}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 8,
+                          paddingHorizontal: 10,
+                          paddingVertical: 7,
+                          borderRadius: 10,
+                          backgroundColor: colors.surfaceMuted,
+                        }}
+                      >
+                        <Ionicons name="document-text" size={16} color={colors.purple} />
+                        <Text style={{ flex: 1, color: colors.text, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
+                          {f.name}{f.sizeKB ? ` (${f.sizeKB} KB)` : ''}
+                        </Text>
+                        <AnimatedPressable onPress={() => setUploadedFiles((p) => p.filter((x) => x.id !== f.id))}>
+                          <Ionicons name="close-circle" size={16} color="#DC2626" />
+                        </AnimatedPressable>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
                 {sources.map((src, idx) => (
                   <View key={src.id} style={{ gap: 5 }}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -751,11 +909,27 @@ export default function TeacherStudioScreen() {
                     style={[styles.input, { width: 78, backgroundColor: colors.surfaceMuted, color: colors.text, borderColor: colors.border }]}
                   />
                 </View>
+                <View style={{ flexDirection: 'row', gap: 7 }}>
+                  <AnimatedPressable
+                    onPress={() => handlePickPhoto(true)}
+                    style={[styles.uploadPill, { backgroundColor: colors.surfaceCoralSoft }]}
+                  >
+                    <Ionicons name="camera-outline" size={14} color={colors.coral} />
+                    <Text style={{ color: colors.coral, fontSize: 11.5, fontWeight: '800' }}>Snap Syllabus</Text>
+                  </AnimatedPressable>
+                  <AnimatedPressable
+                    onPress={handlePickDocument}
+                    style={[styles.uploadPill, { backgroundColor: colors.surfaceMint }]}
+                  >
+                    <Ionicons name="document-attach-outline" size={14} color={colors.mintDark} />
+                    <Text style={{ color: colors.mintDark, fontSize: 11.5, fontWeight: '800' }}>Upload Syllabus PDF</Text>
+                  </AnimatedPressable>
+                </View>
                 <TextInput
                   value={sowSyllabus}
                   onChangeText={setSowSyllabus}
                   multiline
-                  placeholder="Optional: Paste your syllabus topics for this term..."
+                  placeholder="Or paste your syllabus topics for this term..."
                   placeholderTextColor={colors.textMuted}
                   style={[styles.textArea, { backgroundColor: colors.surfaceMuted, color: colors.text, borderColor: colors.border }]}
                 />
@@ -1029,4 +1203,13 @@ const styles = StyleSheet.create({
   conflictBox: { borderRadius: 12, borderWidth: 1, padding: 10, gap: 4 },
   secEditCard: { borderRadius: 12, borderWidth: 1, padding: 10, gap: 5 },
   libRow: { flexDirection: 'row', alignItems: 'center', paddingTop: 9, borderTopWidth: 1, gap: 8 },
+  uploadPill: {
+    flex: 1,
+    height: 38,
+    borderRadius: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
 });

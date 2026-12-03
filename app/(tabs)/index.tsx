@@ -20,6 +20,10 @@ export default function HomeScreen() {
   const router = useRouter();
   const [question, setQuestion] = useState('');
   const [focusExpanded, setFocusExpanded] = useState(false);
+  const [selectedDay, setSelectedDay] = useState<string>(() => {
+    const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    return names[new Date().getDay()] || 'Mon';
+  });
 
   useEffect(() => {
     if (hydrated && !profile.onboardingComplete) {
@@ -423,62 +427,29 @@ export default function HomeScreen() {
             onPress={() => router.push('/groups' as never)}
           />
 
-          {/* Molly Practical Lab & Teacher Studio Entry Row */}
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <AnimatedPressable
-              onPress={() => router.push('/tools/practical-lab' as never)}
-              scaleTo={0.98}
-              style={[
-                styles.continueCard,
-                {
-                  flex: 1,
-                  flexDirection: 'column',
-                  alignItems: 'flex-start',
-                  gap: 6,
-                  backgroundColor: isDark ? 'rgba(2,132,199,0.16)' : '#EFF6FF',
-                  borderColor: isDark ? 'rgba(56,189,248,0.35)' : '#BFDBFE',
-                  shadowColor: colors.shadowColor,
-                },
-              ]}
-            >
-              <View style={[styles.tagPill, { backgroundColor: '#0284C7' }]}>
-                <Text style={[styles.tagText, { color: '#FFFFFF' }]}>2D / 3D LAB</Text>
-              </View>
-              <Text style={[styles.continueTitle, { color: colors.text, fontSize: 15 }]}>
-                Molly Practical Lab
-              </Text>
-              <Text style={[styles.continueSub, { color: colors.textSecondary, fontSize: 12 }]} numberOfLines={2}>
-                Upload lab manuals, run 3D pendulum & 2D sims, tables & graphs
-              </Text>
-            </AnimatedPressable>
+          {/* Layered Card 8: Molly Practical Lab (matches Home LayeredFeatureCard UI 100%) */}
+          <LayeredFeatureCard
+            title="Molly Practical Lab"
+            badgeText="2D / 3D Lab · Physics · Chem · Bio"
+            subtitle="Snap lab manuals, run 3D pendulum & 2D simulations, tables & graphs"
+            accentColor="#0284C7"
+            backgroundSource={HomeCardAssets.practicalLabBg}
+            foregroundSource={HomeCardAssets.imageAnalyzerFg}
+            foregroundWidthPercent="42%"
+            onPress={() => router.push('/tools/practical-lab' as never)}
+          />
 
-            <AnimatedPressable
-              onPress={() => router.push('/tools/teacher-studio' as never)}
-              scaleTo={0.98}
-              style={[
-                styles.continueCard,
-                {
-                  flex: 1,
-                  flexDirection: 'column',
-                  alignItems: 'flex-start',
-                  gap: 6,
-                  backgroundColor: isDark ? 'rgba(124,58,237,0.16)' : '#F5F3FF',
-                  borderColor: isDark ? 'rgba(167,139,250,0.35)' : '#DDD6FE',
-                  shadowColor: colors.shadowColor,
-                },
-              ]}
-            >
-              <View style={[styles.tagPill, { backgroundColor: colors.purple }]}>
-                <Text style={[styles.tagText, { color: '#FFFFFF' }]}>FOR TEACHERS</Text>
-              </View>
-              <Text style={[styles.continueTitle, { color: colors.text, fontSize: 15 }]}>
-                Teacher Studio
-              </Text>
-              <Text style={[styles.continueSub, { color: colors.textSecondary, fontSize: 12 }]} numberOfLines={2}>
-                Multi-source notes, Scheme of Work & Exam Paper Generator
-              </Text>
-            </AnimatedPressable>
-          </View>
+          {/* Layered Card 9: Teacher Studio (matches Home LayeredFeatureCard UI 100%) */}
+          <LayeredFeatureCard
+            title="Teacher Studio"
+            badgeText="For Teachers · Notes · Scheme · Exams"
+            subtitle="Upload textbook photos & PDFs to synthesize notes, Schemes of Work & exams"
+            accentColor="#7C3AED"
+            backgroundSource={HomeCardAssets.teacherStudioBg}
+            foregroundSource={HomeCardAssets.subjectsFg}
+            foregroundWidthPercent="42%"
+            onPress={() => router.push('/tools/teacher-studio' as never)}
+          />
 
           {/* Continue Learning Module (real next recommended lesson) */}
           {recommended && (
@@ -511,88 +482,208 @@ export default function HomeScreen() {
             </AnimatedPressable>
           )}
 
-          {/* Today's Study Focus — AI Study Timetable Preview (matches user's previous LearnyMol workflow) */}
-          <View
-            style={{
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              borderWidth: 1,
-              borderRadius: 22,
-              padding: 15,
-              gap: 10,
-            }}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Ionicons name="radio-button-on" size={18} color={colors.purple} />
-                <Text style={{ color: colors.text, fontSize: 15.5, fontWeight: '900' }}>
-                  Today's Study Focus
-                </Text>
-              </View>
-              <AnimatedPressable onPress={() => setFocusExpanded((v) => !v)}>
-                <Text style={{ color: colors.purple, fontSize: 12.5, fontWeight: '800' }}>
-                  {focusExpanded ? 'Less ▲' : 'More ▼'}
-                </Text>
-              </AnimatedPressable>
-            </View>
+          {/* Redesigned Interactive Weekly Study Timetable Card (Dates, Days, Times & Subjects) */}
+          {(() => {
+            const weekDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+            const now = new Date();
+            const currentDow = now.getDay(); // 0=Sun..6=Sat
+            const mondayOffset = currentDow === 0 ? -6 : 1 - currentDow;
+            const weekDates = weekDays.map((day, idx) => {
+              const d = new Date(now);
+              d.setDate(now.getDate() + mondayOffset + idx);
+              return { day, dateNum: d.getDate(), month: d.toLocaleString('en-US', { month: 'short' }) };
+            });
+            const daySlots = timetableSlots.filter(
+              (s) => s.day.toLowerCase().slice(0, 3) === selectedDay.toLowerCase().slice(0, 3)
+            );
+            const visibleSlots = focusExpanded
+              ? timetableSlots
+              : daySlots.length > 0
+                ? daySlots
+                : timetableSlots.slice(0, 2);
 
-            {(focusExpanded ? timetableSlots : timetableSlots.slice(0, 2)).map((slot) => (
-              <AnimatedPressable
-                key={slot.id}
-                onPress={() => router.push('/timetable' as never)}
+            return (
+              <View
                 style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 10,
-                  backgroundColor: colors.surfaceMuted,
-                  borderRadius: 14,
-                  padding: 11,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                  borderRadius: 24,
+                  padding: 16,
+                  gap: 12,
+                  shadowColor: colors.shadowColor,
+                  shadowOpacity: 0.08,
+                  shadowRadius: 12,
+                  shadowOffset: { width: 0, height: 4 },
+                  elevation: 3,
                 }}
               >
-                <View
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
+                    <View
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 11,
+                        backgroundColor: colors.purple,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Ionicons name="calendar" size={17} color="#FFFFFF" />
+                    </View>
+                    <View>
+                      <Text style={{ color: colors.text, fontSize: 15.5, fontWeight: '900' }}>
+                        Study Timetable
+                      </Text>
+                      <Text style={{ color: colors.textSecondary, fontSize: 11.5, fontWeight: '600' }}>
+                        {now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
+                      </Text>
+                    </View>
+                  </View>
+                  <AnimatedPressable
+                    onPress={() => setFocusExpanded((v) => !v)}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      borderRadius: 99,
+                      backgroundColor: colors.surfacePurpleSoft,
+                    }}
+                  >
+                    <Text style={{ color: colors.purple, fontSize: 11.5, fontWeight: '800' }}>
+                      {focusExpanded ? 'Selected Day' : 'Full Week'}
+                    </Text>
+                  </AnimatedPressable>
+                </View>
+
+                {/* Interactive 7-Day Date Strip */}
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 4 }}>
+                  {weekDates.map((wd) => {
+                    const active = !focusExpanded && selectedDay === wd.day;
+                    const hasSlot = timetableSlots.some(
+                      (s) => s.day.toLowerCase().slice(0, 3) === wd.day.toLowerCase()
+                    );
+                    return (
+                      <AnimatedPressable
+                        key={wd.day}
+                        onPress={() => {
+                          setFocusExpanded(false);
+                          setSelectedDay(wd.day);
+                        }}
+                        style={{
+                          flex: 1,
+                          alignItems: 'center',
+                          paddingVertical: 8,
+                          borderRadius: 13,
+                          backgroundColor: active
+                            ? colors.coral
+                            : isDark
+                              ? 'rgba(255,255,255,0.06)'
+                              : '#F8FAFC',
+                          borderWidth: 1,
+                          borderColor: active ? colors.coral : colors.border,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 10.5,
+                            fontWeight: '800',
+                            color: active ? '#FFFFFF' : colors.textSecondary,
+                          }}
+                        >
+                          {wd.day}
+                        </Text>
+                        <Text
+                          style={{
+                            fontSize: 13.5,
+                            fontWeight: '900',
+                            color: active ? '#FFFFFF' : colors.text,
+                            marginTop: 1,
+                          }}
+                        >
+                          {wd.dateNum}
+                        </Text>
+                        <View
+                          style={{
+                            width: 5,
+                            height: 5,
+                            borderRadius: 3,
+                            marginTop: 3,
+                            backgroundColor: hasSlot
+                              ? active
+                                ? '#FFFFFF'
+                                : colors.purple
+                              : 'transparent',
+                          }}
+                        />
+                      </AnimatedPressable>
+                    );
+                  })}
+                </View>
+
+                {/* Schedule Timeline Rows */}
+                <View style={{ gap: 8 }}>
+                  {visibleSlots.map((slot, idx) => {
+                    const accentColors = ['#7C3AED', '#0284C7', '#16A34A', '#EA580C', '#DB2777'];
+                    const accent = accentColors[idx % accentColors.length];
+                    return (
+                      <AnimatedPressable
+                        key={slot.id}
+                        onPress={() => router.push('/timetable' as never)}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 10,
+                          backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#F8FAFC',
+                          borderLeftWidth: 4,
+                          borderLeftColor: accent,
+                          borderRadius: 14,
+                          padding: 12,
+                        }}
+                      >
+                        <View style={{ alignItems: 'center', width: 54 }}>
+                          <Text style={{ color: accent, fontSize: 11.5, fontWeight: '900' }}>
+                            {slot.day}
+                          </Text>
+                          <Text style={{ color: colors.textSecondary, fontSize: 10.5, fontWeight: '700' }}>
+                            {slot.timeRange}
+                          </Text>
+                        </View>
+                        <View style={{ width: 1, height: 30, backgroundColor: colors.border }} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: '900' }} numberOfLines={1}>
+                            {slot.subjectName}
+                          </Text>
+                          <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }} numberOfLines={2}>
+                            {slot.topic}
+                          </Text>
+                        </View>
+                        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+                      </AnimatedPressable>
+                    );
+                  })}
+                </View>
+
+                <AnimatedPressable
+                  onPress={() => router.push('/timetable' as never)}
                   style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: 10,
-                    backgroundColor: colors.surfacePurpleSoft,
+                    backgroundColor: colors.surfaceMint,
+                    borderRadius: 14,
+                    paddingVertical: 11,
                     alignItems: 'center',
+                    flexDirection: 'row',
                     justifyContent: 'center',
+                    gap: 6,
                   }}
                 >
-                  <Ionicons name="book-outline" size={17} color={colors.purple} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: colors.purple, fontSize: 12, fontWeight: '800' }}>
-                    {slot.day} · {slot.subjectName}
+                  <Ionicons name="sparkles-outline" size={15} color={colors.mintDark} />
+                  <Text style={{ color: colors.mintDark, fontSize: 12.5, fontWeight: '800' }}>
+                    Customize AI Study Timetable
                   </Text>
-                  <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }} numberOfLines={2}>
-                    {slot.topic}
-                  </Text>
-                </View>
-                <Text style={{ color: colors.textMuted, fontSize: 11.5, fontWeight: '700' }}>
-                  {slot.timeRange}
-                </Text>
-              </AnimatedPressable>
-            ))}
-
-            <AnimatedPressable
-              onPress={() => router.push('/timetable' as never)}
-              style={{
-                backgroundColor: colors.surfaceMint,
-                borderRadius: 999,
-                paddingVertical: 10,
-                alignItems: 'center',
-                flexDirection: 'row',
-                justifyContent: 'center',
-                gap: 6,
-              }}
-            >
-              <Ionicons name="sparkles-outline" size={15} color={colors.mintDark} />
-              <Text style={{ color: colors.mintDark, fontSize: 12.5, fontWeight: '800' }}>
-                Generate / Edit AI Study Timetable
-              </Text>
-            </AnimatedPressable>
-          </View>
+                </AnimatedPressable>
+              </View>
+            );
+          })()}
         </ScrollView>
       </SafeAreaView>
     </AppBackground>

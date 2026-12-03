@@ -1070,12 +1070,40 @@ STRICT RULES:
   "conclusion": string
 }`;
 
+      const imagesBase64 = Array.isArray(body.imagesBase64)
+        ? body.imagesBase64.filter((x: unknown): x is string => typeof x === 'string' && x.length > 40).slice(0, 3)
+        : [];
+      const attachedFiles = Array.isArray(body.attachedFiles)
+        ? body.attachedFiles.map(String).slice(0, 6)
+        : [];
+
+      const textPrompt = `Topic: ${topic} (${level} ${subject})\n${
+        specialInstructions ? `Special Project Instructions: ${specialInstructions}\n` : ''
+      }${
+        attachedFiles.length ? `Attached Teacher Documents/PDFs: ${attachedFiles.join(', ')}\n` : ''
+      }\nUploaded Teacher Sources:\n${
+        sourceSummary ||
+        (imagesBase64.length
+          ? 'Analyze the attached textbook/handwritten page photographs carefully and synthesize comprehensive classroom notes.'
+          : 'No text excerpt provided — synthesize comprehensive original GCE classroom notes.')
+      }`;
+
+      const userContent: unknown = imagesBase64.length
+        ? [
+            { type: 'text', text: textPrompt },
+            ...imagesBase64.map((b64) => ({
+              type: 'image_url',
+              image_url: { url: b64.startsWith('data:') ? b64 : `data:image/jpeg;base64,${b64}` },
+            })),
+          ]
+        : textPrompt;
+
       const reply = await callNvidia(
         [
           { role: 'system', content: sysMsg },
           {
             role: 'user',
-            content: `Topic: ${topic} (${level} ${subject})\n${specialInstructions ? `Special Project Instructions: ${specialInstructions}\n` : ''}\nUploaded Teacher Sources:\n${sourceSummary || 'No text excerpt provided — synthesize comprehensive original GCE classroom notes.'}`,
+            content: userContent as string,
           },
         ],
         3400,
@@ -1096,6 +1124,30 @@ STRICT RULES:
       const totalWeeks = Math.min(16, Math.max(4, Number(body.weeks ?? 10)));
       const lessonsPerWeek = Math.min(8, Math.max(1, Number(body.lessonsPerWeek ?? 4)));
       const syllabusText = String(body.syllabusText ?? '').trim();
+      const syllabusImages = Array.isArray(body.imagesBase64)
+        ? body.imagesBase64.filter((x: unknown): x is string => typeof x === 'string' && x.length > 40).slice(0, 2)
+        : [];
+      const syllabusFiles = Array.isArray(body.attachedFiles) ? body.attachedFiles.map(String).slice(0, 4) : [];
+
+      const sowPrompt = `Build a ${totalWeeks}-week Scheme of Work for ${level} ${subject} (${term}, ${lessonsPerWeek} lessons/week).\n${
+        syllabusFiles.length ? `Uploaded Syllabus Files: ${syllabusFiles.join(', ')}\n` : ''
+      }${
+        syllabusText
+          ? `Teacher-provided syllabus / topics:\n${syllabusText.slice(0, 2800)}`
+          : syllabusImages.length
+            ? 'Read the uploaded syllabus photograph(s) and organize those topics into the weekly teaching schedule.'
+            : 'Use standard GCE syllabus progression and include a practical session and revision/test week.'
+      }`;
+
+      const sowUserContent: unknown = syllabusImages.length
+        ? [
+            { type: 'text', text: sowPrompt },
+            ...syllabusImages.map((b64) => ({
+              type: 'image_url',
+              image_url: { url: b64.startsWith('data:') ? b64 : `data:image/jpeg;base64,${b64}` },
+            })),
+          ]
+        : sowPrompt;
 
       const reply = await callNvidia(
         [
@@ -1123,7 +1175,7 @@ Return ONLY raw valid JSON:
           },
           {
             role: 'user',
-            content: `Build a ${totalWeeks}-week Scheme of Work for ${level} ${subject} (${term}, ${lessonsPerWeek} lessons/week).\n${syllabusText ? `Teacher-provided syllabus / topics:\n${syllabusText.slice(0, 2800)}` : 'Use standard GCE syllabus progression and include a practical session and revision/test week.'}`,
+            content: sowUserContent as string,
           },
         ],
         2800,
