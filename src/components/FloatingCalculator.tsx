@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { usePathname } from 'expo-router';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
 import { evaluate } from '@/services/visuals/safeMath';
@@ -244,6 +245,7 @@ export function ScientificCalculatorModal({
 }
 
 export function FloatingCalculator() {
+  const pathname = usePathname();
   const { colors, isDark } = useTheme();
   const { width, height } = useWindowDimensions();
   const [open, setOpen] = useState(false);
@@ -282,6 +284,10 @@ export function FloatingCalculator() {
       },
     })
   ).current;
+
+  if (pathname === '/auth' || pathname === '/onboarding') {
+    return null;
+  }
 
   return (
     <>
