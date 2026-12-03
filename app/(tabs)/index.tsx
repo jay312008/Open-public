@@ -427,27 +427,27 @@ export default function HomeScreen() {
             onPress={() => router.push('/groups' as never)}
           />
 
-          {/* Layered Card 8: Molly Practical Lab (matches Home LayeredFeatureCard UI 100%) */}
+          {/* Layered Card 8: Molly Practical Lab (Unique Emerald-Teal & Amber Lab Art) */}
           <LayeredFeatureCard
             title="Molly Practical Lab"
             badgeText="2D / 3D Lab · Physics · Chem · Bio"
             subtitle="Snap lab manuals, run 3D pendulum & 2D simulations, tables & graphs"
-            accentColor="#0284C7"
+            accentColor="#0D9488"
             backgroundSource={HomeCardAssets.practicalLabBg}
-            foregroundSource={HomeCardAssets.imageAnalyzerFg}
-            foregroundWidthPercent="42%"
+            foregroundSource={HomeCardAssets.practicalLabFg}
+            foregroundWidthPercent="43%"
             onPress={() => router.push('/tools/practical-lab' as never)}
           />
 
-          {/* Layered Card 9: Teacher Studio (matches Home LayeredFeatureCard UI 100%) */}
+          {/* Layered Card 9: Teacher Studio (Unique 3D Teacher Character & Royal-Blue/Gold Palette) */}
           <LayeredFeatureCard
             title="Teacher Studio"
             badgeText="For Teachers · Notes · Scheme · Exams"
             subtitle="Upload textbook photos & PDFs to synthesize notes, Schemes of Work & exams"
-            accentColor="#7C3AED"
+            accentColor="#2563EB"
             backgroundSource={HomeCardAssets.teacherStudioBg}
-            foregroundSource={HomeCardAssets.subjectsFg}
-            foregroundWidthPercent="42%"
+            foregroundSource={HomeCardAssets.teacherStudioFg}
+            foregroundWidthPercent="43%"
             onPress={() => router.push('/tools/teacher-studio' as never)}
           />
 

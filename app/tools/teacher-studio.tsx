@@ -460,13 +460,13 @@ export default function TeacherStudioScreen() {
 
           {/* Shared Subject & Level Selector Bar */}
           <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <TextInput
                 value={subject}
                 onChangeText={setSubject}
                 placeholder="Subject (e.g. Physics)"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { flex: 1.4, backgroundColor: colors.surfaceMuted, color: colors.text, borderColor: colors.border }]}
+                style={[styles.input, { flex: 1, minWidth: 130, backgroundColor: colors.surfaceMuted, color: colors.text, borderColor: colors.border }]}
               />
               {(['O-Level', 'A-Level'] as const).map((lvl) => (
                 <AnimatedPressable

@@ -21,7 +21,9 @@ export const HomeCardAssets = {
   studyGroupsBg: require('../../assets/images/home/study_groups_bg.jpg') as ImageSourcePropType,
   studyGroupsFg: require('../../assets/images/home/study_groups_fg.png') as ImageSourcePropType,
   practicalLabBg: require('../../assets/images/home/practical_lab_bg.jpg') as ImageSourcePropType,
+  practicalLabFg: require('../../assets/images/home/practical_lab_fg.png') as ImageSourcePropType,
   teacherStudioBg: require('../../assets/images/home/teacher_studio_bg.jpg') as ImageSourcePropType,
+  teacherStudioFg: require('../../assets/images/home/teacher_studio_fg.png') as ImageSourcePropType,
 };
 
 export const SubjectCardAssets = {

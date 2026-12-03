@@ -853,20 +853,29 @@ BOARD RULES:
           {
             role: 'system',
             content:
-              `You are a senior ${level} ${subject} textbook author writing CRYSTAL-CLEAR, SUPER-ORGANIZED, classroom-grade study notes.
+              `You are a senior ${level} ${subject} textbook author writing DEEP, COMPREHENSIVE, FULL-LENGTH classroom textbook chapters (1,800–2,500+ words — NEVER short summaries!).
 FORMATTING & ORGANIZATION RULES (CRITICAL — ESPECIALLY FOR MATH, PHYSICS & CHEMISTRY):
 1. NEVER use LaTeX backslashes (no \\frac, \\sqrt, \\rightarrow, no $ signs) and NEVER use raw markdown asterisks (**) or hashtags (#). Use clean Unicode symbols: →, ≠, ≤, ≥, √, ±, ², ³, π, Ω, θ, ×, ÷, ½.
-2. Put EVERY formula, rule, and equation step on its OWN separate line using \\n.
-3. Structure every section body clearly with short paragraphs, clean bullet points starting with "• ", and labeled formula lines starting with "Formula: ".
-4. For "workedExample", ALWAYS format it cleanly line-by-line with \\n using this exact clear layout:
-   Problem: [state the question clearly]
+2. Put EVERY formula, law, and calculation step on its OWN separate line using \\n.
+3. Structure EVERY section body cleanly with:
+   - Short clear explanation paragraphs (2–3 sentences max per paragraph)
+   - Clean bullet points starting with "• "
+   - Labeled formula lines starting with "Formula: "
+   - Labeled calculation lines starting with "Calculation: " (NEVER bury calculations inside a paragraph!)
+4. For "workedExample", ALWAYS include 2 complete worked examples formatted cleanly line-by-line with \\n using this exact layout:
+   Problem 1: [state the question clearly]
    Given: [list known values with units]
    Formula: [state the exact formula]
    Step 1: [first calculation step]
-   Step 2: [next calculation step]
-   Step 3: [simplification]
+   Step 2: [substitution & simplification]
    Answer: [final answer clearly with units]
-5. Match the exact class level (${level}): simple, clear language for O-Level; rigorous derivations for A-Level; formal precision for University.
+   Problem 2: [second harder exam-level question]
+   Given: [...]
+   Formula: [...]
+   Step 1: [...]
+   Step 2: [...]
+   Answer: [...]
+5. Match the exact class level (${level}): thorough, crystal-clear definitions & examples for O-Level; rigorous derivations & laws for A-Level; formal proofs & applications for University.
 6. Return ONLY raw valid JSON (no markdown fences, no trailing commas) with exact schema:
 { "title": string, "introduction": string, "objectives": string[], "keyTerms": [{ "term": string, "definition": string }], "sections": [{ "heading": string, "body": string }], "workedExample": string, "commonMistakes": string, "examTip": string, "summaryPoints": string[], "exercises": [{ "question": string, "solution": string }] }.`,
           },
@@ -874,11 +883,11 @@ FORMATTING & ORGANIZATION RULES (CRITICAL — ESPECIALLY FOR MATH, PHYSICS & CHE
             role: 'user',
             content:
               mode === 'continue'
-                ? `Write the NEXT continuation part of the ${level} ${subject} notes on "${topic}". DO NOT repeat: [${previousSections.join(', ')}]. Include: 3 new clearly organized subtopics (short paragraphs + bullet points + Formula lines), 1 full line-by-line worked example, 1 exam tip, 3 summary points, and 2 practice exercises with step-by-step solutions.`
-                : `${wikiContext ? `Verified Open-Knowledge Reference Context:\n${wikiContext}\n\n` : ''}Write crystal-clear, well-organized ${level} ${subject} textbook notes on "${topic}". Include: 1 clear intro paragraph, 3 learning objectives, 4 key terms with crisp definitions, 3 clearly organized subtopics (short paragraphs + bullet points + Formula lines on separate lines), 1 complete line-by-line worked example (Problem, Given, Formula, Step 1, Step 2, Answer), common mistakes, 1 exam tip, 4 revision summary points, and 2 practice exercises with step-by-step solutions.`,
+                ? `Write the NEXT deep continuation chapter of the ${level} ${subject} textbook notes on "${topic}". DO NOT repeat: [${previousSections.join(', ')}]. Include: 5 new detailed subtopics (clear definitions, short paragraphs, bullet points, separate Formula: and Calculation: lines), 2 complete line-by-line worked examples, 1 examiner tip, 5 revision summary points, and 4 practice exercises with full step-by-step solutions.`
+                : `${wikiContext ? `Verified Open-Knowledge Reference Context:\n${wikiContext}\n\n` : ''}Write a DEEP, FULL-LENGTH, textbook-grade ${level} ${subject} chapter on "${topic}" (at least 1,600+ words, thoroughly explained!). Include: 1 rich introduction (2 clear paragraphs), 5 learning objectives, 6–8 key terms with clear definitions, 6 comprehensive clearly organized subtopics (definitions, laws, real-life applications, bullet points, and separate Formula: and Calculation: lines), 2 complete line-by-line worked examples (Problem, Given, Formula, Step 1, Step 2, Answer), detailed common exam mistakes, 1 examiner tip, 6 revision summary points, and 4–5 practice exercises with full step-by-step solutions.`,
           },
         ],
-        3000,
+        4800,
         true
       );
       const cleaned = reply

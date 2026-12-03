@@ -464,16 +464,51 @@ export default function LessonViewerScreen() {
                 </View>
               )}
 
-              {/* Open, Spacious Digital Textbook Flow (no cramped boxes around every paragraph!) */}
+              {/* Open, Spacious Digital Textbook Flow (with Automatic Colored Calculation & Formula Boxes!) */}
               {aiNoteBlocks.map((block, bIdx) => {
+                const splitIntoReadableUnits = (rawBody: string): string[] => {
+                  const formatted = formatMathText(rawBody).replace(/^#+\s*/gm, '');
+                  const rawLines = formatted
+                    .split(/\n+/)
+                    .map((l) => l.trim())
+                    .filter(Boolean);
+                  const out: string[] = [];
+                  for (const line of rawLines) {
+                    // If line is already short or explicitly labeled, keep as-is
+                    if (line.length < 180 || /^(formula|calculation|example|step\s*\d+|•|-)/i.test(line)) {
+                      out.push(line);
+                      continue;
+                    }
+                    // Split dense Wikipedia walls of text into sentences & pull calculations/examples onto their own highlighted lines
+                    const sentences = line.split(/(?<=[.!?])\s+(?=[A-Z0-9(])/);
+                    let buf: string[] = [];
+                    const flushBuf = () => {
+                      if (buf.length) {
+                        out.push(buf.join(' '));
+                        buf = [];
+                      }
+                    };
+                    for (const sent of sentences) {
+                      const isCalcSent =
+                        /^for example\b/i.test(sent) ||
+                        (/=/.test(sent) && /\d/.test(sent) && /[×÷/+\-²³√]/.test(sent));
+                      if (isCalcSent) {
+                        flushBuf();
+                        out.push(/^for example\b/i.test(sent) ? `Calculation: ${sent}` : `Formula: ${sent}`);
+                      } else {
+                        buf.push(sent);
+                        if (buf.length >= 2) flushBuf();
+                      }
+                    }
+                    flushBuf();
+                  }
+                  return out;
+                };
+
                 const visibleSections = (Array.isArray(block.sections) ? block.sections : [])
                   .map((sec) => ({
                     heading: formatMathText(String(sec?.heading ?? '')).trim(),
-                    lines: formatMathText(String(sec?.body ?? ''))
-                      .replace(/^#+\s*/gm, '')
-                      .split(/\n+/)
-                      .map((l) => l.trim())
-                      .filter(Boolean),
+                    lines: splitIntoReadableUnits(String(sec?.body ?? '')),
                   }))
                   .filter((sec) => sec.lines.length > 0);
 
@@ -503,7 +538,7 @@ export default function LessonViewerScreen() {
                       }}
                     >
                       <Ionicons name="globe-outline" size={13} color={colors.mintDark} />
-                      <Text style={{ color: colors.mintDark, fontSize: 11.5, fontWeight: '800' }}>
+                      <Text style={{ color: colors.mintDark, fontSize: 11.5, fontWeight: '800', flexShrink: 1 }}>
                         Source: {block.referenceSource}
                       </Text>
                     </View>
@@ -550,7 +585,7 @@ export default function LessonViewerScreen() {
                     </View>
                   )}
 
-                  {/* Main Lesson Subtopics (clean textbook flow with Formula Boxes & Step Cards) */}
+                  {/* Main Lesson Subtopics (clean textbook flow with Colored Formula & Calculation Boxes) */}
                   {visibleSections.map((sec, sIdx) => (
                       <View
                         key={sIdx}
@@ -559,7 +594,7 @@ export default function LessonViewerScreen() {
                           {
                             backgroundColor: colors.surface,
                             borderColor: colors.border,
-                            gap: 8,
+                            gap: 9,
                           },
                         ]}
                       >
@@ -583,23 +618,54 @@ export default function LessonViewerScreen() {
                           </Text>
                         </View>
                         {sec.lines.map((line, lIdx) => {
-                          const isFormula = /^formula\s*:/i.test(line) || (/=/.test(line) && line.length < 78 && /[+\-×÷²³⁴ⁿ√πθ/]/.test(line));
+                          const isCalculation = /^calculation\s*:/i.test(line);
+                          const isFormula =
+                            !isCalculation &&
+                            (/^formula\s*:/i.test(line) ||
+                              (/=/.test(line) && line.length < 95 && /[+\-×÷²³⁴ⁿ√πθ/]/.test(line)));
                           const isBullet = /^[•\-]\s+/.test(line);
+                          if (isCalculation) {
+                            return (
+                              <View
+                                key={lIdx}
+                                style={{
+                                  backgroundColor: isDark ? 'rgba(245,158,11,0.16)' : '#FFFBEB',
+                                  borderLeftWidth: 4,
+                                  borderLeftColor: '#D97706',
+                                  borderRadius: 12,
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 10,
+                                  gap: 4,
+                                }}
+                              >
+                                <Text style={{ color: '#B45309', fontSize: 11, fontWeight: '900', letterSpacing: 0.4 }}>
+                                  WORKED CALCULATION
+                                </Text>
+                                <Text style={{ color: isDark ? '#FEF3C7' : '#78350F', fontSize: fs(15), fontWeight: '800', lineHeight: fs(23) }}>
+                                  {line.replace(/^calculation\s*:\s*/i, '')}
+                                </Text>
+                              </View>
+                            );
+                          }
                           if (isFormula) {
                             return (
                               <View
                                 key={lIdx}
                                 style={{
                                   backgroundColor: isDark ? 'rgba(124,58,237,0.18)' : '#F5F3FF',
-                                  borderLeftWidth: 3.5,
+                                  borderLeftWidth: 4,
                                   borderLeftColor: colors.purple,
-                                  borderRadius: 10,
+                                  borderRadius: 12,
                                   paddingHorizontal: 12,
-                                  paddingVertical: 8,
+                                  paddingVertical: 9,
+                                  gap: 3,
                                 }}
                               >
+                                <Text style={{ color: colors.purple, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.4 }}>
+                                  KEY FORMULA / EQUATION
+                                </Text>
                                 <Text style={{ color: isDark ? '#EDE9FE' : '#4C1D95', fontSize: fs(15.5), fontWeight: '900', lineHeight: fs(23) }}>
-                                  {line}
+                                  {line.replace(/^formula\s*:\s*/i, '')}
                                 </Text>
                               </View>
                             );
@@ -1053,10 +1119,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   tabText: { fontSize: 12.5, fontWeight: '800' },
-  fontBar: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  fontBar: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   fontBtn: { paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999, borderWidth: 1 },
   scroll: { paddingHorizontal: 18, paddingBottom: 46, gap: 14 },
-  tagRow: { flexDirection: 'row', gap: 8 },
+  tagRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   pill: { paddingHorizontal: 11, paddingVertical: 4, borderRadius: 999 },
   pillText: { fontSize: 12, fontWeight: '800' },
   title: { fontWeight: '900', letterSpacing: -0.3 },
