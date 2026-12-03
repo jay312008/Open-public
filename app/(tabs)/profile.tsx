@@ -114,6 +114,40 @@ export default function ProfileScreen() {
             </View>
           </View>
 
+          {/* Cloud Sync / Sign-In Card */}
+          <AnimatedPressable
+            onPress={() => router.push('/auth' as never)}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              padding: 13,
+              borderRadius: 18,
+              borderWidth: 1,
+              backgroundColor: profile.email && !profile.email.includes('example.com') ? colors.surfaceMint : colors.surfaceCoralSoft,
+              borderColor: profile.email && !profile.email.includes('example.com') ? colors.mintDark : colors.coral,
+            }}
+          >
+            <Ionicons
+              name={profile.email && !profile.email.includes('example.com') ? 'cloud-done' : 'logo-google'}
+              size={20}
+              color={profile.email && !profile.email.includes('example.com') ? colors.mintDark : colors.coral}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13.5, fontWeight: '900', color: colors.text }}>
+                {profile.email && !profile.email.includes('example.com')
+                  ? 'Cloud Account Synced'
+                  : 'Sign in with Google or Email'}
+              </Text>
+              <Text style={{ fontSize: 11.5, color: colors.textSecondary }}>
+                {profile.email && !profile.email.includes('example.com')
+                  ? profile.email
+                  : 'Back up your subjects, XP, streaks & AI teachers (Guest Mode active)'}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </AnimatedPressable>
+
           {/* 4 Stat Cards */}
           <View style={styles.statsGrid}>
             <AnimatedPressable

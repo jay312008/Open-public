@@ -539,7 +539,7 @@ export default function OnboardingScreen() {
         </ScrollView>
 
         {/* Bottom Primary CTA */}
-        <View style={styles.footer}>
+        <View style={[styles.footer, { gap: 8 }]}>
           <AnimatedPressable
             onPress={() => {
               if (step < 3) {
@@ -552,10 +552,35 @@ export default function OnboardingScreen() {
             style={[styles.ctaBtn, { backgroundColor: colors.coral }]}
           >
             <Text style={styles.ctaText}>
-              {step === 3 ? 'Start Learning with LearnyMol' : 'Continue'}
+              {step === 3 ? 'Start Learning (Guest / Local)' : 'Continue'}
             </Text>
             <Ionicons name={step === 3 ? 'rocket-outline' : 'arrow-forward'} size={18} color="#FFFFFF" />
           </AnimatedPressable>
+
+          {step === 3 && (
+            <AnimatedPressable
+              onPress={() => {
+                finishOnboarding(false);
+                router.push('/auth' as never);
+              }}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 7,
+                paddingVertical: 11,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.surface,
+              }}
+            >
+              <Ionicons name="logo-google" size={16} color="#EA4335" />
+              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>
+                Sign in with Google or Email to Sync Progress
+              </Text>
+            </AnimatedPressable>
+          )}
         </View>
       </SafeAreaView>
     </AppBackground>

@@ -34,6 +34,8 @@ jobs:
         env:
           CI: 1
           EXPO_PUBLIC_AI_GATEWAY_URL: https://learny-nu.vercel.app/api/ai
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
         run: npx expo prebuild --platform android --clean
 
       - name: Enable APK Size Optimizations (R8 + Compressed Native Libs)
@@ -54,6 +56,8 @@ jobs:
         working-directory: android
         env:
           EXPO_PUBLIC_AI_GATEWAY_URL: https://learny-nu.vercel.app/api/ai
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
         run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
 
       - name: Prepare & Verify APK artifact
