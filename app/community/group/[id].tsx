@@ -234,7 +234,7 @@ export default function StudyGroupWorkspaceScreen() {
               <View style={styles.pillRow}>
                 <View style={[styles.pill, { backgroundColor: group.isPrivate ? colors.surfacePurpleSoft : colors.surfaceMint }]}>
                   <Text style={{ color: group.isPrivate ? colors.purple : colors.mintDark, fontSize: 11, fontWeight: '800' }}>
-                    {group.isPrivate ? '🔒 Private Group' : '🌍 Public Group'}
+                    {group.isPrivate ? 'Private Group' : 'Public Group'}
                   </Text>
                 </View>
                 <View style={[styles.pill, { backgroundColor: colors.surfaceMuted }]}>
@@ -460,7 +460,7 @@ export default function StudyGroupWorkspaceScreen() {
                         },
                       ]}
                     >
-                      <Text style={{ fontSize: 19 }}>{m.role === 'ai' ? '🤖' : '🧑🏾‍🎓'}</Text>
+                      <Ionicons name={m.role === 'ai' ? 'sparkles' : 'person'} size={18} color={m.role === 'ai' ? colors.purple : colors.coral} />
                       <View style={{ flex: 1 }}>
                         <Text style={[styles.sender, { color: colors.text }]}>
                           {m.sender} · <Text style={{ color: colors.textMuted, fontWeight: '400' }}>{m.time}</Text>
@@ -582,7 +582,7 @@ export default function StudyGroupWorkspaceScreen() {
               {quizChoice !== null && (
                 <View style={{ gap: 8, marginTop: 6 }}>
                   <Text style={{ color: quizChoice === DAILY_MCQ.correctIndex ? colors.mintDark : colors.coral, fontSize: 13, fontWeight: '800' }}>
-                    {quizChoice === DAILY_MCQ.correctIndex ? '✅ Correct! ' : '❌ Review: '}
+                    {quizChoice === DAILY_MCQ.correctIndex ? 'Correct! ' : 'Review: '}
                     {DAILY_MCQ.explanation}
                   </Text>
                   <AnimatedPressable

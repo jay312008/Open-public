@@ -844,7 +844,7 @@ export default function LessonViewerScreen() {
                   style={[styles.deckBtn, { backgroundColor: colors.surface, borderColor: colors.coral }]}
                 >
                   <Text style={{ color: colors.coral, fontSize: 13, fontWeight: '800' }}>
-                    ✏️ Written Exercise
+                    Written Exercise
                   </Text>
                 </AnimatedPressable>
                 <AnimatedPressable
@@ -926,7 +926,7 @@ export default function LessonViewerScreen() {
                       <ActivityIndicator size="small" color={colors.purple} />
                     ) : (
                       <Text style={{ color: colors.purple, fontSize: 12.5, fontWeight: '800' }}>
-                        ✨ Generate {cnt} AI Cards
+                        Generate {cnt} AI Cards
                       </Text>
                     )}
                   </AnimatedPressable>
@@ -1067,13 +1067,13 @@ export default function LessonViewerScreen() {
                       Score: {essayGrade.score}%
                     </Text>
                     <Text style={{ color: colors.text, fontSize: 14, lineHeight: 21 }}>
-                      ✅ <Text style={{ fontWeight: '800' }}>Strengths:</Text> {essayGrade.strengths}
+                      <Text style={{ fontWeight: '800' }}>Strengths:</Text> {essayGrade.strengths}
                     </Text>
                     <Text style={{ color: colors.text, fontSize: 14, lineHeight: 21 }}>
-                      🎯 <Text style={{ fontWeight: '800' }}>To Improve:</Text> {essayGrade.missing}
+                      <Text style={{ fontWeight: '800' }}>To Improve:</Text> {essayGrade.missing}
                     </Text>
                     <Text style={{ color: colors.textSecondary, fontSize: 13.5, lineHeight: 20 }}>
-                      📘 <Text style={{ fontWeight: '800' }}>Model Answer:</Text> {essayGrade.modelAnswer}
+                      <Text style={{ fontWeight: '800' }}>Model Answer:</Text> {essayGrade.modelAnswer}
                     </Text>
                   </View>
                 )}

@@ -157,6 +157,7 @@ export interface GeneratedTimetableSlot {
   subjectName: string;
   topic: string;
   priority?: 'weak_point' | 'core' | 'revision';
+  reason?: string;
 }
 
 export async function generateAITimetableAPI(input: {
@@ -165,6 +166,10 @@ export async function generateAITimetableAPI(input: {
   educationLevel: string;
   weakTopics: string[];
   recentActivity: string[];
+  recentConversations?: string[];
+  timetableStyle?: 'exam_crunch' | 'balanced_weekly' | 'pomodoro_sprints' | 'weekend_deep_dive';
+  preferredTimeWindow?: string;
+  availableTopicsBySubject?: Record<string, { unread: string[]; completed: string[] }>;
 }): Promise<AIResponse<GeneratedTimetableSlot[]>> {
   if (isLiveAIGatewayConfigured) {
     const remote = await postToGatewayDetailed<{ slots?: GeneratedTimetableSlot[] }>(
@@ -178,16 +183,21 @@ export async function generateAITimetableAPI(input: {
 
   const days: GeneratedTimetableSlot['day'][] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const subs = input.subjects.length ? input.subjects : ['Mathematics', 'Physics'];
-  const fallback: GeneratedTimetableSlot[] = days.slice(0, 6).map((d, idx) => {
+  const fallback: GeneratedTimetableSlot[] = days.slice(0, 7).map((d, idx) => {
     const sub = subs[idx % subs.length];
+    const unreadList = input.availableTopicsBySubject?.[sub]?.unread ?? [];
+    const exactTopic = unreadList[Math.floor(idx / subs.length) % Math.max(1, unreadList.length)];
     const weak = input.weakTopics[idx];
     return {
       day: d,
-      timeRange: idx >= 4 ? '120 min' : '90 min',
+      timeRange:
+        input.timetableStyle === 'pomodoro_sprints'
+          ? '18:00 – 18:45'
+          : idx >= 5
+            ? '10:00 – 12:00'
+            : '18:00 – 19:30',
       subjectName: sub,
-      topic: weak
-        ? `Target weak point: ${weak}`
-        : `Review core ${input.educationLevel} ${sub} syllabus & exam problems`,
+      topic: exactTopic || weak || `Core ${sub} Revision`,
       priority: weak ? 'weak_point' : 'core',
     };
   });
@@ -400,7 +410,7 @@ export async function askMollyAI(
     return {
       source: 'local-prototype',
       data: {
-        heading: "Hey there! 👋 I'm Molly.",
+        heading: "Hey there! I'm Molly.",
         text: 'What are we studying today? Ask me to graph any equation (like y = 2x + 3 or y = sin(x)), describe waves, or explain a science topic!',
       },
     };

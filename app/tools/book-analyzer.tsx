@@ -129,7 +129,7 @@ export default function BookAnalyzerScreen() {
               {analysis.tip && (
                 <View style={[styles.tipBox, { backgroundColor: colors.surfaceMint }]}>
                   <Text style={{ color: colors.mintDark, fontSize: 12.5, fontWeight: '700' }}>
-                    💡 Tip: {analysis.tip}
+                    Tip: {analysis.tip}
                   </Text>
                 </View>
               )}

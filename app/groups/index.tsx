@@ -116,8 +116,8 @@ export default function DedicatedStudyGroupsScreen() {
               <Text style={[styles.label, { color: colors.textSecondary }]}>Visibility</Text>
               <View style={styles.row}>
                 {[
-                  { label: '🔒 Private (Up to 5 AI Teachers)', val: true },
-                  { label: '🌍 Public (Peer-Only)', val: false },
+                  { label: 'Private (Up to 5 AI Teachers)', val: true },
+                  { label: 'Public (Peer-Only)', val: false },
                 ].map((opt) => (
                   <AnimatedPressable
                     key={opt.label}
@@ -218,8 +218,8 @@ export default function DedicatedStudyGroupsScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.cardTitle, { color: colors.text }]}>{grp.name}</Text>
                   <Text style={{ color: colors.textSecondary, fontSize: 12.5, marginTop: 2 }}>
-                    {grp.subject} · {grp.memberCount} members · {grp.isPrivate ? '🔒 Private' : '🌍 Public'}
-                    {grp.isPrivate && grp.aiEnabled ? ' · 🤖 AI Active' : ''}
+                    {grp.subject} · {grp.memberCount} members · {grp.isPrivate ? 'Private' : 'Public'}
+                    {grp.isPrivate && grp.aiEnabled ? ' · AI Active' : ''}
                   </Text>
                 </View>
                 <AnimatedPressable

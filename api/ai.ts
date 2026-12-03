@@ -752,22 +752,70 @@ BOARD RULES:
       const examDate = String(body.examDate ?? 'Upcoming Exam');
       const subjects = Array.isArray(body.subjects) ? body.subjects.map(String) : ['Mathematics', 'Physics'];
       const educationLevel = String(body.educationLevel ?? 'O-Level');
+      const timetableStyle = String(body.timetableStyle ?? 'balanced_weekly');
+      const preferredTimeWindow = String(body.preferredTimeWindow ?? 'Evening (18:00–21:00)');
       const weakTopics = Array.isArray(body.weakTopics) ? body.weakTopics.map(String) : [];
       const recentActivity = Array.isArray(body.recentActivity) ? body.recentActivity.map(String) : [];
+      const recentConversations = Array.isArray(body.recentConversations)
+        ? body.recentConversations.map(String)
+        : [];
+      const availableTopicsBySubject =
+        body.availableTopicsBySubject && typeof body.availableTopicsBySubject === 'object'
+          ? (body.availableTopicsBySubject as Record<string, { unread?: string[]; completed?: string[] }>)
+          : {};
+
+      const syllabusBreakdown = Object.entries(availableTopicsBySubject)
+        .slice(0, 12)
+        .map(([subName, info]) => {
+          const unread = Array.isArray(info?.unread) ? info.unread.slice(0, 14) : [];
+          const done = Array.isArray(info?.completed) ? info.completed.slice(0, 8) : [];
+          return `- ${subName}: UNREAD TOPICS [${unread.join(' | ') || 'None'}] ; COMPLETED TOPICS [${done.join(' | ') || 'None'}]`;
+        })
+        .join('\n');
+
+      const styleGuide: Record<string, string> = {
+        exam_crunch: 'Intensive Exam Crunch: 10–12 focused sessions across all 7 days, heavy focus on weak & unread topics first, 90–120 min blocks.',
+        balanced_weekly: 'Balanced Weekly: 7–9 steady sessions across Mon–Sat, 60–90 min blocks rotating subjects evenly.',
+        pomodoro_sprints: 'Pomodoro Sprints: 9–12 short high-retention 35–45 min sprints with active recall.',
+        weekend_deep_dive: 'Weekend Deep Dive: Light 45 min weekday sessions + deep 120 min Saturday & Sunday mastery blocks.',
+      };
 
       const reply = await callNvidia(
         [
           {
             role: 'system',
             content:
-              'You are LearnyMol AI Study Planner. Return ONLY raw valid JSON (no markdown fences) with schema: { "slots": [{ "day": "Mon"|"Tue"|"Wed"|"Thu"|"Fri"|"Sat"|"Sun", "timeRange": string (e.g. "90 min" or "16:00 – 17:30"), "subjectName": string, "topic": string (specific exam-level topic action like "Study Thermodynamics and Heat Transfer" or "Review Classical Mechanics"), "priority": "weak_point"|"core"|"revision" }] }. Generate 6 to 10 realistic study slots across the week prioritizing weak topics first, matched strictly to the student education level and selected subjects.',
+              `You are LearnyMol AI Study Planner.
+STRICT RULES:
+1. EVERY "topic" you schedule MUST be an EXACT real topic title from the student's provided UNREAD or COMPLETED syllabus list below — NEVER invent fake topic names that are not on the student's Subjects page!
+2. Prioritize subjects and topics where the student is weakest (from Weak Topics, Quiz mistakes, Live Teacher & Ask Molly conversations) and UNREAD topics first. Only schedule a COMPLETED topic if it needs quick revision.
+3. Match the chosen Timetable System (${styleGuide[timetableStyle] || styleGuide.balanced_weekly}) and place session times inside ${preferredTimeWindow}.
+4. NEVER use emojis or LaTeX backslashes.
+5. Return ONLY raw valid JSON (no markdown fences) with schema:
+{ "slots": [{ "day": "Mon"|"Tue"|"Wed"|"Thu"|"Fri"|"Sat"|"Sun", "timeRange": string (e.g. "18:00 – 19:30"), "subjectName": string, "topic": string (exact syllabus topic title), "priority": "weak_point"|"core"|"revision", "reason": string }] }.`,
           },
           {
             role: 'user',
-            content: `Exam Date: ${examDate}\nEducation Level: ${educationLevel}\nSelected Subjects: ${subjects.join(', ')}\nTracked Weak Topics: ${weakTopics.length ? weakTopics.join(', ') : 'None yet — cover core syllabus foundations'}\nRecent Student Activity: ${recentActivity.length ? recentActivity.slice(0, 12).join('; ') : 'New study plan'}`,
+            content: `Exam Date: ${examDate}
+Education Level: ${educationLevel}
+Timetable Style: ${timetableStyle}
+Preferred Study Window: ${preferredTimeWindow}
+Selected Subjects: ${subjects.join(', ')}
+
+EXACT SYLLABUS TOPICS & PROGRESS PER SUBJECT:
+${syllabusBreakdown || 'Cover selected subjects'}
+
+WEAK TOPICS (HIGHEST PRIORITY):
+${weakTopics.length ? weakTopics.join(', ') : 'None recorded yet — prioritize earliest unread syllabus topics'}
+
+RECENT AI CONVERSATIONS (Ask Molly, Live Teacher, Practical Lab):
+${recentConversations.length ? recentConversations.slice(0, 12).join('; ') : 'None yet'}
+
+RECENT STUDY ACTIVITY (Quizzes, Lessons, Flashcards):
+${recentActivity.length ? recentActivity.slice(0, 14).join('; ') : 'Starting fresh'}`,
           },
         ],
-        1400,
+        2000,
         true
       );
 

@@ -68,7 +68,7 @@ export default function SubjectGeneratorScreen() {
           </View>
 
           <AnimatedPressable onPress={handleGenerate} style={[styles.cta, { backgroundColor: colors.coral }]}>
-            <Text style={styles.ctaText}>Generate Material ✨</Text>
+            <Text style={styles.ctaText}>Generate Material</Text>
           </AnimatedPressable>
         </ScrollView>
       </SafeAreaView>

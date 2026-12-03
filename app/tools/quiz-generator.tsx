@@ -612,10 +612,10 @@ export default function QuizGeneratorScreen() {
                         <Text style={{ color: colors.mintDark, fontSize: 14.5, fontWeight: '900' }}>
                           Score: {essayGrades[q.id].score}%
                         </Text>
-                        <Text style={{ color: colors.text, fontSize: 13.5 }}>✅ {essayGrades[q.id].strengths}</Text>
-                        <Text style={{ color: colors.text, fontSize: 13.5 }}>🎯 {essayGrades[q.id].missing}</Text>
+                        <Text style={{ color: colors.text, fontSize: 13.5 }}>Strengths: {essayGrades[q.id].strengths}</Text>
+                        <Text style={{ color: colors.text, fontSize: 13.5 }}>To Improve: {essayGrades[q.id].missing}</Text>
                         <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
-                          📘 Model: {essayGrades[q.id].modelAnswer}
+                          Model Answer: {essayGrades[q.id].modelAnswer}
                         </Text>
                       </View>
                     )
@@ -640,8 +640,8 @@ export default function QuizGeneratorScreen() {
               >
                 <Text style={styles.ctaText}>
                   {missedQuestions.length > 0
-                    ? `✨ Explain My ${missedQuestions.length} Missed Questions with Molly`
-                    : '✨ Practice Harder Questions with Molly'}
+                    ? `Explain My ${missedQuestions.length} Missed Questions with Molly`
+                    : 'Practice Harder Questions with Molly'}
                 </Text>
               </AnimatedPressable>
             </View>

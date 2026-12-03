@@ -47,7 +47,7 @@ export default function ExamPredictorScreen() {
           </View>
 
           <AnimatedPressable onPress={handlePredict} style={[styles.cta, { backgroundColor: colors.coral }]}>
-            <Text style={styles.ctaText}>Predict Questions ✨</Text>
+            <Text style={styles.ctaText}>Predict Questions</Text>
           </AnimatedPressable>
 
           {results.map((r) => (
