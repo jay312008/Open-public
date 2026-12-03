@@ -70,6 +70,38 @@ async function fetchJsonWithFallback<T>(relPath: string): Promise<T | null> {
   return null;
 }
 
+const OFF_TOPIC_HEADINGS_RX =
+  /\b(australia\s*\(victoria\)|singapore|international baccalaureate|additional mathematics in singapore|gcse additional mathematics|further maths igcse|areas of mathematics|in popular culture)\b/i;
+
+const MANGLED_FLAT_MATRIX_RX =
+  /\[[0-9\-+−]{5,}\]|a11a12|a21a22|\[\d+\+\d+\d+\+\d+/;
+
+/**
+ * Detects corrupted Wikipedia flat-MathML matrices (e.g. [131100]+[005750], a11a12)
+ * or off-topic syllabus/country meta articles (e.g. "Further Mathematics" -> Singapore / Australia / Support)
+ * so LearnyMol automatically discards them and generates clean, accurate AI textbook notes instead.
+ */
+export function isCorruptedOrOffTopicNote(note: GeneratedTopicNotes | null | undefined): boolean {
+  if (!note || !Array.isArray(note.sections) || note.sections.length === 0) return true;
+  const headings = note.sections.map((s) => String(s?.heading ?? ''));
+  const combinedText = [
+    note.introduction ?? '',
+    ...note.sections.map((s) => `${s?.heading ?? ''} ${s?.body ?? ''}`),
+  ].join(' ');
+
+  if (MANGLED_FLAT_MATRIX_RX.test(combinedText)) return true;
+
+  const badHeadingHits = headings.filter((h) => OFF_TOPIC_HEADINGS_RX.test(h)).length;
+  if (badHeadingHits >= 1) return true;
+
+  // Catch UK AMSP / Further Maths "Support" meta-article
+  if (headings.some((h) => /^support$/i.test(h.trim())) && /\bAMSP\b|\bFMSP\b|\bMEI\b|\bNRICH\b/.test(combinedText)) {
+    return true;
+  }
+
+  return false;
+}
+
 function repoPayloadToGeneratedNotes(payload: RepoLessonPayload): GeneratedTopicNotes {
   const cleanSections = (Array.isArray(payload.sections) ? payload.sections : [])
     .map((s) => ({
@@ -158,7 +190,7 @@ export async function downloadSubjectOffline(
 
   for (const [lessonId, payload] of entries) {
     const noteBlock = repoPayloadToGeneratedNotes(payload);
-    if (!noteBlock.sections.length) continue;
+    if (!noteBlock.sections.length || isCorruptedOrOffTopicNote(noteBlock)) continue;
     lessonIds.push(lessonId);
     pairs.push([`${NOTES_KEY_PREFIX}${lessonId}`, JSON.stringify([noteBlock])]);
     if (payload.diagram?.path) {
@@ -207,7 +239,7 @@ export async function fetchAndCacheLessonFromRepo(
   if (!payload || !payload.sections || payload.sections.length === 0) return null;
 
   const note = repoPayloadToGeneratedNotes(payload);
-  if (!note.sections.length) return null;
+  if (!note.sections.length || isCorruptedOrOffTopicNote(note)) return null;
 
   let diagram: { imageUrl: string; title: string; attribution: string } | null = null;
   if (payload.diagram?.path) {

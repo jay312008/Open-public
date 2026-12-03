@@ -25,11 +25,12 @@ export interface AIResponse<T> {
 
 async function postToGatewayDetailed<T>(
   path: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  timeoutMs = 28000
 ): Promise<{ data: T | null; error?: string }> {
   if (!isLiveAIGatewayConfigured) return { data: null };
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timeoutId = controller ? setTimeout(() => controller.abort(), 25000) : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
     const res = await fetch(`${AI_GATEWAY_URL}${path}`, {
       method: 'POST',
@@ -519,6 +520,7 @@ export async function askMollyAI(
 export interface LiveTeacherRequestOptions {
   currentTopic?: string;
   recentContext?: string;
+  isContinuation?: boolean;
   educationLevel?: string;
   teacherName?: string;
   personalityName?: string;
@@ -531,10 +533,16 @@ export async function generateLiveLessonSteps(
   topic: string,
   teacherOpts?: LiveTeacherRequestOptions
 ): Promise<AIResponse<LiveLessonStep[]>> {
-  const remote = await postToGateway<unknown[]>('/live-teacher/plan', {
+  const payload = {
     topic,
     ...(teacherOpts ?? {}),
-  });
+  };
+  let attempt = await postToGatewayDetailed<unknown[]>('/live-teacher/plan', payload, 48000);
+  if (!Array.isArray(attempt.data) || attempt.data.length === 0) {
+    // Automatic single retry for transient AI cold-start or JSON glitches
+    attempt = await postToGatewayDetailed<unknown[]>('/live-teacher/plan', payload, 48000);
+  }
+  const remote = attempt.data;
   if (Array.isArray(remote) && remote.length > 0) {
     const normalized: LiveLessonStep[] = remote
       .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
@@ -580,115 +588,11 @@ export async function generateLiveLessonSteps(
     }
   }
 
-  const lower = topic.toLowerCase();
-  if (lower.includes('chemical') || lower.includes('bond')) {
-    return {
-      source: 'local-prototype',
-      data: [
-        {
-          id: 'step-1',
-          speechText: 'Welcome to Live Teacher! Today we are exploring Chemical Bonding and why atoms connect to form stable molecules.',
-          durationMs: 4200,
-          boardElement: {
-            id: 'el-1',
-            type: 'title',
-            label: 'Lesson Topic',
-            content: 'Chemical Bonding: Ionic vs Covalent',
-            explanation: 'Atoms form bonds to reach a full outer electron shell (the octet rule).',
-          },
-        },
-        {
-          id: 'step-2',
-          speechText: 'First, in an ionic bond, a metal atom transfers one or more electrons to a non-metal atom, creating opposite charges that attract.',
-          durationMs: 5200,
-          boardElement: {
-            id: 'el-2',
-            type: 'equation',
-            label: 'Ionic Transfer',
-            content: 'Na (2,8,1) + Cl (2,8,7) → Na⁺ [2,8] + Cl⁻ [2,8,8]',
-            explanation: 'Sodium loses 1 valence electron and Chlorine gains it, forming strong electrostatic attraction.',
-          },
-        },
-        {
-          id: 'step-3',
-          speechText: 'In a covalent bond, two non-metals share pairs of electrons instead of transferring them, as in a water molecule.',
-          durationMs: 5000,
-          boardElement: {
-            id: 'el-3',
-            type: 'diagram',
-            label: 'Covalent Sharing',
-            content: 'H — O — H   (2 shared electron pairs)',
-            explanation: 'Oxygen shares one electron with each Hydrogen so all atoms fill their outer shells.',
-          },
-        },
-        {
-          id: 'step-4',
-          speechText: 'Quick check: tap any card on the board if you want me to re-explain it, or tell me what type of bond forms between Magnesium and Oxygen!',
-          durationMs: 4800,
-          boardElement: {
-            id: 'el-4',
-            type: 'note',
-            label: 'Checkpoint',
-            content: 'Mg (metal) + O (non-metal) → Ionic Bond (MgO)',
-            explanation: 'Because Magnesium is a metal and Oxygen is a non-metal, electrons transfer to form Mg²⁺ and O²⁻.',
-          },
-        },
-      ],
-    };
-  }
-
+  // Never hijack an unrelated topic with a hardcoded Quadratic Equations lesson!
   return {
     source: 'local-prototype',
-    data: [
-      {
-        id: 'step-1',
-        speechText: `Welcome to Live Teacher! Let's master ${topic} step by step on our interactive board.`,
-        durationMs: 4200,
-        boardElement: {
-          id: 'el-1',
-          type: 'title',
-          label: 'Lesson Topic',
-          content: topic || 'Quadratic Equations',
-          explanation: 'A quadratic equation is a second-degree polynomial equation in a single variable x.',
-        },
-      },
-      {
-        id: 'step-2',
-        speechText: 'Start with the standard form: a x squared plus b x plus c equals zero, where a is not zero.',
-        durationMs: 4800,
-        boardElement: {
-          id: 'el-2',
-          type: 'equation',
-          label: 'Standard Form',
-          content: 'ax² + bx + c = 0   (a ≠ 0)',
-          explanation: 'Identifying a, b, and c accurately is the first step before factoring or using the formula.',
-        },
-      },
-      {
-        id: 'step-3',
-        speechText: 'Let us solve x squared minus 5 x plus 6 equals zero by factoring into two binomials.',
-        durationMs: 5000,
-        boardElement: {
-          id: 'el-3',
-          type: 'step',
-          label: 'Worked Example',
-          content: 'x² - 5x + 6 = 0  ⇒  (x - 2)(x - 3) = 0',
-          explanation: 'We look for two numbers that multiply to +6 and add to -5: those are -2 and -3.',
-        },
-      },
-      {
-        id: 'step-4',
-        speechText: 'Setting each factor to zero gives the two roots: x equals 2 and x equals 3. Tap any board card to re-explain!',
-        durationMs: 4800,
-        boardElement: {
-          id: 'el-4',
-          type: 'note',
-          label: 'Final Roots',
-          content: 'x = 2   or   x = 3',
-          explanation: 'Check by substituting x = 2: 4 - 10 + 6 = 0. Both roots satisfy the equation!',
-        },
-      },
-    ],
+    data: [],
+    error: attempt.error || `Could not generate live steps for "${topic}" right now. Tap Replay to retry.`,
   };
 }
 

@@ -250,9 +250,11 @@ export function FloatingCalculator() {
   const { width, height } = useWindowDimensions();
   const [open, setOpen] = useState(false);
 
-  // Draggable floating button position
-  const pan = useRef(new Animated.ValueXY({ x: 14, y: Math.max(120, height - 180) })).current;
-  const posRef = useRef({ x: 14, y: Math.max(120, height - 180) });
+  // Draggable floating button position (tucked cleanly in bottom-right so it never blocks left-aligned card titles)
+  const initX = Math.max(12, width - 58);
+  const initY = Math.max(120, height - 140);
+  const pan = useRef(new Animated.ValueXY({ x: initX, y: initY })).current;
+  const posRef = useRef({ x: initX, y: initY });
   const movedRef = useRef(false);
 
   const panResponder = useRef(
@@ -270,8 +272,8 @@ export function FloatingCalculator() {
       },
       onPanResponderRelease: (_, g) => {
         pan.flattenOffset();
-        const nextX = Math.max(8, Math.min(width - 62, posRef.current.x + g.dx));
-        const nextY = Math.max(60, Math.min(height - 110, posRef.current.y + g.dy));
+        const nextX = Math.max(8, Math.min(width - 54, posRef.current.x + g.dx));
+        const nextY = Math.max(60, Math.min(height - 105, posRef.current.y + g.dy));
         posRef.current = { x: nextX, y: nextY };
         Animated.spring(pan, {
           toValue: { x: nextX, y: nextY },
@@ -285,13 +287,13 @@ export function FloatingCalculator() {
     })
   ).current;
 
-  if (pathname === '/auth' || pathname === '/onboarding') {
+  if (pathname === '/auth' || pathname === '/onboarding' || pathname === '/tools/live-teacher') {
     return null;
   }
 
   return (
     <>
-      {/* Draggable Floating Calculator Icon (Enlarged for easy tapping) */}
+      {/* Draggable Floating Calculator Icon (compact & bottom-right) */}
       <Animated.View
         {...panResponder.panHandlers}
         style={[
@@ -311,7 +313,7 @@ export function FloatingCalculator() {
           ]}
           accessibilityLabel="Open Scientific Calculator"
         >
-          <Ionicons name="calculator" size={24} color="#FFFFFF" />
+          <Ionicons name="calculator" size={20} color="#FFFFFF" />
         </View>
       </Animated.View>
 
@@ -328,17 +330,18 @@ const styles = StyleSheet.create({
     zIndex: 999,
   },
   fab: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    borderWidth: 2.5,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
+    opacity: 0.92,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOpacity: 0.28,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 8,
+    shadowOpacity: 0.24,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 7,
   },
   backdrop: {
     flex: 1,

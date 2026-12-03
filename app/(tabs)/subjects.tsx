@@ -422,9 +422,20 @@ export default function SubjectsScreen() {
             </View>
           </ScrollView>
         ) : (
-          /* Drill-down View: Topics & Lessons inside Selected Subject */
-          <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-            <View style={styles.drillHeader}>
+          /* Drill-down View: Topics & Lessons inside Selected Subject (Sticky Back Header!) */
+          <View style={{ flex: 1 }}>
+            <View
+              style={[
+                styles.drillHeader,
+                {
+                  paddingHorizontal: 18,
+                  paddingTop: 6,
+                  paddingBottom: 10,
+                  borderBottomWidth: 1,
+                  borderBottomColor: colors.border,
+                },
+              ]}
+            >
               <AnimatedPressable
                 onPress={() => {
                   setSelectedSubjectId(null);
@@ -448,12 +459,13 @@ export default function SubjectsScreen() {
               </AnimatedPressable>
             </View>
 
-            <View>
-              <Text style={[styles.drillTitle, { color: colors.text }]}>{activeSubject.name}</Text>
-              <Text style={[styles.drillSub, { color: colors.textSecondary }]}>
-                {activeSubject.level} · {activeSubject.topics.length} topics
-              </Text>
-            </View>
+            <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+              <View>
+                <Text style={[styles.drillTitle, { color: colors.text }]}>{activeSubject.name}</Text>
+                <Text style={[styles.drillSub, { color: colors.textSecondary }]}>
+                  {activeSubject.level} · {activeSubject.topics.length} topics
+                </Text>
+              </View>
 
             {/* Download-Once Offline Study Pack (stored permanently on device until deleted) */}
             {(() => {
@@ -677,6 +689,7 @@ export default function SubjectsScreen() {
               );
             })}
           </ScrollView>
+          </View>
         )}
 
         {/* Custom Topic Modal */}

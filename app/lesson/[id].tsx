@@ -29,9 +29,11 @@ import {
   gradeEssayAnswerAPI,
 } from '@/lib/aiGateway';
 import { formatMathText } from '@/lib/formatMathText';
+import { MathTextWithMatrices } from '@/components/MathMatrixBlock';
 import {
   fetchAndCacheLessonFromRepo,
   getOfflineDiagramForLesson,
+  isCorruptedOrOffTopicNote,
 } from '@/services/content/OfflineContentService';
 import { YouTubeVideoSection } from '@/components/YouTubeVideoSection';
 
@@ -175,8 +177,9 @@ export default function LessonViewerScreen() {
         }
 
         const saved = await loadSavedLessonNotes(lessonId);
-        if (saved && saved.length > 0) {
-          setAiNoteBlocks(saved);
+        const validSaved = Array.isArray(saved) ? saved.filter((b) => !isCorruptedOrOffTopicNote(b)) : [];
+        if (validSaved.length > 0) {
+          setAiNoteBlocks(validSaved);
           setNotesRestoredFromSave(true);
           setLoadingNotes(isLessonGenerating(lessonId));
           return;
@@ -650,9 +653,11 @@ export default function LessonViewerScreen() {
                                 <Text style={{ color: '#B45309', fontSize: 11, fontWeight: '900', letterSpacing: 0.4 }}>
                                   WORKED CALCULATION
                                 </Text>
-                                <Text style={{ color: isDark ? '#FEF3C7' : '#78350F', fontSize: fs(15), fontWeight: '800', lineHeight: fs(23) }}>
-                                  {line.replace(/^calculation\s*:\s*/i, '')}
-                                </Text>
+                                <MathTextWithMatrices
+                                  text={line.replace(/^calculation\s*:\s*/i, '')}
+                                  bracketColor={isDark ? '#FEF3C7' : '#78350F'}
+                                  style={{ color: isDark ? '#FEF3C7' : '#78350F', fontSize: fs(15), fontWeight: '800', lineHeight: fs(23) }}
+                                />
                               </View>
                             );
                           }
@@ -673,9 +678,11 @@ export default function LessonViewerScreen() {
                                 <Text style={{ color: colors.purple, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.4 }}>
                                   KEY FORMULA / EQUATION
                                 </Text>
-                                <Text style={{ color: isDark ? '#EDE9FE' : '#4C1D95', fontSize: fs(15.5), fontWeight: '900', lineHeight: fs(23) }}>
-                                  {line.replace(/^formula\s*:\s*/i, '')}
-                                </Text>
+                                <MathTextWithMatrices
+                                  text={line.replace(/^formula\s*:\s*/i, '')}
+                                  bracketColor={isDark ? '#EDE9FE' : '#4C1D95'}
+                                  style={{ color: isDark ? '#EDE9FE' : '#4C1D95', fontSize: fs(15.5), fontWeight: '900', lineHeight: fs(23) }}
+                                />
                               </View>
                             );
                           }
@@ -683,16 +690,23 @@ export default function LessonViewerScreen() {
                             return (
                               <View key={lIdx} style={{ flexDirection: 'row', gap: 7, paddingLeft: 4 }}>
                                 <Text style={{ color: colors.coral, fontSize: fs(15.5), fontWeight: '900' }}>•</Text>
-                                <Text style={{ flex: 1, color: colors.text, fontSize: fs(15.5), lineHeight: fs(24) }}>
-                                  {line.replace(/^[•\-]\s+/, '')}
-                                </Text>
+                                <View style={{ flex: 1 }}>
+                                  <MathTextWithMatrices
+                                    text={line.replace(/^[•\-]\s+/, '')}
+                                    bracketColor={colors.text}
+                                    style={{ color: colors.text, fontSize: fs(15.5), lineHeight: fs(24) }}
+                                  />
+                                </View>
                               </View>
                             );
                           }
                           return (
-                            <Text key={lIdx} style={{ color: colors.text, fontSize: fs(15.5), lineHeight: fs(25) }}>
-                              {line}
-                            </Text>
+                            <MathTextWithMatrices
+                              key={lIdx}
+                              text={line}
+                              bracketColor={colors.text}
+                              style={{ color: colors.text, fontSize: fs(15.5), lineHeight: fs(25) }}
+                            />
                           );
                         })}
                       </View>
@@ -724,7 +738,8 @@ export default function LessonViewerScreen() {
                             return (
                               <View
                                 key={wIdx}
-                                style={
+                                style={[
+                                  { gap: 2 },
                                   isAns
                                     ? {
                                         backgroundColor: isDark ? 'rgba(22,163,74,0.25)' : '#DCFCE7',
@@ -733,22 +748,27 @@ export default function LessonViewerScreen() {
                                         paddingVertical: 7,
                                         marginTop: 2,
                                       }
-                                    : undefined
-                                }
+                                    : undefined,
+                                ]}
                               >
-                                <Text style={{ color: colors.text, fontSize: fs(15), lineHeight: fs(23) }}>
-                                  <Text style={{ fontWeight: '900', color: isAns ? colors.mintDark : colors.purple }}>
-                                    {matchLabel[1]}:
-                                  </Text>
-                                  {matchLabel[2]}
+                                <Text style={{ fontWeight: '900', color: isAns ? colors.mintDark : colors.purple, fontSize: fs(14) }}>
+                                  {matchLabel[1]}:
                                 </Text>
+                                <MathTextWithMatrices
+                                  text={matchLabel[2].trim()}
+                                  bracketColor={colors.text}
+                                  style={{ color: colors.text, fontSize: fs(15), lineHeight: fs(23) }}
+                                />
                               </View>
                             );
                           }
                           return (
-                            <Text key={wIdx} style={{ color: colors.text, fontSize: fs(15), lineHeight: fs(23) }}>
-                              {line}
-                            </Text>
+                            <MathTextWithMatrices
+                              key={wIdx}
+                              text={line}
+                              bracketColor={colors.text}
+                              style={{ color: colors.text, fontSize: fs(15), lineHeight: fs(23) }}
+                            />
                           );
                         })}
                     </View>

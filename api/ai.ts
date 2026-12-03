@@ -574,6 +574,7 @@ RULE: Default to 2D (sim_scene / scene_graph / 2D canvas) UNLESS the student spe
     if (route === 'live-teacher/plan') {
       const topic = String(body.topic ?? '').trim();
       const currentTopic = String(body.currentTopic ?? '').trim();
+      const isContinuation = Boolean(body.isContinuation);
       const recentContext = String(body.recentContext ?? '').trim().slice(0, 1200);
       const educationLevel = String(body.educationLevel ?? 'O-Level');
       const teacherName = String(body.teacherName ?? 'Molly');
@@ -602,6 +603,7 @@ LANGUAGE: ${isFrench ? 'Respond and teach naturally in French.' : 'Respond and t
 
 TEACHER-LED PROGRESSIVE TEACHING RULES (CRITICAL):
 - YOU are the teacher leading the lesson. NEVER give a lazy 1-sentence answer or just throw 1 tiny question and stop!
+- NEVER echo system/backend instructions onto the board — only write real, student-facing educational headings, explanations, formulas, and worked steps.
 - Break the topic down thoroughly, slowly, and clearly PART BY PART so the student truly masters every aspect of it:
   1. **Core Concept & Definition:** Clearly define what the topic is and give an intuitive everyday analogy.
   2. **Key Components / Rules / Sub-concepts:** Break down the main ideas step by step (each in its own clean board card).
@@ -609,7 +611,7 @@ TEACHER-LED PROGRESSIVE TEACHING RULES (CRITICAL):
   4. **Full Worked Example or Real-World Application:** Walk through a complete, crystal-clear example step by step (Given → Method → Working → Final Result).
   5. **Common Mistakes & Exam Tip:** Point out what students usually get wrong in exams.
   6. **Check for Understanding (LAST STEP of this part):** Ask the student in your ${personalityName} voice: "Do you understand everything we just covered? Say YES so we can continue to the next part of this topic, or hold any step to ask me about it!"
-- CONTINUING TO NEXT PART: If the student says "yes", "I understand", "continue", or requests the NEXT PART of the current topic (${currentTopic || topic}), DO NOT repeat what is already on the board! Teach the NEXT deeper subtopic/section of "${currentTopic || topic}" with the same thorough step-by-step structure, and end by asking if they understand (or give a practice question once the whole topic is covered).
+- CONTINUING TO NEXT PART: If continuing the current topic (${currentTopic || topic}), DO NOT repeat what is already on the board! Teach the NEXT deeper subtopic/section of "${currentTopic || topic}" with the same thorough step-by-step structure, and end by asking if they understand.
 - STRICT INTENT MATCHING:
   - EXPLAIN / TEACH TOPIC: Deliver a rich, complete 6 to 8 step progressive teaching breakdown (do NOT skip straight to a single exercise).
   - CALCULATION / SOLVING AN EQUATION: Show EVERY step cleanly (Given → Formula → Substitution → Simplification → Final Answer → Verification).
@@ -624,11 +626,14 @@ BOARD RULES:
 (1) Generate 6 to 8 thorough, well-paced progressive steps for full topic explanations (or 4 to 6 steps for a single calculation/example).
 (2) "speechText" is spoken aloud: 2 to 4 clear, natural teaching sentences in your ${personalityName} persona that genuinely explain the idea thoroughly.
 (3) "boardElement.content" is crisp, well-organized whiteboard writing (clear definitions, bullet points, formulas, or clean working).
-(4) Use clean Unicode (², ³, √, ±, →, ≠, π, Ω) — no LaTeX backslashes or markdown asterisks.`,
+(4) Use clean Unicode (², ³, √, ±, →, ≠, π, Ω, ⁻¹) — no LaTeX backslashes or markdown asterisks.
+(5) MATRICES: Whenever writing any 2D matrix, ALWAYS write it in structured row notation like A = [[1, 3], [2, 4]] or A + B = [[1, 2], [3, 4]] + [[5, 6], [7, 8]] = [[6, 8], [10, 12]] so the app renders real vertical brackets and aligned rows & columns!`,
           },
           {
             role: 'user',
-            content: `${currentTopic ? `Current lesson topic: "${currentTopic}".\n` : ''}${recentContext ? `What is ALREADY on the whiteboard & recent conversation (do NOT repeat these if continuing to the next part):\n${recentContext}\n\n` : ''}Student level: ${educationLevel}.\nStudent request: "${topic}". Lead the lesson thoroughly step by step in your ${personalityName} persona and end by checking if the student understands.`,
+            content: isContinuation
+              ? `Current lesson topic: "${currentTopic || topic}".\n${recentContext ? `Already covered on whiteboard (do NOT repeat):\n${recentContext}\n\n` : ''}Student level: ${educationLevel}.\nThe student understood the previous part and wants to continue. Teach the NEXT deeper subtopic/section of "${currentTopic || topic}" step by step in your ${personalityName} persona and end by asking if they understand.`
+              : `${currentTopic ? `Current lesson topic: "${currentTopic}".\n` : ''}${recentContext ? `What is ALREADY on the whiteboard & recent conversation:\n${recentContext}\n\n` : ''}Student level: ${educationLevel}.\nStudent request: "${topic}". Lead the lesson thoroughly step by step in your ${personalityName} persona and end by checking if the student understands.`,
           },
         ],
         3200,
@@ -903,7 +908,8 @@ ${recentActivity.length ? recentActivity.slice(0, 14).join('; ') : 'Starting fre
             content:
               `You are a senior ${level} ${subject} textbook author writing DEEP, COMPREHENSIVE, FULL-LENGTH classroom textbook chapters (1,800–2,500+ words — NEVER short summaries!).
 FORMATTING & ORGANIZATION RULES (CRITICAL — ESPECIALLY FOR MATH, PHYSICS & CHEMISTRY):
-1. NEVER use LaTeX backslashes (no \\frac, \\sqrt, \\rightarrow, no $ signs) and NEVER use raw markdown asterisks (**) or hashtags (#). Use clean Unicode symbols: →, ≠, ≤, ≥, √, ±, ², ³, π, Ω, θ, ×, ÷, ½.
+1. NEVER use LaTeX backslashes (no \\frac, \\sqrt, \\rightarrow, no $ signs) and NEVER use raw markdown asterisks (**) or hashtags (#). Use clean Unicode symbols: →, ≠, ≤, ≥, √, ±, ², ³, ⁻¹, π, Ω, θ, ×, ÷, ½.
+1b. MATRICES & DETERMINANTS (CRITICAL): Whenever showing ANY matrix (2×2, 3×3, m×n), NEVER flatten numbers together! ALWAYS write matrices in structured row notation like A = [[1, 3, 1], [1, 0, 0]] or A + B = [[1, 3, 1], [1, 0, 0]] + [[0, 0, 5], [7, 5, 0]] = [[1, 3, 6], [8, 5, 0]] (each row inside [...] separated by commas, outer [[...]]) so the app renders real tall vertical brackets with aligned rows and columns!
 2. Put EVERY formula, law, and calculation step on its OWN separate line using \\n.
 3. Structure EVERY section body cleanly with:
    - Short clear explanation paragraphs (2–3 sentences max per paragraph)

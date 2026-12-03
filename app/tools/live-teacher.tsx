@@ -30,6 +30,7 @@ import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { askMollyAI, generateLiveLessonSteps } from '@/lib/aiGateway';
 import { formatMathText } from '@/lib/formatMathText';
+import { MathTextWithMatrices } from '@/components/MathMatrixBlock';
 import { getCompanionById } from '@/constants/assets';
 import { LiveBoardElement, LiveLessonStep } from '@/types/models';
 import { LessonStateManager } from '@/services/teaching/LessonStateManager';
@@ -564,24 +565,31 @@ export default function LiveTeacherScreen() {
       .catch(() => {});
   };
 
-  const startProgressiveTopic = async (targetRequest: string) => {
+  const startProgressiveTopic = async (
+    targetRequest: string,
+    opts?: { isContinuation?: boolean; displayTitle?: string }
+  ) => {
     unlockSpeechEngine();
     stopTeacherSpeech();
     if (timerRef.current) clearTimeout(timerRef.current);
     const prevTopic = topic.trim();
     const prevMemory = buildBoardMemory();
+    const isContinuation = Boolean(opts?.isContinuation);
     const isFollowUp =
-      /\b(another\s+example|more\s+example|explain\s+(it\s+)?again|one\s+more|exercise|practice|test\s+me|in\s+words)\b/i.test(
+      isContinuation ||
+      (/\b(another\s+example|more\s+example|explain\s+(it\s+)?again|one\s+more|exercise|practice|test\s+me|in\s+words)\b/i.test(
         targetRequest
-      ) && Boolean(prevTopic);
-    const displayTopic = isFollowUp
-      ? prevTopic
-      : targetRequest
-          .replace(
-            /^(please\s+)?(bring\s+me|give\s+me|show\s+me|teach\s+me|explain|solve|calculate|create)\s+(a\s+)?(question\s+(in|on|about)\s+)?/i,
-            ''
-          )
-          .trim() || targetRequest;
+      ) && Boolean(prevTopic));
+    const displayTopic =
+      opts?.displayTitle?.trim() ||
+      (isFollowUp && prevTopic
+        ? prevTopic
+        : targetRequest
+            .replace(
+              /^(please\s+)?(bring\s+me|give\s+me|show\s+me|teach\s+me|explain|solve|calculate|create)\s+(a\s+)?(question\s+(in|on|about)\s+)?/i,
+              ''
+            )
+            .trim() || targetRequest);
 
     setTopic(displayTopic);
     setBoardItems([]);
@@ -589,8 +597,15 @@ export default function LiveTeacherScreen() {
     setPracticeReady(false);
     setLoadingPlan(true);
     setTopicEditorOpen(false);
-    setTranscript((prev) => [...prev, `You: ${targetRequest}`]);
-    setSpeechBubbleText(`Got it! Breaking down ${displayTopic} for ${selectedLevel}...`);
+    setTranscript((prev) => [
+      ...prev,
+      `You: ${isContinuation ? 'Yes, continue to the next part' : targetRequest}`,
+    ]);
+    setSpeechBubbleText(
+      isContinuation
+        ? `Great! Continuing "${displayTopic}" — let's dive into the next part...`
+        : `Got it! Breaking down ${displayTopic} for ${selectedLevel}...`
+    );
 
     // Agent 2 runs in parallel in the background while Agent 1 prepares the lesson!
     dispatchAgent2Visual(displayTopic);
@@ -648,9 +663,10 @@ export default function LiveTeacherScreen() {
       const studentProfileCtx = `[Student Profile: Name=${profile.displayName}, Level=${selectedLevel}, Stream=${profile.academicStream || 'General'}, My Subjects=${(profile.selectedSubjects || []).join(', ') || 'General'}]`;
       const combinedContext = [studentProfileCtx, prevMemory].filter(Boolean).join('\n');
 
-      const res = await generateLiveLessonSteps(targetRequest, {
-        currentTopic: prevTopic || undefined,
+      const res = await generateLiveLessonSteps(isContinuation ? displayTopic : targetRequest, {
+        currentTopic: prevTopic || displayTopic || undefined,
         recentContext: combinedContext || undefined,
+        isContinuation,
         educationLevel: selectedLevel,
         teacherName: companion.name,
         personalityName: personality.name,
@@ -665,10 +681,12 @@ export default function LiveTeacherScreen() {
         setIsPaused(false);
         speakStep(res.data, 0, displayTopic);
       } else {
-        setSpeechBubbleText('Could not load steps for that topic. Try asking again below!');
+        setSpeechBubbleText(
+          res.error || `Couldn't load steps for "${displayTopic}" right now. Tap Replay to try again!`
+        );
       }
     } catch {
-      setSpeechBubbleText('Hit a brief snag preparing that board. Try asking again below!');
+      setSpeechBubbleText(`Hit a brief snag preparing "${displayTopic}". Tap Replay or ask again below!`);
     } finally {
       setLoadingPlan(false);
     }
@@ -826,9 +844,10 @@ export default function LiveTeacherScreen() {
       /^(yes|yeah|yep|yup|ok|okay|i understand|got it|understood|clear|next|next part|continue|go on|keep going|move on|proceed)\b/i.test(q);
 
     if (isContinueNextPart) {
-      await startProgressiveTopic(
-        `Continue teaching "${topic || 'this topic'}" — teach the NEXT deeper section/subtopic that has NOT been covered yet on the board, break it down thoroughly step by step, and ask "Do you understand?" at the end.`
-      );
+      await startProgressiveTopic(topic || 'this topic', {
+        isContinuation: true,
+        displayTitle: topic || 'Lesson',
+      });
       return;
     }
 
@@ -1359,7 +1378,9 @@ export default function LiveTeacherScreen() {
                     )}
                   </View>
 
-                  <Text
+                  <MathTextWithMatrices
+                    text={formatMathText(item.content)}
+                    bracketColor={isSolution ? '#FFFFFF' : isDark ? '#F8FAFC' : '#1E1B18'}
                     style={[
                       styles.boardMathText,
                       {
@@ -1368,9 +1389,7 @@ export default function LiveTeacherScreen() {
                         fontSize: item.role === 'formula' || isSolution ? 16.5 : 15,
                       },
                     ]}
-                  >
-                    {formatMathText(item.content)}
-                  </Text>
+                  />
 
                   {item.highlight && item.highlight.length > 0 && (
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
@@ -1399,18 +1418,60 @@ export default function LiveTeacherScreen() {
         )}
       </ScrollView>
 
-      {/* Floating + Practice Workspace Button */}
-      <AnimatedPressable
-        onPress={() => {
-          handlePauseOrInterrupt();
-          setPracticeOpen(true);
+      {/* Bottom-Right Board Tools: Calculator + Practice Workspace (never overflows board edge) */}
+      <View
+        style={{
+          position: 'absolute',
+          right: 12,
+          bottom: 12,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
         }}
-        style={[styles.fabPractice, { backgroundColor: colors.coral }]}
-        accessibilityLabel="Open Student Practice Workspace"
       >
-        <Ionicons name="add" size={24} color="#FFFFFF" />
-        {practiceReady && <View style={styles.fabDot} />}
-      </AnimatedPressable>
+        <AnimatedPressable
+          onPress={() => setLandscapeCalcOpen(true)}
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: 20,
+            backgroundColor: isDark ? '#252B3B' : '#1E293B',
+            borderWidth: 2,
+            borderColor: colors.coral,
+            alignItems: 'center',
+            justifyContent: 'center',
+            shadowColor: '#000',
+            shadowOpacity: 0.2,
+            shadowRadius: 6,
+            elevation: 4,
+          }}
+          accessibilityLabel="Open Scientific Calculator"
+        >
+          <Ionicons name="calculator" size={18} color="#FFFFFF" />
+        </AnimatedPressable>
+        <AnimatedPressable
+          onPress={() => {
+            handlePauseOrInterrupt();
+            setPracticeOpen(true);
+          }}
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 22,
+            backgroundColor: colors.coral,
+            alignItems: 'center',
+            justifyContent: 'center',
+            shadowColor: '#000',
+            shadowOpacity: 0.22,
+            shadowRadius: 8,
+            elevation: 5,
+          }}
+          accessibilityLabel="Open Student Practice Workspace"
+        >
+          <Ionicons name="add" size={24} color="#FFFFFF" />
+          {practiceReady && <View style={styles.fabDot} />}
+        </AnimatedPressable>
+      </View>
     </View>
   );
 

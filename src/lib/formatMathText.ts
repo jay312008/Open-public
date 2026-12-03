@@ -24,6 +24,7 @@ const SUPERSCRIPT_MAP: Record<string, string> = {
   ')': '⁾',
   n: 'ⁿ',
   i: 'ⁱ',
+  j: 'ʲ',
   x: 'ˣ',
   y: 'ʸ',
   a: 'ᵃ',
@@ -87,6 +88,14 @@ export function formatMathText(input: unknown): string {
   if (input === null || input === undefined) return '';
   let s = String(input);
   if (!s) return '';
+
+  // 0. Protect LaTeX matrix environments (\begin{bmatrix}...\end{bmatrix} etc.) from symbol/delimiter stripping
+  const matrixTokens: string[] = [];
+  s = s.replace(/\\begin\{([bpvV]?matrix)\}([\s\S]*?)\\end\{\1\}/g, (fullMatch) => {
+    const idx = matrixTokens.length;
+    matrixTokens.push(fullMatch);
+    return `@@MATRIXTOKEN${idx}@@`;
+  });
 
   // 1. Strip LaTeX delimiters & markdown formatting noise
   s = s
@@ -170,17 +179,25 @@ export function formatMathText(input: unknown): string {
     s = s.replace(rx, rep);
   }
 
-  // 5. Braced superscripts & subscripts: N^{n-1} -> Nⁿ⁻¹, d_{n-1} -> dₙ₋₁
+  // 5. Braced & parenthesized superscripts & subscripts: N^{n-1} -> Nⁿ⁻¹, (-1)^(i+j) -> (-1)ⁱ⁺ʲ, d_{n-1} -> dₙ₋₁
   s = s.replace(/\^\{([^{}]+)\}/g, (_, exp: string) => toSuperscript(exp.trim()));
+  s = s.replace(/\^\(([^()]{1,10})\)/g, (match, exp: string) => {
+    const clean = exp.replace(/\s+/g, '');
+    if ([...clean].every((ch) => SUPERSCRIPT_MAP[ch])) {
+      return toSuperscript(clean);
+    }
+    return match;
+  });
   s = s.replace(/_\{([^{}]+)\}/g, (_, sub: string) => toSubscript(sub.trim()));
 
-  // 6. Single-token superscripts & subscripts: N^n -> Nⁿ, x^2 -> x², H^+ -> H⁺, d_n -> dₙ, H_2SO_4 -> H₂SO₄, A_x -> Aₓ
+  // 6. Single-token superscripts & subscripts: N^n -> Nⁿ, x^2 -> x², A^-1 -> A⁻¹, H^+ -> H⁺, H_2SO_4 -> H₂SO₄
   s = s.replace(/\^([+-]|-?[0-9a-zA-Z]+[+-]?)/g, (match, exp: string) => {
     if ([...exp].every((ch) => SUPERSCRIPT_MAP[ch])) {
       return toSuperscript(exp);
     }
     return match;
   });
+  s = s.replace(/\b([A-Z])\s+inverse\b/g, '$1⁻¹');
   s = s.replace(/([A-Za-z0-9)])_([0-9]+)/g, (_, base: string, digits: string) => `${base}${toSubscript(digits)}`);
   s = s.replace(/([A-Za-z0-9)])_([0-9a-zA-Z]{1,3})\b/g, (match, base: string, sub: string) => {
     if ([...sub].every((ch) => SUBSCRIPT_MAP[ch])) {
@@ -195,6 +212,11 @@ export function formatMathText(input: unknown): string {
 
   // 8. Clean any stray remaining LaTeX command backslashes (e.g. \, \; \!)
   s = s.replace(/\\[,;:!]/g, ' ');
+
+  // 9. Restore protected LaTeX matrix environments
+  for (let i = 0; i < matrixTokens.length; i++) {
+    s = s.replace(`@@MATRIXTOKEN${i}@@`, matrixTokens[i]);
+  }
 
   return s;
 }
