@@ -24,6 +24,7 @@ import {
   PracticalMeasurementRow,
 } from '@/components/practical/PracticalDataWorkspace';
 import { planPracticalVisualization } from '@/services/practical/VisualizationPlanner';
+import { YouTubeVideoSection } from '@/components/YouTubeVideoSection';
 import { formatMathText } from '@/lib/formatMathText';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
@@ -517,6 +518,14 @@ export default function PracticalLabScreen() {
                   </AnimatedPressable>
                 </View>
               )}
+
+              {/* Real Lab Demonstration Videos from YouTube */}
+              <YouTubeVideoSection
+                topic={guide.experimentTitle}
+                subject={guide.subject}
+                level={profile.educationLevel || 'O-Level'}
+                mode="practical"
+              />
 
               {/* Apparatus & Materials Card */}
               <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>

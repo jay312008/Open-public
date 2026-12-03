@@ -33,6 +33,7 @@ import {
   fetchAndCacheLessonFromRepo,
   getOfflineDiagramForLesson,
 } from '@/services/content/OfflineContentService';
+import { YouTubeVideoSection } from '@/components/YouTubeVideoSection';
 
 const CARDS_KEY_PREFIX = '@learnymol_flashcards_v1:';
 
@@ -451,6 +452,14 @@ export default function LessonViewerScreen() {
                   </Text>
                 </View>
               )}
+
+              {/* Curated YouTube Video Lessons for this Topic */}
+              <YouTubeVideoSection
+                topic={topic.title}
+                subject={subject.name}
+                level={subject.level}
+                mode="lesson"
+              />
 
               {loadingNotes && aiNoteBlocks.length === 0 && (
                 <View style={{ gap: 8 }}>

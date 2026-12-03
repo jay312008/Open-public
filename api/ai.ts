@@ -1363,6 +1363,82 @@ Return ONLY raw valid JSON:
       return;
     }
 
+    if (route === 'youtube-search') {
+      const ytKey = process.env.YOUTUBE_API_KEY;
+      if (!ytKey) {
+        res.status(200).json({ videos: [], error: 'YOUTUBE_API_KEY is not configured in Vercel yet.' });
+        return;
+      }
+      const topic = String(body.topic ?? '').trim();
+      const subject = String(body.subject ?? '').trim();
+      const level = String(body.level ?? 'O-Level').trim();
+      const mode = String(body.mode ?? 'lesson');
+      if (!topic) {
+        res.status(400).json({ error: 'Missing topic' });
+        return;
+      }
+
+      const q =
+        mode === 'practical'
+          ? `${topic} ${subject} practical experiment laboratory demonstration`
+          : `${topic} ${subject} ${level} lesson explained`;
+
+      const ytUrl =
+        `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true` +
+        `&safeSearch=strict&relevanceLanguage=en&maxResults=4&q=${encodeURIComponent(q)}` +
+        `&key=${encodeURIComponent(ytKey)}`;
+
+      const ytRes = await fetch(ytUrl);
+      if (!ytRes.ok) {
+        const errTxt = await ytRes.text();
+        res.status(200).json({
+          videos: [],
+          error: `YouTube API (${ytRes.status}): ${errTxt.slice(0, 180)}`,
+        });
+        return;
+      }
+
+      const ytJson = (await ytRes.json()) as {
+        items?: {
+          id?: { videoId?: string };
+          snippet?: {
+            title?: string;
+            channelTitle?: string;
+            thumbnails?: { high?: { url?: string }; medium?: { url?: string } };
+          };
+        }[];
+      };
+
+      const decodeHtml = (s: string) =>
+        s
+          .replace(/&amp;/g, '&')
+          .replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'")
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>');
+
+      const videos = (ytJson.items ?? [])
+        .filter((it) => Boolean(it?.id?.videoId))
+        .slice(0, 3)
+        .map((it) => {
+          const vid = it.id!.videoId!;
+          return {
+            videoId: vid,
+            title: decodeHtml(it.snippet?.title ?? topic),
+            channelTitle: decodeHtml(it.snippet?.channelTitle ?? 'YouTube Education'),
+            thumbnailUrl:
+              it.snippet?.thumbnails?.high?.url ||
+              it.snippet?.thumbnails?.medium?.url ||
+              `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+            embedUrl: `https://www.youtube.com/embed/${vid}?rel=0&modestbranding=1`,
+            watchUrl: `https://www.youtube.com/watch?v=${vid}`,
+          };
+        });
+
+      res.status(200).json({ videos });
+      return;
+    }
+
     const reply = await callNvidia([
       {
         role: 'system',
