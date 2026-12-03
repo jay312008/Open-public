@@ -29,6 +29,10 @@ import {
   gradeEssayAnswerAPI,
 } from '@/lib/aiGateway';
 import { formatMathText } from '@/lib/formatMathText';
+import {
+  fetchAndCacheLessonFromRepo,
+  getOfflineDiagramForLesson,
+} from '@/services/content/OfflineContentService';
 
 const CARDS_KEY_PREFIX = '@learnymol_flashcards_v1:';
 
@@ -71,19 +75,33 @@ export default function LessonViewerScreen() {
     if (!match) return;
     let active = true;
     setLessonDiagram(null);
-    fetchOrGenerateDiagramAsync({
-      query: match.topic.title,
-      title: match.topic.title,
-      subject: match.subject.name,
-    })
-      .then((asset) => {
-        if (active && asset) setLessonDiagram(asset);
+    getOfflineDiagramForLesson(match.lesson.id)
+      .then((offlineDiag) => {
+        if (active && offlineDiag) {
+          setLessonDiagram({
+            id: `repo-${match.lesson.id}`,
+            topicKey: match.topic.title.toLowerCase(),
+            title: offlineDiag.title,
+            imageUrl: offlineDiag.imageUrl,
+            source: 'wikimedia-stock',
+            attribution: offlineDiag.attribution,
+            createdAt: new Date().toISOString(),
+          });
+          return;
+        }
+        return fetchOrGenerateDiagramAsync({
+          query: match.topic.title,
+          title: match.topic.title,
+          subject: match.subject.name,
+        }).then((asset) => {
+          if (active && asset) setLessonDiagram(asset);
+        });
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [match?.topic.id]);
+  }, [match?.topic.id, match?.lesson.id]);
 
   const defaultFlashcards = useMemo(() => {
     if (!match) return [];
@@ -128,7 +146,7 @@ export default function LessonViewerScreen() {
     return allText ? allText.split(/\s+/).length : 0;
   }, [aiNoteBlocks]);
 
-  // Background-safe loader: loads saved notes immediately; if generating, continues even when you leave the page!
+  // Background-safe loader: loads saved on-device notes immediately; otherwise fetches ONCE from open repo CDN, then falls back to AI!
   useEffect(() => {
     if (!match) return;
     const lessonId = match.lesson.id;
@@ -164,6 +182,28 @@ export default function LessonViewerScreen() {
         }
 
         setLoadingNotes(true);
+        // 1. Try downloading this topic ONCE from jay312008/learnymol-content CDN (saves permanently on device!)
+        const fromRepo = await fetchAndCacheLessonFromRepo(match.subject.id, lessonId);
+        if (fromRepo && fromRepo.note.sections.length > 0) {
+          setAiNoteBlocks([fromRepo.note]);
+          setNotesRestoredFromSave(true);
+          if (fromRepo.diagram) {
+            setLessonDiagram({
+              id: `repo-${lessonId}`,
+              topicKey: match.topic.title.toLowerCase(),
+              title: fromRepo.diagram.title,
+              imageUrl: fromRepo.diagram.imageUrl,
+              source: 'wikimedia-stock',
+              attribution: fromRepo.diagram.attribution,
+              createdAt: new Date().toISOString(),
+            });
+          }
+          setLoadingNotes(false);
+          logStudyActivity(`Downloaded offline notes: ${match.subject.name} — ${match.lesson.title}`);
+          return;
+        }
+
+        // 2. Fallback to AI generation (for custom topics or if repo is unreachable)
         startBackgroundNoteGeneration({
           lessonId,
           subject: match.subject.name,

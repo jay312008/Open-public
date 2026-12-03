@@ -1,5 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Image,
   ImageSourcePropType,
   Modal,
@@ -21,6 +23,12 @@ import { SubjectsSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { SubjectCardAssets } from '@/constants/assets';
+import {
+  deleteDownloadedSubject,
+  DownloadedSubjectRecord,
+  downloadSubjectOffline,
+  getDownloadedSubjectsMap,
+} from '@/services/content/OfflineContentService';
 
 const LEVEL_FILTERS = ['My Subjects', 'O-Level', 'A-Level', 'University'] as const;
 
@@ -106,18 +114,29 @@ export default function SubjectsScreen() {
   const [search, setSearch] = useState('');
   const [customModalOpen, setCustomModalOpen] = useState(false);
   const [savedNoteIds, setSavedNoteIds] = useState<string[]>([]);
+  const [downloadedSubjects, setDownloadedSubjects] = useState<Record<string, DownloadedSubjectRecord>>({});
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  const refreshSavedState = useCallback(() => {
+    AsyncStorage.getItem('@learnymol_saved_note_ids_v1')
+      .then((raw) => {
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) setSavedNoteIds(parsed);
+        } else {
+          setSavedNoteIds([]);
+        }
+      })
+      .catch(() => {});
+    getDownloadedSubjectsMap()
+      .then((map) => setDownloadedSubjects(map))
+      .catch(() => {});
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      AsyncStorage.getItem('@learnymol_saved_note_ids_v1')
-        .then((raw) => {
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) setSavedNoteIds(parsed);
-          }
-        })
-        .catch(() => {});
-    }, [])
+      refreshSavedState();
+    }, [refreshSavedState])
   );
   const [customTitle, setCustomTitle] = useState('');
   const [customDesc, setCustomDesc] = useState('');
@@ -237,6 +256,32 @@ export default function SubjectsScreen() {
                 style={[styles.searchInput, { color: colors.text }]}
               />
             </View>
+
+            {/* Dedicated Textbooks Directory Page (Verified Titles, Authors & Official Links) */}
+            <AnimatedPressable
+              onPress={() => router.push('/textbooks' as any)}
+              style={[
+                styles.aiGenBanner,
+                {
+                  backgroundColor: isDark ? 'rgba(124,58,237,0.16)' : '#F5F3FF',
+                  borderColor: isDark ? 'rgba(139,92,246,0.38)' : '#DDD6FE',
+                  marginBottom: 4,
+                },
+              ]}
+            >
+              <View style={[styles.leftIconBox, { backgroundColor: colors.purple }]}>
+                <Ionicons name="library-outline" size={22} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.subjectName, { color: colors.text, fontSize: 15.5 }]}>
+                  Textbooks Directory
+                </Text>
+                <Text style={[styles.subjectMeta, { color: colors.textSecondary }]}>
+                  Official O-Level, A-Level & University textbooks with verified authors
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.purple} />
+            </AnimatedPressable>
 
             {/* Vertical Illustrated Subject Cards (one after another) */}
             <View style={styles.verticalList}>
@@ -409,6 +454,137 @@ export default function SubjectsScreen() {
                 {activeSubject.level} · {activeSubject.topics.length} topics
               </Text>
             </View>
+
+            {/* Download-Once Offline Study Pack (stored permanently on device until deleted) */}
+            {(() => {
+              const dlRec = downloadedSubjects[activeSubject.id];
+              const isBusy = downloadingId === activeSubject.id;
+              return (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    padding: 12,
+                    borderRadius: 15,
+                    borderWidth: 1,
+                    backgroundColor: dlRec
+                      ? isDark
+                        ? 'rgba(16,185,129,0.14)'
+                        : '#ECFDF5'
+                      : colors.surface,
+                    borderColor: dlRec
+                      ? isDark
+                        ? 'rgba(16,185,129,0.38)'
+                        : '#A7F3D0'
+                      : colors.border,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                    <View
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 11,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: dlRec ? colors.mintDark : colors.surfacePurpleSoft,
+                      }}
+                    >
+                      <Ionicons
+                        name={dlRec ? 'cloud-done-outline' : 'cloud-download-outline'}
+                        size={18}
+                        color={dlRec ? '#FFFFFF' : colors.purple}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: '800' }}>
+                        {dlRec ? 'Saved Offline on Device' : 'Download Subject Offline'}
+                      </Text>
+                      <Text style={{ color: colors.textSecondary, fontSize: 11.5, fontWeight: '600' }}>
+                        {dlRec
+                          ? `${dlRec.lessonIds.length} topics · ${dlRec.sizeKB} KB · Stays until deleted`
+                          : 'Download once from open repo — read anytime without internet'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {dlRec ? (
+                    <AnimatedPressable
+                      onPress={() => {
+                        Alert.alert(
+                          'Delete Offline Notes?',
+                          `Remove ${activeSubject.name} offline notes (${dlRec.sizeKB} KB) from your device? You can re-download anytime.`,
+                          [
+                            { text: 'Cancel', style: 'cancel' },
+                            {
+                              text: 'Delete',
+                              style: 'destructive',
+                              onPress: async () => {
+                                await deleteDownloadedSubject(activeSubject.id);
+                                refreshSavedState();
+                              },
+                            },
+                          ]
+                        );
+                      }}
+                      style={{
+                        paddingHorizontal: 11,
+                        paddingVertical: 7,
+                        borderRadius: 10,
+                        backgroundColor: isDark ? 'rgba(239,68,68,0.22)' : '#FEE2E2',
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                      }}
+                    >
+                      <Ionicons name="trash-outline" size={14} color="#DC2626" />
+                      <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '800' }}>Delete</Text>
+                    </AnimatedPressable>
+                  ) : (
+                    <AnimatedPressable
+                      onPress={async () => {
+                        if (isBusy) return;
+                        setDownloadingId(activeSubject.id);
+                        try {
+                          const res = await downloadSubjectOffline(activeSubject.id, activeSubject.name);
+                          if (res.ok) {
+                            refreshSavedState();
+                            Alert.alert(
+                              'Downloaded for Offline Use',
+                              `${activeSubject.name} (${res.lessonCount} topics, ${res.sizeKB} KB) is now saved on your device.`
+                            );
+                          } else {
+                            Alert.alert('Download Unavailable', res.error || 'Please try again.');
+                          }
+                        } finally {
+                          setDownloadingId(null);
+                        }
+                      }}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        backgroundColor: colors.purple,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
+                    >
+                      {isBusy ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <>
+                          <Ionicons name="download-outline" size={14} color="#FFFFFF" />
+                          <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800' }}>Download</Text>
+                        </>
+                      )}
+                    </AnimatedPressable>
+                  )}
+                </View>
+              );
+            })()}
 
             <View
               style={[
