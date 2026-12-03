@@ -423,6 +423,63 @@ export default function HomeScreen() {
             onPress={() => router.push('/groups' as never)}
           />
 
+          {/* Molly Practical Lab & Teacher Studio Entry Row */}
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <AnimatedPressable
+              onPress={() => router.push('/tools/practical-lab' as never)}
+              scaleTo={0.98}
+              style={[
+                styles.continueCard,
+                {
+                  flex: 1,
+                  flexDirection: 'column',
+                  alignItems: 'flex-start',
+                  gap: 6,
+                  backgroundColor: isDark ? 'rgba(2,132,199,0.16)' : '#EFF6FF',
+                  borderColor: isDark ? 'rgba(56,189,248,0.35)' : '#BFDBFE',
+                  shadowColor: colors.shadowColor,
+                },
+              ]}
+            >
+              <View style={[styles.tagPill, { backgroundColor: '#0284C7' }]}>
+                <Text style={[styles.tagText, { color: '#FFFFFF' }]}>2D / 3D LAB</Text>
+              </View>
+              <Text style={[styles.continueTitle, { color: colors.text, fontSize: 15 }]}>
+                Molly Practical Lab
+              </Text>
+              <Text style={[styles.continueSub, { color: colors.textSecondary, fontSize: 12 }]} numberOfLines={2}>
+                Upload lab manuals, run 3D pendulum & 2D sims, tables & graphs
+              </Text>
+            </AnimatedPressable>
+
+            <AnimatedPressable
+              onPress={() => router.push('/tools/teacher-studio' as never)}
+              scaleTo={0.98}
+              style={[
+                styles.continueCard,
+                {
+                  flex: 1,
+                  flexDirection: 'column',
+                  alignItems: 'flex-start',
+                  gap: 6,
+                  backgroundColor: isDark ? 'rgba(124,58,237,0.16)' : '#F5F3FF',
+                  borderColor: isDark ? 'rgba(167,139,250,0.35)' : '#DDD6FE',
+                  shadowColor: colors.shadowColor,
+                },
+              ]}
+            >
+              <View style={[styles.tagPill, { backgroundColor: colors.purple }]}>
+                <Text style={[styles.tagText, { color: '#FFFFFF' }]}>FOR TEACHERS</Text>
+              </View>
+              <Text style={[styles.continueTitle, { color: colors.text, fontSize: 15 }]}>
+                Teacher Studio
+              </Text>
+              <Text style={[styles.continueSub, { color: colors.textSecondary, fontSize: 12 }]} numberOfLines={2}>
+                Multi-source notes, Scheme of Work & Exam Paper Generator
+              </Text>
+            </AnimatedPressable>
+          </View>
+
           {/* Continue Learning Module (real next recommended lesson) */}
           {recommended && (
             <AnimatedPressable

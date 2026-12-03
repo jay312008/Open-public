@@ -975,6 +975,217 @@ FORMATTING & ORGANIZATION RULES (CRITICAL — ESPECIALLY FOR MATH, PHYSICS & CHE
       return;
     }
 
+    if (route === 'practical-lab/analyze') {
+      const subject = String(body.subject ?? 'Physics');
+      const level = String(body.level ?? 'O-Level');
+      const promptText = String(body.promptText ?? '').trim();
+      const imageBase64 = typeof body.imageBase64 === 'string' && body.imageBase64.length > 40 ? body.imageBase64 : '';
+
+      const sysMsg = `You are Molly, a senior Cameroon GCE ${level} practical laboratory teacher.
+Analyze the student's practical manual question or uploaded photograph carefully.
+RULES:
+1. NEVER use raw LaTeX backslashes (no \\frac, \\sqrt, no $ signs) and NEVER use ** markdown. Use clean Unicode (×, ÷, ², ³, √, ±, θ, π, →).
+2. NEVER invent unreadable instructions or fabricate student observations. If an image is unclear, set "unclearWarning" explaining what to re-photograph.
+3. Return ONLY raw valid JSON matching this schema:
+{
+  "experimentTitle": string,
+  "subject": string,
+  "objective": string,
+  "apparatus": [{ "name": string, "purpose": string }],
+  "procedure": string[],
+  "tableSpec": { "mode": "pendulum_t2_vs_l" | "generic_y_vs_x", "xLabel": string, "yRawLabel": string, "yPlotLabel": string },
+  "precautions": string[],
+  "sourcesOfError": string[],
+  "guidedQuestions": [{ "question": string, "hint": string, "modelGuidance": string }],
+  "unclearWarning": string
+}`;
+
+      const userContent: unknown = imageBase64
+        ? [
+            {
+              type: 'text',
+              text: `Subject: ${subject} (${level}). Student notes/question: ${promptText || 'Analyze this uploaded practical manual page and guide me step-by-step.'}`,
+            },
+            {
+              type: 'image_url',
+              image_url: { url: imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}` },
+            },
+          ]
+        : `Subject: ${subject} (${level}). Practical question / manual text:\n${promptText || 'Simple Pendulum experiment to determine acceleration due to gravity g.'}`;
+
+      const reply = await callNvidia(
+        [
+          { role: 'system', content: sysMsg },
+          { role: 'user', content: userContent as string },
+        ],
+        2400,
+        true
+      );
+      const cleaned = reply.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+      const firstB = cleaned.indexOf('{');
+      const lastB = cleaned.lastIndexOf('}');
+      const slice = firstB >= 0 && lastB > firstB ? cleaned.slice(firstB, lastB + 1) : cleaned;
+      res.status(200).json(JSON.parse(slice.replace(/,\s*([}\]])/g, '$1')));
+      return;
+    }
+
+    if (route === 'teacher-studio/synthesize') {
+      const subject = String(body.subject ?? 'Physics');
+      const level = String(body.level ?? 'O-Level');
+      const topic = String(body.topic ?? 'Core Topic');
+      const sources = Array.isArray(body.sources) ? body.sources.slice(0, 6) : [];
+      const profile = (body.teachingProfile && typeof body.teachingProfile === 'object' ? body.teachingProfile : {}) as Record<string, unknown>;
+      const specialInstructions = String(body.specialInstructions ?? '').trim();
+
+      const sourceSummary = sources
+        .map(
+          (s: Record<string, unknown>, idx: number) =>
+            `[Source ${idx + 1}: ${String(s.title ?? 'Uploaded Source')}]\n${String(s.content ?? '').slice(0, 2200)}`
+        )
+        .join('\n\n');
+
+      const sysMsg = `You are LearnyMol Teacher Studio — an expert Cameroon GCE ${level} ${subject} curriculum author synthesizing multi-source teaching notes for a classroom teacher.
+STRICT RULES:
+1. NEVER use raw LaTeX backslashes or ** markdown. Use clean Unicode math symbols (×, ÷, ², ³, √, ±, θ, π, →).
+2. Follow the teacher's saved Teaching Profile strictly:
+   - Intro style: ${String(profile.introStyle ?? 'Engaging real-world hook')}
+   - Depth: ${String(profile.depth ?? 'Comprehensive classroom-ready')}
+   - Language level: ${String(profile.languageLevel ?? 'Clear student-accessible')}
+   - Worked examples requested: ${Number(profile.examplesCount ?? 2)}
+   - Include step-by-step math: ${profile.includeWorkedSteps !== false ? 'YES' : 'NO'}
+   - Include exam questions: ${profile.includeExamQuestions !== false ? 'YES' : 'NO'}
+   - Custom preference: ${String(profile.customInstructions ?? 'None')}
+3. Synthesize ALL uploaded sources together (combine complementary definitions, remove repetition, NEVER copy copyrighted textbook passages verbatim, and explicitly list any contradictions in "conflicts").
+4. Retain source traceability on every section via "sourceRef" (e.g. "Source 1 & Source 2" or "Teacher-provided + Curriculum synthesis").
+5. Return ONLY raw valid JSON matching this schema:
+{
+  "title": string,
+  "introduction": string,
+  "objectives": string[],
+  "keyTerms": [{ "term": string, "definition": string }],
+  "sections": [{ "id": string, "heading": string, "body": string, "sourceRef": string, "diagramHint": string }],
+  "conflicts": [{ "topic": string, "detail": string }],
+  "workedExamples": [{ "title": string, "solution": string }],
+  "examQuestions": [{ "question": string, "marks": number, "markingScheme": string }],
+  "conclusion": string
+}`;
+
+      const reply = await callNvidia(
+        [
+          { role: 'system', content: sysMsg },
+          {
+            role: 'user',
+            content: `Topic: ${topic} (${level} ${subject})\n${specialInstructions ? `Special Project Instructions: ${specialInstructions}\n` : ''}\nUploaded Teacher Sources:\n${sourceSummary || 'No text excerpt provided — synthesize comprehensive original GCE classroom notes.'}`,
+          },
+        ],
+        3400,
+        true
+      );
+      const cleaned = reply.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+      const firstB = cleaned.indexOf('{');
+      const lastB = cleaned.lastIndexOf('}');
+      const slice = firstB >= 0 && lastB > firstB ? cleaned.slice(firstB, lastB + 1) : cleaned;
+      res.status(200).json(JSON.parse(slice.replace(/,\s*([}\]])/g, '$1')));
+      return;
+    }
+
+    if (route === 'teacher-studio/scheme-of-work') {
+      const subject = String(body.subject ?? 'Physics');
+      const level = String(body.level ?? 'O-Level');
+      const term = String(body.term ?? 'Term 1');
+      const totalWeeks = Math.min(16, Math.max(4, Number(body.weeks ?? 10)));
+      const lessonsPerWeek = Math.min(8, Math.max(1, Number(body.lessonsPerWeek ?? 4)));
+      const syllabusText = String(body.syllabusText ?? '').trim();
+
+      const reply = await callNvidia(
+        [
+          {
+            role: 'system',
+            content: `You are a senior Cameroon GCE ${level} ${subject} Head of Department creating an editable, realistic Scheme of Work.
+Do NOT invent fake official exam board codes. Organize topics logically with progressive pacing, practical lab sessions, and revision/assessment weeks.
+NEVER use raw LaTeX or ** markdown.
+Return ONLY raw valid JSON:
+{
+  "title": string,
+  "term": string,
+  "weeks": [
+    {
+      "week": number,
+      "topic": string,
+      "subtopics": string[],
+      "objectives": string[],
+      "activities": string[],
+      "resources": string[],
+      "assessment": string
+    }
+  ]
+}`,
+          },
+          {
+            role: 'user',
+            content: `Build a ${totalWeeks}-week Scheme of Work for ${level} ${subject} (${term}, ${lessonsPerWeek} lessons/week).\n${syllabusText ? `Teacher-provided syllabus / topics:\n${syllabusText.slice(0, 2800)}` : 'Use standard GCE syllabus progression and include a practical session and revision/test week.'}`,
+          },
+        ],
+        2800,
+        true
+      );
+      const cleaned = reply.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+      const firstB = cleaned.indexOf('{');
+      const lastB = cleaned.lastIndexOf('}');
+      const slice = firstB >= 0 && lastB > firstB ? cleaned.slice(firstB, lastB + 1) : cleaned;
+      res.status(200).json(JSON.parse(slice.replace(/,\s*([}\]])/g, '$1')));
+      return;
+    }
+
+    if (route === 'teacher-studio/exam-generator') {
+      const subject = String(body.subject ?? 'Physics');
+      const level = String(body.level ?? 'O-Level');
+      const topic = String(body.topic ?? 'Core Syllabus');
+      const examFormat = String(body.examFormat ?? 'Structured');
+      const difficulty = String(body.difficulty ?? 'Standard GCE');
+      const count = Math.min(15, Math.max(3, Number(body.count ?? 6)));
+
+      const reply = await callNvidia(
+        [
+          {
+            role: 'system',
+            content: `You are an experienced Cameroon GCE ${level} ${subject} examiner generating an editable examination paper, marking scheme, and model answers.
+NEVER use raw LaTeX backslashes or ** markdown. Use clean Unicode math symbols (×, ÷, ², ³, √, ±, θ, π, →).
+Return ONLY raw valid JSON:
+{
+  "paperTitle": string,
+  "instructions": string,
+  "totalMarks": number,
+  "reviewNotice": "Review marking scheme before official assessment use.",
+  "questions": [
+    {
+      "number": number,
+      "type": string,
+      "prompt": string,
+      "options": string[],
+      "marks": number,
+      "markingScheme": string,
+      "modelAnswer": string
+    }
+  ]
+}`,
+          },
+          {
+            role: 'user',
+            content: `Generate ${count} ${difficulty} ${examFormat} questions for ${level} ${subject} on "${topic}", complete with mark allocations, marking scheme points, and model answers.`,
+          },
+        ],
+        3000,
+        true
+      );
+      const cleaned = reply.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+      const firstB = cleaned.indexOf('{');
+      const lastB = cleaned.lastIndexOf('}');
+      const slice = firstB >= 0 && lastB > firstB ? cleaned.slice(firstB, lastB + 1) : cleaned;
+      res.status(200).json(JSON.parse(slice.replace(/,\s*([}\]])/g, '$1')));
+      return;
+    }
+
     const reply = await callNvidia([
       {
         role: 'system',
