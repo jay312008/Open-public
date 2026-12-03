@@ -12,10 +12,12 @@ import { StudentAvatar } from '@/components/StudentAvatar';
 import { ProfileSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
+import { RankBadgeEmblem } from '@/components/RankBadgeEmblem';
+import { getRankProgress } from '@/data/rankSystem';
 
 export default function ProfileScreen() {
   const { colors, reducedMotion } = useTheme();
-  const { hydrated, profile, journeyPlan, badges, publicStudents, toggleFollowUser, conversations } = useApp();
+  const { hydrated, profile, journeyPlan, badges, publicStudents, toggleFollowUser, conversations, completedLessonIds } = useApp();
   const router = useRouter();
 
   const [socialModal, setSocialModal] = useState<'followers' | 'following' | null>(null);
@@ -147,6 +149,42 @@ export default function ProfileScreen() {
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </AnimatedPressable>
+
+          {/* Live 30-Tier Academic Rank Banner (taps into Leaderboard & All 30 Ranks) */}
+          {(() => {
+            const rankInfo = getRankProgress(profile.xp, completedLessonIds.length);
+            return (
+              <AnimatedPressable
+                onPress={() => router.push('/leaderboard')}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 12,
+                  backgroundColor: colors.surface,
+                  borderColor: rankInfo.current.primaryColor,
+                  borderWidth: 1.5,
+                  borderRadius: 20,
+                  padding: 13,
+                }}
+              >
+                <RankBadgeEmblem rank={rankInfo.current} size={52} />
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text style={{ color: rankInfo.current.primaryColor, fontSize: 10.5, fontWeight: '900' }}>
+                    {rankInfo.current.league.toUpperCase()} LEAGUE · RANK {rankInfo.current.level} OF 30
+                  </Text>
+                  <Text style={{ color: colors.text, fontSize: 16, fontWeight: '900' }}>
+                    {rankInfo.current.name}
+                  </Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 11.5, fontWeight: '600' }} numberOfLines={1}>
+                    {rankInfo.next
+                      ? `Next: ${rankInfo.next.name} (${rankInfo.overallPct}% milestone)`
+                      : 'Maximum Rank Achieved!'}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+              </AnimatedPressable>
+            );
+          })()}
 
           {/* 4 Stat Cards */}
           <View style={styles.statsGrid}>

@@ -24,6 +24,7 @@ import { ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
 import { CodeSandboxModal } from '@/components/visuals/CodeSandboxModal';
 import { PracticeWorkspaceModal } from '@/components/teaching/PracticeWorkspaceModal';
 import { TeacherPersonaPickerModal } from '@/components/teaching/TeacherPersonaPickerModal';
+import { ScientificCalculatorModal } from '@/components/FloatingCalculator';
 import { BoardStepSkeleton, LiveBoardSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
@@ -226,6 +227,8 @@ export default function LiveTeacherScreen() {
 
   // Live voice & interruption controls
   const [liveInput, setLiveInput] = useState('');
+  const [landscapeAskOpen, setLandscapeAskOpen] = useState(false);
+  const [landscapeCalcOpen, setLandscapeCalcOpen] = useState(false);
   const [answeringLive, setAnsweringLive] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [handsFree, setHandsFree] = useState(false);
@@ -1427,146 +1430,361 @@ export default function LiveTeacherScreen() {
   return (
     <View style={rotatedWebStyle}>
       <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
-        {/* Compact Reference-Style Header */}
-        <View style={[styles.header, isLandscape && { paddingVertical: 4 }]}>
-          <AnimatedPressable
-            onPress={() => router.back()}
-            style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
-            accessibilityLabel="Go back"
-          >
-            <Ionicons name="chevron-back" size={20} color={colors.text} />
-          </AnimatedPressable>
-
-          <View style={styles.headerCenter}>
-            <Text style={[styles.headerTitle, { color: isDark ? '#F8FAFC' : '#5B3232' }]} numberOfLines={1}>
-              {companion.name} Live Board
-            </Text>
-            <View style={styles.livePill}>
-              <Ionicons name="radio" size={11} color="#166534" />
-              <Text style={styles.livePillText}>LIVE</Text>
+        {/* Compact Reference-Style Header (Single Unified Bar in Landscape Tilt Mode!) */}
+        {isLandscape ? (
+          <View style={[styles.header, { paddingVertical: 5, paddingHorizontal: 14, gap: 10 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <AnimatedPressable
+                onPress={() => router.back()}
+                style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
+                accessibilityLabel="Go back"
+              >
+                <Ionicons name="chevron-back" size={19} color={colors.text} />
+              </AnimatedPressable>
+              <Text style={[styles.headerTitle, { color: isDark ? '#F8FAFC' : '#5B3232', fontSize: 16 }]} numberOfLines={1}>
+                {companion.name} Live Board
+              </Text>
+              <View style={styles.livePill}>
+                <Ionicons name="radio" size={11} color="#166534" />
+                <Text style={styles.livePillText}>LIVE</Text>
+              </View>
             </View>
-          </View>
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <AnimatedPressable
-              onPress={toggleTiltMode}
-              style={[
-                styles.circleBtn,
-                { backgroundColor: tiltMode ? colors.coral : isDark ? '#252B3B' : '#FFFFFF' },
-              ]}
-              accessibilityLabel="Toggle Full-Screen Tilt / Landscape Mode"
+            <Text
+              style={{
+                flex: 1,
+                textAlign: 'center',
+                fontSize: 13,
+                fontWeight: '800',
+                color: isDark ? '#E2E8F0' : '#1E1B18',
+              }}
+              numberOfLines={1}
             >
-              <Ionicons
-                name={tiltMode ? 'phone-landscape-outline' : 'phone-portrait-outline'}
-                size={18}
-                color={tiltMode ? '#FFFFFF' : colors.text}
-              />
-            </AnimatedPressable>
-            <AnimatedPressable
-              onPress={() => setPersonaPickerOpen(true)}
-              style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
-              accessibilityLabel="Switch AI Teacher Persona"
-            >
-              <Ionicons name="settings-outline" size={18} color={colors.text} />
-            </AnimatedPressable>
-          </View>
-        </View>
-
-        {/* Step Progress Row */}
-        <View style={[styles.progressWrap, isLandscape && { paddingBottom: 4 }]}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#E2E8F0' : '#4A2C2A', flex: 1 }} numberOfLines={1}>
               {steps.length > 0
                 ? `Step ${displayStepNum} of ${totalSteps}: ${activeStepLabel}`
                 : topic
                   ? `Topic: ${topic}`
-                  : 'Hold any step (2s) to ask by voice'}
+                  : 'Hold any step to ask by voice'}
             </Text>
-            <View style={{ flexDirection: 'row', gap: 4 }}>
+
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
               {[0.75, 1.0, 1.25, 1.5].map((s) => (
                 <AnimatedPressable
                   key={s}
                   onPress={() => handleSpeedChange(s)}
                   style={{
-                    paddingHorizontal: 6,
-                    paddingVertical: 2.5,
-                    borderRadius: 6,
+                    paddingHorizontal: 7,
+                    paddingVertical: 4,
+                    borderRadius: 8,
                     backgroundColor: speed === s ? colors.coral : 'transparent',
                   }}
                 >
-                  <Text style={{ fontSize: 10.5, fontWeight: '800', color: speed === s ? '#FFFFFF' : colors.textSecondary }}>
+                  <Text
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: '800',
+                      color: speed === s ? '#FFFFFF' : colors.textSecondary,
+                    }}
+                  >
                     {s}x
                   </Text>
                 </AnimatedPressable>
               ))}
+              <AnimatedPressable
+                onPress={toggleTiltMode}
+                style={[
+                  styles.circleBtn,
+                  { backgroundColor: isDark ? '#252B3B' : '#FFFFFF', marginLeft: 4 },
+                ]}
+                accessibilityLabel="Exit Landscape Tilt Mode"
+              >
+                <Ionicons name="phone-landscape-outline" size={18} color={colors.text} />
+              </AnimatedPressable>
+              <AnimatedPressable
+                onPress={() => setPersonaPickerOpen(true)}
+                style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
+                accessibilityLabel="Teacher Settings & Persona"
+              >
+                <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
+              </AnimatedPressable>
             </View>
           </View>
-          <View style={[styles.progressTrack, { backgroundColor: isDark ? '#2A3040' : '#FFFFFF' }]}>
-            <View style={[styles.progressFill, { width: `${progressPct}%`, backgroundColor: '#F26B7A' }]} />
-          </View>
-        </View>
+        ) : (
+          <>
+            <View style={styles.header}>
+              <AnimatedPressable
+                onPress={() => router.back()}
+                style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
+                accessibilityLabel="Go back"
+              >
+                <Ionicons name="chevron-back" size={20} color={colors.text} />
+              </AnimatedPressable>
 
-        {/* Responsive Main Area: Portrait vs Landscape (in Landscape, Voice & Ask controls dock cleanly on the RIGHT SIDE!) */}
+              <View style={styles.headerCenter}>
+                <Text style={[styles.headerTitle, { color: isDark ? '#F8FAFC' : '#5B3232' }]} numberOfLines={1}>
+                  {companion.name} Live Board
+                </Text>
+                <View style={styles.livePill}>
+                  <Ionicons name="radio" size={11} color="#166534" />
+                  <Text style={styles.livePillText}>LIVE</Text>
+                </View>
+              </View>
+
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <AnimatedPressable
+                  onPress={toggleTiltMode}
+                  style={[
+                    styles.circleBtn,
+                    { backgroundColor: tiltMode ? colors.coral : isDark ? '#252B3B' : '#FFFFFF' },
+                  ]}
+                  accessibilityLabel="Toggle Full-Screen Tilt / Landscape Mode"
+                >
+                  <Ionicons
+                    name={tiltMode ? 'phone-landscape-outline' : 'phone-portrait-outline'}
+                    size={18}
+                    color={tiltMode ? '#FFFFFF' : colors.text}
+                  />
+                </AnimatedPressable>
+                <AnimatedPressable
+                  onPress={() => setPersonaPickerOpen(true)}
+                  style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
+                  accessibilityLabel="Switch AI Teacher Persona"
+                >
+                  <Ionicons name="settings-outline" size={18} color={colors.text} />
+                </AnimatedPressable>
+              </View>
+            </View>
+
+            {/* Step Progress Row (Portrait) */}
+            <View style={styles.progressWrap}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#E2E8F0' : '#4A2C2A', flex: 1 }} numberOfLines={1}>
+                  {steps.length > 0
+                    ? `Step ${displayStepNum} of ${totalSteps}: ${activeStepLabel}`
+                    : topic
+                      ? `Topic: ${topic}`
+                      : 'Hold any step (2s) to ask by voice'}
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 4 }}>
+                  {[0.75, 1.0, 1.25, 1.5].map((s) => (
+                    <AnimatedPressable
+                      key={s}
+                      onPress={() => handleSpeedChange(s)}
+                      style={{
+                        paddingHorizontal: 6,
+                        paddingVertical: 2.5,
+                        borderRadius: 6,
+                        backgroundColor: speed === s ? colors.coral : 'transparent',
+                      }}
+                    >
+                      <Text style={{ fontSize: 10.5, fontWeight: '800', color: speed === s ? '#FFFFFF' : colors.textSecondary }}>
+                        {s}x
+                      </Text>
+                    </AnimatedPressable>
+                  ))}
+                </View>
+              </View>
+              <View style={[styles.progressTrack, { backgroundColor: isDark ? '#2A3040' : '#FFFFFF' }]}>
+                <View style={[styles.progressFill, { width: `${progressPct}%`, backgroundColor: '#F26B7A' }]} />
+              </View>
+            </View>
+          </>
+        )}
+
+        {/* Responsive Main Area: Portrait vs Full-Canvas Landscape Tilt Mode */}
         {isLandscape ? (
-          <View style={styles.landscapeBody}>
-            <View style={{ flex: 6.6 }}>{BoardLayer}</View>
-            <View style={{ flex: 3.4, gap: 8, justifyContent: 'space-between', paddingVertical: 2 }}>
-              {SpeechLayer}
+          <View style={[styles.landscapeBody, { paddingHorizontal: 14, paddingBottom: 8, gap: 10 }]}>
+            {/* Wide Graph-Paper Whiteboard Canvas (~90% width) with floating Molly top-right & Calc/+ bottom-right */}
+            <View style={{ flex: 1, position: 'relative' }}>
+              {BoardLayer}
 
-              {/* Side-Docked Voice & Ask Controls for Tilted Landscape Mode */}
-              <View style={{ gap: 8 }}>
-                <View style={[styles.inputPill, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF', minHeight: 40 }]}>
+              {/* Floating Companion Avatar + Speaking Indicator (Top-Right inside Whiteboard) */}
+              <View
+                pointerEvents="box-none"
+                style={{
+                  position: 'absolute',
+                  top: 10,
+                  right: 12,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: '800',
+                    color: isDark ? '#FDBA74' : '#7C3E3E',
+                  }}
+                >
+                  {isSpeaking ? 'Speaking' : isListening ? 'Listening' : companion.name}
+                </Text>
+                <View style={{ alignItems: 'center', gap: 2 }}>
+                  <CompanionAvatar companionId={profile.companionId} size={46} mood={isSpeaking ? 'happy' : 'default'} />
+                  <VoiceWaveIndicator active={isSpeaking} color={colors.coral} />
+                </View>
+              </View>
+
+              {/* Floating Calculator & Practice Board (+) Buttons (Bottom-Right inside Whiteboard) */}
+              <View
+                style={{
+                  position: 'absolute',
+                  bottom: 12,
+                  right: 12,
+                  alignItems: 'center',
+                  gap: 9,
+                }}
+              >
+                <AnimatedPressable
+                  onPress={() => setLandscapeCalcOpen(true)}
+                  style={{
+                    width: 42,
+                    height: 42,
+                    borderRadius: 21,
+                    backgroundColor: '#1E293B',
+                    borderWidth: 2,
+                    borderColor: colors.coral,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    elevation: 4,
+                  }}
+                  accessibilityLabel="Open Scientific Calculator"
+                >
+                  <Ionicons name="calculator" size={19} color="#FFFFFF" />
+                </AnimatedPressable>
+                <AnimatedPressable
+                  onPress={() => setPracticeOpen(true)}
+                  style={{
+                    width: 46,
+                    height: 46,
+                    borderRadius: 23,
+                    backgroundColor: colors.coral,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    elevation: 5,
+                  }}
+                  accessibilityLabel="Open Practice Board"
+                >
+                  <Ionicons name="add" size={26} color="#FFFFFF" />
+                </AnimatedPressable>
+              </View>
+
+              {/* Optional Floating Ask Input Bar (when user taps Keyboard icon on right rail) */}
+              {landscapeAskOpen && (
+                <View
+                  style={[
+                    styles.inputPill,
+                    {
+                      position: 'absolute',
+                      bottom: 12,
+                      left: 14,
+                      right: 72,
+                      backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
+                      borderWidth: 1.5,
+                      borderColor: colors.coral,
+                      minHeight: 42,
+                      elevation: 6,
+                    },
+                  ]}
+                >
                   <TextInput
                     value={liveInput}
                     onChangeText={setLiveInput}
-                    placeholder={isListening ? 'Listening...' : `Ask ${companion.name}...`}
+                    autoFocus
+                    placeholder={`Ask ${companion.name} anything about this lesson...`}
                     placeholderTextColor={colors.textMuted}
-                    style={{ flex: 1, fontSize: 13, color: colors.text }}
-                    onSubmitEditing={() => handleAskLiveQuestion()}
+                    style={{ flex: 1, fontSize: 13.5, color: colors.text }}
+                    onSubmitEditing={() => {
+                      handleAskLiveQuestion();
+                      setLandscapeAskOpen(false);
+                    }}
                   />
-                  <AnimatedPressable onPress={() => handleAskLiveQuestion()} disabled={answeringLive}>
-                    <Ionicons name="send" size={17} color="#8E4A55" />
+                  <AnimatedPressable
+                    onPress={() => {
+                      handleAskLiveQuestion();
+                      setLandscapeAskOpen(false);
+                    }}
+                    disabled={answeringLive}
+                  >
+                    <Ionicons name="send" size={18} color={colors.coral} />
+                  </AnimatedPressable>
+                  <AnimatedPressable onPress={() => setLandscapeAskOpen(false)}>
+                    <Ionicons name="close" size={18} color={colors.textMuted} />
                   </AnimatedPressable>
                 </View>
-
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <AnimatedPressable
-                    onPress={handleVoiceMic}
-                    style={[
-                      styles.sideAction,
-                      {
-                        flex: 1,
-                        backgroundColor: isListening && !handsFree ? colors.coral : '#8E4A55',
-                      },
-                    ]}
-                  >
-                    <Ionicons name={isListening && !handsFree ? 'radio' : 'mic'} size={16} color="#FFFFFF" />
-                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#FFFFFF' }}>
-                      {isListening ? 'Listening' : 'Talk Live'}
-                    </Text>
-                  </AnimatedPressable>
-
-                  <AnimatedPressable
-                    onPress={toggleHandsFree}
-                    style={[
-                      styles.handsFreeBtn,
-                      { backgroundColor: handsFree ? colors.coral : isDark ? '#252B3B' : '#FFFFFF' },
-                    ]}
-                    accessibilityLabel="Toggle hands-free voice interruption"
-                  >
-                    <Ionicons name={handsFree ? 'ear' : 'ear-outline'} size={17} color={handsFree ? '#FFFFFF' : '#8E4A55'} />
-                  </AnimatedPressable>
-
-                  <AnimatedPressable
-                    onPress={() => setCodeSandboxOpen(true)}
-                    style={[styles.handsFreeBtn, { backgroundColor: colors.surfacePurpleSoft }]}
-                    accessibilityLabel="Open Code Lab"
-                  >
-                    <Ionicons name="code-slash" size={16} color={colors.purple} />
-                  </AnimatedPressable>
-                </View>
-              </View>
+              )}
             </View>
+
+            {/* Sleek Right-Side Vertical Action Rail (Mic, Ear / Hands-Free, Keyboard) */}
+            <View
+              style={{
+                width: 48,
+                justifyContent: 'center',
+                alignItems: 'center',
+                gap: 12,
+              }}
+            >
+              <AnimatedPressable
+                onPress={handleVoiceMic}
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 22,
+                  backgroundColor: isListening && !handsFree ? colors.coral : '#8E4A55',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  elevation: 4,
+                }}
+                accessibilityLabel="Talk Live"
+              >
+                <Ionicons name={isListening && !handsFree ? 'radio' : 'mic'} size={20} color="#FFFFFF" />
+              </AnimatedPressable>
+
+              <AnimatedPressable
+                onPress={toggleHandsFree}
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 22,
+                  backgroundColor: handsFree ? colors.coral : isDark ? '#252B3B' : '#FFFFFF',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  elevation: 3,
+                }}
+                accessibilityLabel="Toggle hands-free listening"
+              >
+                <Ionicons
+                  name={handsFree ? 'ear' : 'ear-outline'}
+                  size={20}
+                  color={handsFree ? '#FFFFFF' : '#8E4A55'}
+                />
+              </AnimatedPressable>
+
+              <AnimatedPressable
+                onPress={() => setLandscapeAskOpen((v) => !v)}
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 22,
+                  backgroundColor: landscapeAskOpen ? colors.purple : isDark ? '#252B3B' : '#FFFFFF',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  elevation: 3,
+                }}
+                accessibilityLabel="Type a question"
+              >
+                <Ionicons
+                  name="keypad-outline"
+                  size={19}
+                  color={landscapeAskOpen ? '#FFFFFF' : '#8E4A55'}
+                />
+              </AnimatedPressable>
+            </View>
+
+            <ScientificCalculatorModal
+              visible={landscapeCalcOpen}
+              onClose={() => setLandscapeCalcOpen(false)}
+            />
           </View>
         ) : (
           <>

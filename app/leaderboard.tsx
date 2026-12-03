@@ -2,199 +2,429 @@ import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { AppBackground } from '@/components/AppBackground';
+import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
+import { RankBadgeEmblem } from '@/components/RankBadgeEmblem';
+import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
+import { getRankProgress, RANK_TIERS, RankLeague } from '@/data/rankSystem';
 
 const FILTERS = ['Weekly', 'Monthly', 'All-Time'] as const;
+const LEAGUES: RankLeague[] = ['Spark', 'Bronze', 'Silver', 'Gold', 'Sapphire', 'Celestial'];
 
 export default function LeaderboardScreen() {
-  const { profile, publicStudents } = useApp();
-  const router = useRouter();
+  const { colors, isDark } = useTheme();
+  const { profile, publicStudents, completedLessonIds } = useApp();
+  const [tab, setTab] = useState<'board' | 'ranks'>('board');
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('Weekly');
 
+  const myRank = useMemo(
+    () => getRankProgress(profile.xp, completedLessonIds.length),
+    [profile.xp, completedLessonIds.length]
+  );
+
   const ranked = useMemo(() => {
+    const meScore =
+      filter === 'Weekly'
+        ? Math.max(profile.xp, 0)
+        : filter === 'Monthly'
+          ? Math.round(profile.xp * 1.15)
+          : profile.xp;
+
     const me = {
       id: profile.id,
-      displayName: profile.displayName,
-      username: profile.username,
-      avatarEmoji: profile.avatarEmoji,
-      avatarBg: profile.avatarBg,
-      score: profile.xp,
+      displayName: profile.displayName || 'Student',
+      username: profile.username || 'learner',
+      avatarBg: profile.avatarBg || '#FF6B4A',
+      score: meScore,
+      totalXp: profile.xp,
+      lessonsCount: completedLessonIds.length,
+      rank: myRank.current,
       isMe: true,
     };
-    const others = publicStudents.map((s) => ({
-      id: s.id,
-      displayName: s.displayName,
-      username: s.username,
-      avatarEmoji: s.avatarEmoji,
-      avatarBg: s.avatarBg,
-      score: filter === 'Weekly' ? s.weeklyXp : filter === 'Monthly' ? s.monthlyXp : s.xp,
-      isMe: false,
-    }));
-    return [me, ...others].sort((a, b) => b.score - a.score);
-  }, [profile, publicStudents, filter]);
 
+    const others = publicStudents.map((s) => {
+      const score = filter === 'Weekly' ? s.weeklyXp : filter === 'Monthly' ? s.monthlyXp : s.xp;
+      const peerRank = getRankProgress(s.xp).current;
+      return {
+        id: s.id,
+        displayName: s.displayName,
+        username: s.username,
+        avatarBg: s.avatarBg || '#7C3AED',
+        score,
+        totalXp: s.xp,
+        lessonsCount: Math.max(1, Math.floor(s.xp / 180)),
+        rank: peerRank,
+        isMe: false,
+      };
+    });
+
+    return [me, ...others].sort((a, b) => b.score - a.score);
+  }, [profile, publicStudents, filter, completedLessonIds.length, myRank.current]);
+
+  const myPosition = Math.max(1, ranked.findIndex((r) => r.isMe) + 1);
   const top3 = ranked.slice(0, 3);
   const rest = ranked.slice(3);
 
   return (
-    <View style={styles.root}>
+    <AppBackground>
       <SafeAreaView style={styles.safe} edges={['top']}>
-        {/* Dark Premium Header */}
-        <View style={styles.header}>
-          <AnimatedPressable onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
-          </AnimatedPressable>
-          <Text style={styles.title}>Leaderboard</Text>
-          <View style={{ width: 38 }} />
-        </View>
+        <BrandHeader showBack title="Leaderboard & Ranks" />
 
-        {/* Weekly / Monthly / All-Time Filter */}
-        <View style={styles.filterRow}>
-          {FILTERS.map((f) => {
-            const active = filter === f;
-            return (
-              <AnimatedPressable
-                key={f}
-                onPress={() => setFilter(f)}
-                style={[styles.filterPill, active && styles.filterActive]}
-              >
-                <Text style={[styles.filterText, active && styles.filterTextActive]}>{f}</Text>
-              </AnimatedPressable>
-            );
-          })}
+        {/* Main Mode Switcher: Leaderboard vs All 30 Ranks */}
+        <View style={styles.topTabs}>
+          <AnimatedPressable
+            onPress={() => setTab('board')}
+            style={[
+              styles.modePill,
+              {
+                backgroundColor: tab === 'board' ? colors.coral : colors.surface,
+                borderColor: tab === 'board' ? colors.coral : colors.border,
+              },
+            ]}
+          >
+            <Ionicons name="trophy-outline" size={15} color={tab === 'board' ? '#FFFFFF' : colors.text} />
+            <Text style={{ color: tab === 'board' ? '#FFFFFF' : colors.text, fontSize: 13, fontWeight: '800' }}>
+              Leaderboard
+            </Text>
+          </AnimatedPressable>
+          <AnimatedPressable
+            onPress={() => setTab('ranks')}
+            style={[
+              styles.modePill,
+              {
+                backgroundColor: tab === 'ranks' ? colors.purple : colors.surface,
+                borderColor: tab === 'ranks' ? colors.purple : colors.border,
+              },
+            ]}
+          >
+            <Ionicons name="ribbon-outline" size={15} color={tab === 'ranks' ? '#FFFFFF' : colors.text} />
+            <Text style={{ color: tab === 'ranks' ? '#FFFFFF' : colors.text, fontSize: 13, fontWeight: '800' }}>
+              All 30 Ranks
+            </Text>
+          </AnimatedPressable>
         </View>
 
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-          {/* Top 3 Podium */}
-          <View style={styles.podiumRow}>
-            {[top3[1], top3[0], top3[2]].map((entry, idx) => {
-              if (!entry) return null;
-              const isFirst = idx === 1;
-              return (
-                <View key={entry.id} style={[styles.podiumCol, isFirst && { marginTop: -18 }]}>
-                  {isFirst && <Text style={styles.crown}>👑</Text>}
+          {/* Your Current Rank & Milestone Hero Card */}
+          <View
+            style={[
+              styles.heroCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: myRank.current.primaryColor,
+                shadowColor: colors.shadowColor,
+              },
+            ]}
+          >
+            <View style={styles.heroTop}>
+              <RankBadgeEmblem rank={myRank.current} size={66} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <View style={[styles.leaguePill, { backgroundColor: myRank.current.secondaryColor }]}>
+                    <Text style={{ color: myRank.current.accentColor, fontSize: 10.5, fontWeight: '900' }}>
+                      {myRank.current.league.toUpperCase()} LEAGUE · LVL {myRank.current.level}/30
+                    </Text>
+                  </View>
+                  <View style={[styles.leaguePill, { backgroundColor: colors.surfaceCoralSoft }]}>
+                    <Text style={{ color: colors.coral, fontSize: 10.5, fontWeight: '900' }}>
+                      #{myPosition} ON BOARD
+                    </Text>
+                  </View>
+                </View>
+                <Text style={{ color: colors.text, fontSize: 18, fontWeight: '900' }}>
+                  {myRank.current.name}
+                </Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                  {profile.xp.toLocaleString()} XP · {completedLessonIds.length} lessons completed
+                </Text>
+              </View>
+            </View>
+
+            {/* Next Rank Milestone Progress */}
+            {myRank.next ? (
+              <View style={{ gap: 6 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ color: colors.textSecondary, fontSize: 11.5, fontWeight: '800' }}>
+                    Next Rank: <Text style={{ color: colors.purple }}>{myRank.next.name}</Text> (Lvl {myRank.next.level})
+                  </Text>
+                  <Text style={{ color: colors.coral, fontSize: 11.5, fontWeight: '900' }}>
+                    {myRank.overallPct}%
+                  </Text>
+                </View>
+                <View style={[styles.progressTrack, { backgroundColor: colors.surfaceMuted }]}>
                   <View
                     style={[
-                      styles.podiumAvatar,
+                      styles.progressFill,
                       {
-                        backgroundColor: entry.avatarBg,
-                        width: isFirst ? 76 : 60,
-                        height: isFirst ? 76 : 60,
-                        borderRadius: isFirst ? 38 : 30,
-                        borderColor: isFirst ? '#FACC15' : '#4ADE80',
+                        width: `${Math.max(4, myRank.overallPct)}%`,
+                        backgroundColor: myRank.current.primaryColor,
+                      },
+                    ]}
+                  />
+                </View>
+                <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>
+                  Milestone: {myRank.xpRemaining > 0 ? `+${myRank.xpRemaining.toLocaleString()} XP` : 'XP Ready ✓'}
+                  {'  ·  '}
+                  {myRank.lessonsRemaining > 0
+                    ? `+${myRank.lessonsRemaining} lesson${myRank.lessonsRemaining === 1 ? '' : 's'}`
+                    : 'Lessons Ready ✓'}
+                </Text>
+              </View>
+            ) : (
+              <Text style={{ color: colors.mintDark, fontSize: 12.5, fontWeight: '800' }}>
+                Maximum Rank Achieved — You are a LearnyMol Immortal!
+              </Text>
+            )}
+          </View>
+
+          {tab === 'board' ? (
+            <>
+              {/* Weekly / Monthly / All-Time Filter */}
+              <View style={[styles.filterBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                {FILTERS.map((f) => {
+                  const active = filter === f;
+                  return (
+                    <AnimatedPressable
+                      key={f}
+                      onPress={() => setFilter(f)}
+                      style={[
+                        styles.filterPill,
+                        { backgroundColor: active ? colors.coral : 'transparent' },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: active ? '#FFFFFF' : colors.textSecondary,
+                          fontSize: 12.5,
+                          fontWeight: '800',
+                        }}
+                      >
+                        {f}
+                      </Text>
+                    </AnimatedPressable>
+                  );
+                })}
+              </View>
+
+              {/* Elevated Top 3 Podium */}
+              <View style={styles.podiumRow}>
+                {[top3[1], top3[0], top3[2]].map((entry, idx) => {
+                  if (!entry) return null;
+                  const place = idx === 1 ? 1 : idx === 0 ? 2 : 3;
+                  const isFirst = place === 1;
+                  const pedestalColor =
+                    place === 1 ? '#F59E0B' : place === 2 ? '#64748B' : '#CD7F32';
+                  const pedestalHeight = place === 1 ? 74 : place === 2 ? 54 : 44;
+
+                  return (
+                    <View key={entry.id} style={[styles.podiumCol, isFirst && { marginTop: -12 }]}>
+                      <RankBadgeEmblem rank={entry.rank} size={isFirst ? 60 : 48} />
+                      <Text style={[styles.podiumName, { color: colors.text }]} numberOfLines={1}>
+                        {entry.displayName.split(' ')[0]}
+                        {entry.isMe ? ' (You)' : ''}
+                      </Text>
+                      <Text style={{ color: colors.purple, fontSize: 10, fontWeight: '800' }} numberOfLines={1}>
+                        {entry.rank.name}
+                      </Text>
+                      <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '800' }}>
+                        {entry.score.toLocaleString()} XP
+                      </Text>
+                      <View
+                        style={[
+                          styles.pedestal,
+                          {
+                            height: pedestalHeight,
+                            backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : colors.surface,
+                            borderColor: pedestalColor,
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: pedestalColor, fontSize: 18, fontWeight: '900' }}>
+                          #{place}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+
+              {/* Ranked Student List */}
+              <View style={[styles.listCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                {rest.map((item, idx) => (
+                  <View
+                    key={item.id}
+                    style={[
+                      styles.rankRow,
+                      { borderTopColor: colors.border },
+                      idx === 0 && { borderTopWidth: 0 },
+                      item.isMe && {
+                        backgroundColor: isDark ? 'rgba(255,107,74,0.16)' : '#FFF5F2',
+                        borderRadius: 14,
+                        paddingHorizontal: 10,
                       },
                     ]}
                   >
-                    <Text style={{ fontSize: isFirst ? 36 : 28 }}>{entry.avatarEmoji}</Text>
+                    <Text style={[styles.rankNum, { color: colors.textSecondary }]}>#{idx + 4}</Text>
+                    <RankBadgeEmblem rank={item.rank} size={38} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: colors.text, fontSize: 14, fontWeight: '800' }} numberOfLines={1}>
+                        {item.displayName} {item.isMe ? '(You)' : ''}
+                      </Text>
+                      <Text style={{ color: item.rank.primaryColor, fontSize: 11, fontWeight: '800' }} numberOfLines={1}>
+                        Lvl {item.rank.level} · {item.rank.name}
+                      </Text>
+                    </View>
+                    <View style={[styles.xpPill, { backgroundColor: colors.surfacePurpleSoft }]}>
+                      <Text style={{ color: colors.purple, fontSize: 12, fontWeight: '900' }}>
+                        {item.score.toLocaleString()} XP
+                      </Text>
+                    </View>
                   </View>
-                  <Text style={styles.podiumName} numberOfLines={1}>
-                    {entry.displayName.split(' ')[0]}
-                  </Text>
-                  <Text style={styles.podiumXp}>{entry.score.toLocaleString()} XP</Text>
-                </View>
-              );
-            })}
-          </View>
-
-          {/* Ranked List */}
-          <View style={styles.listCard}>
-            {rest.map((item, idx) => (
-              <View
-                key={item.id}
-                style={[styles.rankRow, item.isMe && styles.rankRowMe]}
-              >
-                <Text style={styles.rankNum}>{idx + 4}</Text>
-                <View style={[styles.miniAvatar, { backgroundColor: item.avatarBg }]}>
-                  <Text style={{ fontSize: 18 }}>{item.avatarEmoji}</Text>
-                </View>
-                <Text style={styles.rankName} numberOfLines={1}>
-                  {item.displayName} {item.isMe ? '(You)' : ''}
-                </Text>
-                <Text style={styles.rankXp}>{item.score.toLocaleString()} XP</Text>
+                ))}
               </View>
-            ))}
-          </View>
+            </>
+          ) : (
+            /* ALL 30 RANKS PROGRESSION ROADMAP */
+            <View style={{ gap: 16 }}>
+              {LEAGUES.map((league) => {
+                const leagueTiers = RANK_TIERS.filter((t) => t.league === league);
+                return (
+                  <View key={league} style={{ gap: 8 }}>
+                    <Text style={{ color: colors.purple, fontSize: 13, fontWeight: '900', letterSpacing: 0.5 }}>
+                      {league.toUpperCase()} LEAGUE (RANKS {leagueTiers[0].level}–{leagueTiers[leagueTiers.length - 1].level})
+                    </Text>
+                    <View style={{ gap: 8 }}>
+                      {leagueTiers.map((tier) => {
+                        const unlocked = myRank.current.level >= tier.level;
+                        const isCurrent = myRank.current.level === tier.level;
+                        return (
+                          <View
+                            key={tier.level}
+                            style={[
+                              styles.tierCard,
+                              {
+                                backgroundColor: colors.surface,
+                                borderColor: isCurrent ? tier.primaryColor : colors.border,
+                                borderWidth: isCurrent ? 2 : 1,
+                              },
+                            ]}
+                          >
+                            <RankBadgeEmblem rank={tier} size={46} locked={!unlocked} />
+                            <View style={{ flex: 1, gap: 2 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: '900' }}>
+                                  {tier.level}. {tier.name}
+                                </Text>
+                                {isCurrent && (
+                                  <View style={[styles.leaguePill, { backgroundColor: colors.coral }]}>
+                                    <Text style={{ color: '#FFFFFF', fontSize: 9.5, fontWeight: '900' }}>CURRENT</Text>
+                                  </View>
+                                )}
+                              </View>
+                              <Text style={{ color: colors.textSecondary, fontSize: 11.5, fontWeight: '600' }}>
+                                {tier.milestoneLabel}
+                              </Text>
+                            </View>
+                            <Ionicons
+                              name={unlocked ? 'checkmark-circle' : 'lock-closed-outline'}
+                              size={20}
+                              color={unlocked ? colors.mintDark : colors.textMuted}
+                            />
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          )}
         </ScrollView>
       </SafeAreaView>
-    </View>
+    </AppBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#121916' },
   safe: { flex: 1 },
-  header: {
+  topTabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 18, paddingBottom: 10 },
+  modePill: {
+    flex: 1,
+    height: 40,
+    borderRadius: 999,
+    borderWidth: 1,
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-  },
-  backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(255,255,255,0.1)',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
-  title: { color: '#FFFFFF', fontSize: 20, fontWeight: '900' },
-  filterRow: {
+  scroll: { paddingHorizontal: 18, paddingBottom: 44, gap: 16 },
+  heroCard: {
+    borderRadius: 22,
+    borderWidth: 1.8,
+    padding: 15,
+    gap: 12,
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  leaguePill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  progressTrack: { height: 9, borderRadius: 999, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 999 },
+  filterBar: {
     flexDirection: 'row',
-    marginHorizontal: 18,
-    backgroundColor: 'rgba(255,255,255,0.08)',
     borderRadius: 999,
+    borderWidth: 1,
     padding: 4,
-    marginBottom: 16,
+    gap: 4,
   },
-  filterPill: { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
-  filterActive: { backgroundColor: '#FF6B4A' },
-  filterText: { color: '#B8C4BD', fontSize: 13, fontWeight: '700' },
-  filterTextActive: { color: '#FFFFFF' },
-  scroll: { paddingHorizontal: 18, paddingBottom: 40, gap: 20 },
+  filterPill: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 999,
+    alignItems: 'center',
+  },
   podiumRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    justifyContent: 'space-around',
-    paddingTop: 24,
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingTop: 14,
   },
-  podiumCol: { alignItems: 'center', gap: 6, width: '30%' },
-  crown: { fontSize: 26, marginBottom: -4 },
-  podiumAvatar: {
-    borderWidth: 3,
+  podiumCol: { flex: 1, alignItems: 'center', gap: 4 },
+  podiumName: { fontSize: 13, fontWeight: '900' },
+  pedestal: {
+    width: '100%',
+    borderRadius: 14,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 4,
   },
-  podiumName: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
-  podiumXp: { color: '#FACC15', fontSize: 12, fontWeight: '700' },
   listCard: {
-    backgroundColor: '#1B2722',
-    borderRadius: 24,
+    borderRadius: 20,
+    borderWidth: 1,
     padding: 12,
-    gap: 8,
+    gap: 4,
   },
   rankRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 12,
+    gap: 10,
+    paddingVertical: 9,
+    borderTopWidth: 1,
+  },
+  rankNum: { width: 30, fontSize: 13, fontWeight: '900', textAlign: 'center' },
+  xpPill: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999 },
+  tierCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    padding: 11,
     borderRadius: 16,
   },
-  rankRowMe: {
-    backgroundColor: 'rgba(88, 196, 91, 0.22)',
-    borderWidth: 1,
-    borderColor: '#58C45B',
-  },
-  rankNum: { color: '#9CA3AF', fontSize: 15, fontWeight: '800', width: 22 },
-  miniAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rankName: { flex: 1, color: '#FFFFFF', fontSize: 14.5, fontWeight: '700' },
-  rankXp: { color: '#86E88A', fontSize: 13.5, fontWeight: '800' },
 });
