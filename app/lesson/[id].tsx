@@ -28,6 +28,7 @@ import {
   generateFlashcardsAPI,
   gradeEssayAnswerAPI,
 } from '@/lib/aiGateway';
+import { formatMathText } from '@/lib/formatMathText';
 
 const CARDS_KEY_PREFIX = '@learnymol_flashcards_v1:';
 
@@ -424,19 +425,53 @@ export default function LessonViewerScreen() {
               )}
 
               {/* Open, Spacious Digital Textbook Flow (no cramped boxes around every paragraph!) */}
-              {aiNoteBlocks.map((block, bIdx) => (
+              {aiNoteBlocks.map((block, bIdx) => {
+                const visibleSections = (Array.isArray(block.sections) ? block.sections : [])
+                  .map((sec) => ({
+                    heading: formatMathText(String(sec?.heading ?? '')).trim(),
+                    lines: formatMathText(String(sec?.body ?? ''))
+                      .replace(/^#+\s*/gm, '')
+                      .split(/\n+/)
+                      .map((l) => l.trim())
+                      .filter(Boolean),
+                  }))
+                  .filter((sec) => sec.lines.length > 0);
+
+                return (
                 <View key={bIdx} style={{ gap: 16 }}>
                   {bIdx > 0 && (
                     <View style={[styles.partDivider, { borderTopColor: colors.border }]}>
                       <Text style={{ color: colors.purple, fontSize: 12, fontWeight: '900', letterSpacing: 0.6 }}>
-                        CONTINUATION — PART {bIdx + 1}: {block.title.toUpperCase()}
+                        CONTINUATION — PART {bIdx + 1}: {formatMathText(block.title).toUpperCase()}
                       </Text>
                     </View>
                   )}
 
+                  {block.referenceSource ? (
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        alignSelf: 'flex-start',
+                        gap: 6,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 999,
+                        backgroundColor: isDark ? 'rgba(16,185,129,0.16)' : '#ECFDF5',
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(16,185,129,0.35)' : '#A7F3D0',
+                      }}
+                    >
+                      <Ionicons name="globe-outline" size={13} color={colors.mintDark} />
+                      <Text style={{ color: colors.mintDark, fontSize: 11.5, fontWeight: '800' }}>
+                        Source: {block.referenceSource}
+                      </Text>
+                    </View>
+                  ) : null}
+
                   {block.introduction ? (
                     <Text style={{ color: colors.text, fontSize: fs(16), lineHeight: fs(26) }}>
-                      {block.introduction}
+                      {formatMathText(block.introduction)}
                     </Text>
                   ) : null}
 
@@ -447,7 +482,7 @@ export default function LessonViewerScreen() {
                       </Text>
                       {block.objectives.map((obj, idx) => (
                         <Text key={idx} style={{ color: colors.text, fontSize: fs(15), lineHeight: fs(23) }}>
-                          • {obj}
+                          • {formatMathText(obj)}
                         </Text>
                       ))}
                     </View>
@@ -467,8 +502,8 @@ export default function LessonViewerScreen() {
                           ]}
                         >
                           <Text style={{ color: colors.text, fontSize: fs(15.5), lineHeight: fs(24) }}>
-                            <Text style={{ fontWeight: '900', color: colors.purple }}>{kt.term}: </Text>
-                            {kt.definition}
+                            <Text style={{ fontWeight: '900', color: colors.purple }}>{formatMathText(kt.term)}: </Text>
+                            {formatMathText(kt.definition)}
                           </Text>
                         </View>
                       ))}
@@ -476,14 +511,7 @@ export default function LessonViewerScreen() {
                   )}
 
                   {/* Main Lesson Subtopics (clean textbook flow with Formula Boxes & Step Cards) */}
-                  {block.sections.map((sec, sIdx) => {
-                    const lines = String(sec.body ?? '')
-                      .replace(/\*\*/g, '')
-                      .replace(/^#+\s*/gm, '')
-                      .split(/\n+/)
-                      .map((l) => l.trim())
-                      .filter(Boolean);
-                    return (
+                  {visibleSections.map((sec, sIdx) => (
                       <View
                         key={sIdx}
                         style={[
@@ -511,12 +539,12 @@ export default function LessonViewerScreen() {
                             </Text>
                           </View>
                           <Text style={{ flex: 1, color: colors.text, fontSize: fs(17.5), fontWeight: '900', lineHeight: fs(24) }}>
-                            {String(sec.heading ?? '').replace(/\*\*/g, '')}
+                            {sec.heading || `Key Concept ${sIdx + 1}`}
                           </Text>
                         </View>
-                        {lines.map((line, lIdx) => {
-                          const isFormula = /^formula\s*:/i.test(line) || (/=/.test(line) && line.length < 72 && /[+\-×÷²³√πθ/]/.test(line));
-                          const isBullet = /^[•\-*]\s+/.test(line);
+                        {sec.lines.map((line, lIdx) => {
+                          const isFormula = /^formula\s*:/i.test(line) || (/=/.test(line) && line.length < 78 && /[+\-×÷²³⁴ⁿ√πθ/]/.test(line));
+                          const isBullet = /^[•\-]\s+/.test(line);
                           if (isFormula) {
                             return (
                               <View
@@ -541,7 +569,7 @@ export default function LessonViewerScreen() {
                               <View key={lIdx} style={{ flexDirection: 'row', gap: 7, paddingLeft: 4 }}>
                                 <Text style={{ color: colors.coral, fontSize: fs(15.5), fontWeight: '900' }}>•</Text>
                                 <Text style={{ flex: 1, color: colors.text, fontSize: fs(15.5), lineHeight: fs(24) }}>
-                                  {line.replace(/^[•\-*]\s+/, '')}
+                                  {line.replace(/^[•\-]\s+/, '')}
                                 </Text>
                               </View>
                             );
@@ -553,8 +581,7 @@ export default function LessonViewerScreen() {
                           );
                         })}
                       </View>
-                    );
-                  })}
+                  ))}
 
                   {/* Interactive Canvas Diagrams / Graphs / Waves */}
                   {block.widgets && block.widgets.length > 0 && (
@@ -571,8 +598,7 @@ export default function LessonViewerScreen() {
                       <Text style={{ color: colors.purple, fontSize: fs(13), fontWeight: '900', letterSpacing: 0.4 }}>
                         STEP-BY-STEP WORKED EXAMPLE
                       </Text>
-                      {String(block.workedExample)
-                        .replace(/\*\*/g, '')
+                      {formatMathText(String(block.workedExample))
                         .split(/\n+/)
                         .map((l) => l.trim())
                         .filter(Boolean)
@@ -620,7 +646,7 @@ export default function LessonViewerScreen() {
                         COMMON EXAM MISTAKES TO AVOID
                       </Text>
                       <Text style={{ color: colors.text, fontSize: fs(15), lineHeight: fs(23) }}>
-                        {block.commonMistakes}
+                        {formatMathText(block.commonMistakes)}
                       </Text>
                     </View>
                   ) : null}
@@ -633,7 +659,7 @@ export default function LessonViewerScreen() {
                       </Text>
                       {block.summaryPoints.map((sp, idx) => (
                         <Text key={idx} style={{ color: colors.text, fontSize: fs(15.5), lineHeight: fs(24) }}>
-                          ✓ {sp}
+                          ✓ {formatMathText(sp)}
                         </Text>
                       ))}
                     </View>
@@ -654,7 +680,7 @@ export default function LessonViewerScreen() {
                             style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
                           >
                             <Text style={{ color: colors.text, fontSize: fs(15.5), fontWeight: '700', lineHeight: fs(23) }}>
-                              {eIdx + 1}. {ex.question}
+                              {eIdx + 1}. {formatMathText(ex.question)}
                             </Text>
                             <AnimatedPressable
                               onPress={() => setRevealedSolutions((p) => ({ ...p, [key]: !p[key] }))}
@@ -666,7 +692,7 @@ export default function LessonViewerScreen() {
                             </AnimatedPressable>
                             {shown && (
                               <Text style={{ color: colors.text, fontSize: fs(15), lineHeight: fs(23) }}>
-                                {ex.solution}
+                                {formatMathText(ex.solution)}
                               </Text>
                             )}
                           </View>
@@ -678,12 +704,13 @@ export default function LessonViewerScreen() {
                   {block.examTip ? (
                     <View style={[styles.accentStrip, { borderLeftColor: colors.mintDark, backgroundColor: colors.surfaceMint }]}>
                       <Text style={{ color: colors.mintDark, fontSize: fs(14.5), fontWeight: '800', lineHeight: fs(22) }}>
-                        💡 Examiner Tip: {block.examTip}
+                        Examiner Tip: {formatMathText(block.examTip)}
                       </Text>
                     </View>
                   ) : null}
                 </View>
-              ))}
+                );
+              })}
 
               {/* Continue Notes (Generate Next Part — No Repeats) */}
               <AnimatedPressable

@@ -876,8 +876,17 @@ FORMATTING & ORGANIZATION RULES (CRITICAL — ESPECIALLY FOR MATH, PHYSICS & CHE
         .replace(/,\s*([}\]])/g, '$1');
       try {
         const parsed = JSON.parse(repaired);
+        if (parsed && Array.isArray(parsed.sections)) {
+          parsed.sections = parsed.sections.filter(
+            (s: { heading?: unknown; body?: unknown }) =>
+              s && typeof s === 'object' && (String(s.heading ?? '').trim() || String(s.body ?? '').trim()) && String(s.body ?? '').trim().length > 0
+          );
+        }
+        if (wikiContext && parsed && typeof parsed === 'object') {
+          parsed.referenceSource = 'Wikipedia Open Knowledge';
+        }
         // 3. Best-effort save into Shared Supabase Cache so future students load in 0.2s for $0
-        if (mode === 'initial' && sbUrl && sbKey && parsed && Array.isArray(parsed.sections)) {
+        if (mode === 'initial' && sbUrl && sbKey && parsed && Array.isArray(parsed.sections) && parsed.sections.length > 0) {
           fetch(`${sbUrl.replace(/\/$/, '')}/rest/v1/shared_topic_notes`, {
             method: 'POST',
             headers: {

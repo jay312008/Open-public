@@ -197,56 +197,63 @@ export async function fetchOrGenerateDiagramAsync(request: {
   }
 
   // 3. Wikimedia Commons API (100% Free, No API Key) — Open Educational Diagrams
-  try {
-    const searchQuery = `${cleanQuery} diagram`;
-    const url =
-      `https://commons.wikimedia.org/w/api.php?action=query&generator=search` +
-      `&gsrsearch=${encodeURIComponent(searchQuery)}&gsrnamespace=6&gsrlimit=5` +
-      `&prop=imageinfo&iiprop=url|mime&iiurlwidth=720&format=json&origin=*`;
-    const res = await fetch(url);
-    if (res.ok) {
-      const json = (await res.json()) as {
-        query?: {
-          pages?: Record<
-            string,
-            {
-              title?: string;
-              imageinfo?: { thumburl?: string; url?: string; mime?: string }[];
-            }
-          >;
-        };
-      };
-      const pages = Object.values(json.query?.pages ?? {});
-      const match = pages.find((p) => {
-        const info = p.imageinfo?.[0];
-        const mime = info?.mime ?? '';
-        const t = (p.title ?? '').toLowerCase();
-        if (t.includes('icon') || t.includes('logo')) return false;
-        return Boolean(
-          info &&
-            (info.thumburl || info.url) &&
-            (mime.startsWith('image/png') || mime.startsWith('image/jpeg') || mime.startsWith('image/svg'))
-        );
-      });
-      if (match?.imageinfo?.[0]) {
-        const imgUrl = match.imageinfo[0].thumburl || match.imageinfo[0].url || '';
-        if (imgUrl) {
-          const asset: EducationalDiagramAsset = {
-            id: `diag-${Date.now()}`,
-            topicKey,
-            title: request.title || cleanQuery,
-            imageUrl: imgUrl,
-            source: 'wikimedia-stock',
-            attribution: 'Wikimedia Commons Educational Archive',
-            createdAt: new Date().toISOString(),
+  const wikimediaQueries = [
+    `${cleanQuery} diagram`,
+    request.subject ? `${cleanQuery} ${request.subject}` : '',
+    cleanQuery,
+  ].filter(Boolean);
+
+  for (const searchQuery of wikimediaQueries) {
+    try {
+      const url =
+        `https://commons.wikimedia.org/w/api.php?action=query&generator=search` +
+        `&gsrsearch=${encodeURIComponent(searchQuery)}&gsrnamespace=6&gsrlimit=5` +
+        `&prop=imageinfo&iiprop=url|mime&iiurlwidth=720&format=json&origin=*`;
+      const res = await fetch(url);
+      if (res.ok) {
+        const json = (await res.json()) as {
+          query?: {
+            pages?: Record<
+              string,
+              {
+                title?: string;
+                imageinfo?: { thumburl?: string; url?: string; mime?: string }[];
+              }
+            >;
           };
-          await saveToCache(asset);
-          return asset;
+        };
+        const pages = Object.values(json.query?.pages ?? {});
+        const match = pages.find((p) => {
+          const info = p.imageinfo?.[0];
+          const mime = info?.mime ?? '';
+          const t = (p.title ?? '').toLowerCase();
+          if (t.includes('icon') || t.includes('logo') || t.includes('flag')) return false;
+          return Boolean(
+            info &&
+              (info.thumburl || info.url) &&
+              (mime.startsWith('image/png') || mime.startsWith('image/jpeg') || mime.startsWith('image/svg'))
+          );
+        });
+        if (match?.imageinfo?.[0]) {
+          const imgUrl = match.imageinfo[0].thumburl || match.imageinfo[0].url || '';
+          if (imgUrl) {
+            const asset: EducationalDiagramAsset = {
+              id: `diag-${Date.now()}`,
+              topicKey,
+              title: request.title || cleanQuery,
+              imageUrl: imgUrl,
+              source: 'wikimedia-stock',
+              attribution: 'Wikimedia Commons Educational Archive',
+              createdAt: new Date().toISOString(),
+            };
+            await saveToCache(asset);
+            return asset;
+          }
         }
       }
+    } catch {
+      // Try next fallback query
     }
-  } catch {
-    // Fall through to Wikipedia REST Summary
   }
 
   // 4. Wikipedia REST Summary API (100% Free, No API Key) — Official Topic Illustration

@@ -1,5 +1,6 @@
 import { LiveLessonStep } from '@/types/models';
 import { ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
+import { formatMathText } from '@/lib/formatMathText';
 
 function resolveGatewayUrl(): string {
   const configured = process.env.EXPO_PUBLIC_AI_GATEWAY_URL ?? '';
@@ -118,15 +119,7 @@ function sanitizeMollyReply(raw: MollyChatReply): MollyChatReply {
   const cleanStr = (v: unknown): string | undefined => {
     const s = toSafeStr(v);
     if (!s) return undefined;
-    return s
-      .replace(/\\text\{([^}]+)\}/g, '$1')
-      .replace(/\\neq/g, '≠')
-      .replace(/\\Delta/g, 'Δ')
-      .replace(/\\Omega/g, 'Ω')
-      .replace(/\\pi/g, 'π')
-      .replace(/\\pm/g, '±')
-      .replace(/\$/g, '')
-      .trim();
+    return formatMathText(s).trim();
   };
 
   const safeSteps = Array.isArray(out.steps)
@@ -213,6 +206,52 @@ export interface GeneratedTopicNotes {
   summaryPoints?: string[];
   exercises?: { question: string; solution: string }[];
   widgets?: ChatWidgetSpec[];
+  referenceSource?: string;
+}
+
+function sanitizeTopicNotes(raw: GeneratedTopicNotes): GeneratedTopicNotes {
+  const cleanSections = (Array.isArray(raw.sections) ? raw.sections : [])
+    .map((sec) => {
+      if (!sec || typeof sec !== 'object') return null;
+      const heading = formatMathText(sec.heading ?? '').trim();
+      const body = formatMathText(sec.body ?? '').trim();
+      if (!heading && !body) return null;
+      return { heading: heading || 'Key Concept', body };
+    })
+    .filter((s): s is { heading: string; body: string } => Boolean(s && s.body.length > 0));
+
+  return {
+    ...raw,
+    title: formatMathText(raw.title ?? '').trim(),
+    introduction: raw.introduction ? formatMathText(raw.introduction).trim() : undefined,
+    objectives: Array.isArray(raw.objectives)
+      ? raw.objectives.map((o) => formatMathText(o).trim()).filter(Boolean)
+      : undefined,
+    keyTerms: Array.isArray(raw.keyTerms)
+      ? raw.keyTerms
+          .map((kt) => ({
+            term: formatMathText(kt?.term ?? '').trim(),
+            definition: formatMathText(kt?.definition ?? '').trim(),
+          }))
+          .filter((kt) => kt.term && kt.definition)
+      : undefined,
+    sections: cleanSections,
+    workedExample: raw.workedExample ? formatMathText(raw.workedExample).trim() : undefined,
+    commonMistakes: raw.commonMistakes ? formatMathText(raw.commonMistakes).trim() : undefined,
+    examTip: raw.examTip ? formatMathText(raw.examTip).trim() : undefined,
+    summaryPoints: Array.isArray(raw.summaryPoints)
+      ? raw.summaryPoints.map((sp) => formatMathText(sp).trim()).filter(Boolean)
+      : undefined,
+    exercises: Array.isArray(raw.exercises)
+      ? raw.exercises
+          .map((ex) => ({
+            question: formatMathText(ex?.question ?? '').trim(),
+            solution: formatMathText(ex?.solution ?? '').trim(),
+          }))
+          .filter((ex) => ex.question)
+      : undefined,
+    referenceSource: raw.referenceSource,
+  };
 }
 
 export async function generateTopicNotesAPI(input: {
@@ -225,7 +264,10 @@ export async function generateTopicNotesAPI(input: {
   if (isLiveAIGatewayConfigured) {
     const remote = await postToGatewayDetailed<GeneratedTopicNotes>('/topic-notes', input);
     if (remote.data?.sections?.length) {
-      return { data: remote.data, source: 'live-gateway' };
+      const cleaned = sanitizeTopicNotes(remote.data);
+      if (cleaned.sections.length > 0) {
+        return { data: cleaned, source: 'live-gateway' };
+      }
     }
   }
   return {
@@ -259,7 +301,13 @@ export async function generateFlashcardsAPI(input: {
       input
     );
     if (remote.data?.cards?.length) {
-      return { data: remote.data.cards, source: 'live-gateway' };
+      return {
+        data: remote.data.cards.map((c) => ({
+          front: formatMathText(c.front),
+          back: formatMathText(c.back),
+        })),
+        source: 'live-gateway',
+      };
     }
   }
   const fallback = Array.from({ length: input.count }, (_, i) => ({
@@ -284,7 +332,15 @@ export async function gradeEssayAnswerAPI(input: {
   if (isLiveAIGatewayConfigured) {
     const remote = await postToGatewayDetailed<EssayGradeResult>('/grade-essay', input);
     if (remote.data && typeof remote.data.score === 'number') {
-      return { data: remote.data, source: 'live-gateway' };
+      return {
+        data: {
+          score: remote.data.score,
+          strengths: formatMathText(remote.data.strengths ?? ''),
+          missing: formatMathText(remote.data.missing ?? ''),
+          modelAnswer: formatMathText(remote.data.modelAnswer ?? ''),
+        },
+        source: 'live-gateway',
+      };
     }
   }
   const words = input.answer.trim().split(/\s+/).length;
@@ -496,15 +552,15 @@ export async function generateLiveLessonSteps(
             : undefined;
         return {
           id: String(item.id ?? `step-${idx + 1}`),
-          speechText,
+          speechText: formatMathText(speechText),
           durationMs: Number(item.durationMs) || 4500,
           boardElement: {
             id: String(be.id ?? `el-${idx + 1}`),
             type: safeType,
-            label,
-            content,
-            explanation,
-            ...(highlight && highlight.length > 0 ? { highlight } : {}),
+            label: formatMathText(label),
+            content: formatMathText(content),
+            explanation: formatMathText(explanation),
+            ...(highlight && highlight.length > 0 ? { highlight: highlight.map((h) => formatMathText(h)) } : {}),
             ...(Array.isArray(be.widgets) ? { widgets: be.widgets } : {}),
           },
         };
@@ -638,7 +694,16 @@ export async function generateExamPredictions(params: {
   const remote = await postToGateway<
     { id: string; question: string; probability: 'High' | 'Medium'; markingTip: string }[]
   >('/exam-predictor', params);
-  if (remote) return { data: remote, source: 'live-gateway' };
+  if (remote) {
+    return {
+      data: remote.map((item) => ({
+        ...item,
+        question: formatMathText(item.question ?? ''),
+        markingTip: formatMathText(item.markingTip ?? ''),
+      })),
+      source: 'live-gateway',
+    };
+  }
 
   return {
     source: 'local-prototype',
@@ -681,7 +746,15 @@ export async function generateQuizQuestions(params: {
   >('/quiz-generator', params);
   const remoteList = Array.isArray(remote) ? remote : remote?.questions;
   if (remoteList && remoteList.length > 0) {
-    return { data: remoteList, source: 'live-gateway' };
+    return {
+      data: remoteList.map((q) => ({
+        ...q,
+        prompt: formatMathText(q.prompt ?? ''),
+        options: Array.isArray(q.options) ? q.options.map((o) => formatMathText(o ?? '')) : [],
+        explanation: formatMathText(q.explanation ?? ''),
+      })),
+      source: 'live-gateway',
+    };
   }
 
   const targetCount = Math.min(20, Math.max(1, params.count));

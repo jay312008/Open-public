@@ -28,6 +28,7 @@ import { BoardStepSkeleton, LiveBoardSkeleton } from '@/components/SkeletonLoade
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { askMollyAI, generateLiveLessonSteps } from '@/lib/aiGateway';
+import { formatMathText } from '@/lib/formatMathText';
 import { getCompanionById } from '@/constants/assets';
 import { LiveBoardElement, LiveLessonStep } from '@/types/models';
 import { LessonStateManager } from '@/services/teaching/LessonStateManager';
@@ -1009,7 +1010,7 @@ export default function LiveTeacherScreen() {
           <VoiceWaveIndicator active={isSpeaking} color={colors.coral} />
         </View>
         <Text style={[styles.speechText, { color: colors.text }]} numberOfLines={3}>
-          {speechBubbleText}
+          {formatMathText(speechBubbleText)}
         </Text>
       </View>
       <AnimatedPressable
@@ -1346,7 +1347,7 @@ export default function LiveTeacherScreen() {
                         letterSpacing: 0.3,
                       }}
                     >
-                      {idx + 1}. {item.label}
+                      {idx + 1}. {formatMathText(item.label)}
                     </Text>
                     {isActive && (
                       <View style={{ backgroundColor: '#EC4899', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 6 }}>
@@ -1365,7 +1366,7 @@ export default function LiveTeacherScreen() {
                       },
                     ]}
                   >
-                    {item.content}
+                    {formatMathText(item.content)}
                   </Text>
 
                   {item.highlight && item.highlight.length > 0 && (
@@ -1382,7 +1383,7 @@ export default function LiveTeacherScreen() {
                               borderRadius: 8,
                             }}
                           >
-                            <Text style={{ fontSize: 12.5, fontWeight: '900', color: '#1E293B' }}>{h}</Text>
+                            <Text style={{ fontSize: 12.5, fontWeight: '900', color: '#1E293B' }}>{formatMathText(h)}</Text>
                           </View>
                         );
                       })}

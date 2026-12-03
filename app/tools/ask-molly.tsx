@@ -23,6 +23,7 @@ import { StudentAvatar } from '@/components/StudentAvatar';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { askMollyAI, MollyChatReply } from '@/lib/aiGateway';
+import { formatMathText } from '@/lib/formatMathText';
 import { getCompanionById } from '@/constants/assets';
 import { ChatVisualWidget, ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
 import { buildPersonalityPromptContext } from '@/services/teaching/TeacherPersonalityConfig';
@@ -393,9 +394,9 @@ export default function AskMollyScreen() {
                   </View>
                   <View style={styles.botCard}>
                     {msg.heading && (
-                      <Text style={[styles.botHeading, { color: colors.text }]}>{msg.heading}</Text>
+                      <Text style={[styles.botHeading, { color: colors.text }]}>{formatMathText(msg.heading)}</Text>
                     )}
-                    <Text style={[styles.botBody, { color: colors.text }]}>{msg.text}</Text>
+                    <Text style={[styles.botBody, { color: colors.text }]}>{formatMathText(msg.text)}</Text>
 
                     {msg.equation && (
                       <View
@@ -405,7 +406,7 @@ export default function AskMollyScreen() {
                         ]}
                       >
                         <Text style={[styles.formulaText, { color: isDark ? '#DDD6FE' : '#2E1065' }]}>
-                          {msg.equation}
+                          {formatMathText(msg.equation)}
                         </Text>
                       </View>
                     )}
@@ -428,9 +429,9 @@ export default function AskMollyScreen() {
                               </Text>
                             </View>
                             <View style={{ flex: 1 }}>
-                              <Text style={[styles.stepTitle, { color: colors.text }]}>{st.title}</Text>
+                              <Text style={[styles.stepTitle, { color: colors.text }]}>{formatMathText(st.title)}</Text>
                               <Text style={[styles.stepDetail, { color: colors.textSecondary }]}>
-                                {st.detail}
+                                {formatMathText(st.detail)}
                               </Text>
                             </View>
                           </View>
@@ -462,7 +463,7 @@ export default function AskMollyScreen() {
                         <Ionicons name="bulb" size={18} color="#F59E0B" />
                         <Text style={[styles.exampleText, { color: colors.text }]}>
                           <Text style={{ fontWeight: '800' }}>Example: </Text>
-                          {msg.example}
+                          {formatMathText(msg.example)}
                         </Text>
                       </View>
                     )}
@@ -477,7 +478,7 @@ export default function AskMollyScreen() {
                         <Ionicons name="sparkles" size={17} color={colors.brandGreen} />
                         <Text style={[styles.exampleText, { color: colors.text }]}>
                           <Text style={{ fontWeight: '800', color: colors.mintDark }}>Tip: </Text>
-                          {msg.tip}
+                          {formatMathText(msg.tip)}
                         </Text>
                       </View>
                     )}
