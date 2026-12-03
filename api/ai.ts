@@ -1384,14 +1384,30 @@ Return ONLY raw valid JSON:
         return;
       }
 
-      const q =
-        mode === 'practical'
-          ? `${topic} ${subject} practical experiment laboratory demonstration`
-          : `${topic} ${subject} ${level} lesson explained`;
+      const pageToken = String(body.pageToken ?? '').trim();
+      const variant = Math.max(0, Number(body.variant ?? 0) || 0);
+      const excludeIds = new Set(
+        Array.isArray(body.excludeIds) ? (body.excludeIds as unknown[]).map((x) => String(x)) : []
+      );
+
+      const lessonVariants = [
+        `${topic} ${subject} ${level} lesson explained`,
+        `${topic} ${subject} tutorial worked examples`,
+        `${topic} explained step by step for students`,
+        `${topic} ${subject} revision class`,
+      ];
+      const practicalVariants = [
+        `${topic} ${subject} practical experiment laboratory demonstration`,
+        `${topic} lab experiment step by step school`,
+        `${topic} ${subject} practical class demonstration`,
+      ];
+      const pool = mode === 'practical' ? practicalVariants : lessonVariants;
+      const q = pool[variant % pool.length];
 
       const ytUrl =
         `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true` +
-        `&safeSearch=strict&relevanceLanguage=en&maxResults=4&q=${encodeURIComponent(q)}` +
+        `&safeSearch=strict&relevanceLanguage=en&maxResults=12&q=${encodeURIComponent(q)}` +
+        (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '') +
         `&key=${encodeURIComponent(ytKey)}`;
 
       const ytRes = await fetch(ytUrl);
@@ -1405,6 +1421,7 @@ Return ONLY raw valid JSON:
       }
 
       const ytJson = (await ytRes.json()) as {
+        nextPageToken?: string;
         items?: {
           id?: { videoId?: string };
           snippet?: {
@@ -1424,8 +1441,8 @@ Return ONLY raw valid JSON:
           .replace(/&gt;/g, '>');
 
       const videos = (ytJson.items ?? [])
-        .filter((it) => Boolean(it?.id?.videoId))
-        .slice(0, 3)
+        .filter((it) => Boolean(it?.id?.videoId) && !excludeIds.has(String(it?.id?.videoId)))
+        .slice(0, 4)
         .map((it) => {
           const vid = it.id!.videoId!;
           return {
@@ -1441,7 +1458,7 @@ Return ONLY raw valid JSON:
           };
         });
 
-      res.status(200).json({ videos });
+      res.status(200).json({ videos, nextPageToken: ytJson.nextPageToken ?? null });
       return;
     }
 
