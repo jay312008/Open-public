@@ -82,6 +82,31 @@ async function callNvidia(
   return data.choices?.[0]?.message?.content?.trim() ?? '';
 }
 
+async function callNvidiaVision(
+  messages: ChatMessage[],
+  maxTokens = 2200
+): Promise<string> {
+  const visionModels = [
+    process.env.NVIDIA_VISION_MODEL,
+    'meta/llama-4-maverick-17b-128e-instruct',
+    'meta/llama-4-scout-17b-16e-instruct',
+    'google/gemma-3-27b-it',
+    'qwen/qwen2.5-vl-72b-instruct',
+    'meta/llama-3.2-90b-vision-instruct',
+    'meta/llama-3.2-11b-vision-instruct',
+  ].filter((m): m is string => Boolean(m && m.trim()));
+
+  for (const vm of visionModels) {
+    try {
+      const out = await callNvidia(messages, maxTokens, false, vm);
+      if (out && out.length > 5) return out;
+    } catch {
+      // try next active NVIDIA vision model
+    }
+  }
+  return '';
+}
+
 function setCors(res: VercelResponseLike) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -127,9 +152,13 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       const subject = body.subject ? String(body.subject) : 'general studies';
       const companionName = body.companionName ? String(body.companionName).slice(0, 30) : 'Molly';
       const educationLevel = body.educationLevel ? String(body.educationLevel).slice(0, 40) : 'O-Level / Secondary';
-      const imageBase64 = typeof body.imageBase64 === 'string' && body.imageBase64.startsWith('data:image/')
-        ? body.imageBase64
-        : undefined;
+      const rawImg = typeof body.imageBase64 === 'string' ? body.imageBase64.trim() : '';
+      const imageBase64 =
+        rawImg.length > 40
+          ? rawImg.startsWith('data:image/')
+            ? rawImg
+            : `data:image/jpeg;base64,${rawImg}`
+          : undefined;
       const learningContext = body.learningContext ? String(body.learningContext).slice(0, 800) : '';
       const rawHistory = Array.isArray(body.history) ? body.history : [];
       const historyMsgs: ChatMessage[] = rawHistory
@@ -154,11 +183,6 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
 
       let reply = '';
       if (imageBase64) {
-        const visionModels = [
-          'meta/llama-3.2-11b-vision-instruct',
-          'nvidia/neva-22b',
-          'microsoft/phi-3.5-vision-instruct',
-        ];
         const visionMsgs: ChatMessage[] = [
           { role: 'system', content: systemPrompt },
           {
@@ -169,14 +193,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
             ],
           },
         ];
-        for (const vm of visionModels) {
-          try {
-            reply = await callNvidia(visionMsgs, 2000, false, vm);
-            if (reply) break;
-          } catch {
-            // try next vision model
-          }
-        }
+        reply = await callNvidiaVision(visionMsgs, 2200);
         if (!reply) {
           reply = await callNvidia(
             [
@@ -1013,10 +1030,55 @@ RULES:
           ]
         : `Subject: ${subject} (${level}). Practical question / manual text:\n${promptText || 'Simple Pendulum experiment to determine acceleration due to gravity g.'}`;
 
+      const msgs: ChatMessage[] = [
+        { role: 'system', content: sysMsg },
+        { role: 'user', content: userContent as MessageContent },
+      ];
+      const reply = imageBase64
+        ? (await callNvidiaVision(msgs, 2400)) || (await callNvidia(msgs, 2400, true))
+        : await callNvidia(msgs, 2400, true);
+      const cleaned = reply.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+      const firstB = cleaned.indexOf('{');
+      const lastB = cleaned.lastIndexOf('}');
+      const slice = firstB >= 0 && lastB > firstB ? cleaned.slice(firstB, lastB + 1) : cleaned;
+      res.status(200).json(JSON.parse(slice.replace(/,\s*([}\]])/g, '$1')));
+      return;
+    }
+
+    if (route === 'practical-lab/generate-sim') {
+      const experimentTitle = String(body.experimentTitle ?? 'Physics Experiment').trim();
+      const subject = String(body.subject ?? 'Physics').trim();
+      const objective = String(body.objective ?? '').trim();
+      const apparatus = Array.isArray(body.apparatus) ? body.apparatus.map(String).slice(0, 8) : [];
+
+      const simPrompt = `You are LearnyMol Engine B — a specialized Scientific Simulation Code-Generation Agent.
+Your job is to generate a controlled, mathematically accurate, interactive 2D simulation specification ("sim_scene") that our safe sandbox renderer executes directly (the student NEVER sees code — only the live interactive visual).
+RULES:
+1. Choose 2 to 3 real physical/scientific variables with valid SI units, realistic min/max/value/step bounds.
+2. Define 2 to 4 derived scientific formulas using ONLY valid math expressions (+, -, *, /, ^, sin, cos, tan, asin, sqrt, abs, min, max, pi) referencing variable names.
+3. Build 5 to 12 clean geometric primitives ("line", "arrow", "rect", "circle", "polyline", "polygon", "text") positioned cleanly inside view { xMin, xMax, yMin, yMax } whose coordinates dynamically depend on the variables and derived values!
+4. NEVER use raw LaTeX backslashes. Use clean Unicode (×, ÷, ², ³, √, θ, π, →).
+5. Return ONLY raw valid JSON matching this EXACT schema:
+{
+  "title": string,
+  "objective": string,
+  "caption": string,
+  "view": { "xMin": number, "xMax": number, "yMin": number, "yMax": number },
+  "variables": [{ "name": string, "label": string, "min": number, "max": number, "value": number, "step": number, "unit": string }],
+  "derived": [{ "name": string, "label": string, "expr": string, "unit": string, "decimals": number }],
+  "time": { "duration": number, "loop": boolean },
+  "elements": [
+    { "kind": "rect"|"line"|"arrow"|"circle"|"text"|"polyline", "x": number|string, "y": number|string, "w"?: number|string, "h"?: number|string, "x1"?: number|string, "y1"?: number|string, "x2"?: number|string, "y2"?: number|string, "cx"?: number|string, "cy"?: number|string, "r"?: number|string, "text"?: string, "color"?: string, "fill"?: string, "strokeWidth"?: number, "dashed"?: boolean, "fontSize"?: number }
+  ]
+}`;
+
       const reply = await callNvidia(
         [
-          { role: 'system', content: sysMsg },
-          { role: 'user', content: userContent as string },
+          { role: 'system', content: simPrompt },
+          {
+            role: 'user',
+            content: `Generate a scientifically accurate interactive simulation for:\nExperiment: ${experimentTitle}\nSubject: ${subject}\nObjective: ${objective}\nApparatus: ${apparatus.join(', ')}`,
+          },
         ],
         2400,
         true
@@ -1025,7 +1087,13 @@ RULES:
       const firstB = cleaned.indexOf('{');
       const lastB = cleaned.lastIndexOf('}');
       const slice = firstB >= 0 && lastB > firstB ? cleaned.slice(firstB, lastB + 1) : cleaned;
-      res.status(200).json(JSON.parse(slice.replace(/,\s*([}\]])/g, '$1')));
+      const spec = JSON.parse(slice.replace(/,\s*([}\]])/g, '$1'));
+      const valid = validateScene(spec);
+      if (!valid.ok) {
+        res.status(422).json({ error: 'Generated simulation failed scientific validation', details: valid.errors });
+        return;
+      }
+      res.status(200).json({ simScene: spec, validated: true });
       return;
     }
 

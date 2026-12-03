@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
 import Svg, { Circle, Line, Path, Polygon, Text as SvgText } from 'react-native-svg';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
@@ -137,7 +138,23 @@ export default function AskMollyScreen() {
   };
 
   const [attachedImage, setAttachedImage] = useState<{ uri: string; dataUrl?: string } | null>(null);
+  const [attachedFile, setAttachedFile] = useState<{ name: string; content: string } | null>(null);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  const uriToDataUrl = async (uri: string): Promise<string | undefined> => {
+    try {
+      const resp = await fetch(uri);
+      const blob = await resp.blob();
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(String(reader.result || ''));
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return undefined;
+    }
+  };
 
   const handleAttachImage = async () => {
     try {
@@ -150,9 +167,11 @@ export default function AskMollyScreen() {
         const asset = res.assets[0];
         const mime = asset.mimeType || 'image/jpeg';
         let dataUrl = asset.base64 ? `data:${mime};base64,${asset.base64}` : undefined;
-        // On web, if asset.uri is already a data URL, use it directly
         if (!dataUrl && asset.uri.startsWith('data:image/')) {
           dataUrl = asset.uri;
+        }
+        if (!dataUrl) {
+          dataUrl = await uriToDataUrl(asset.uri);
         }
         setAttachedImage({ uri: asset.uri, dataUrl });
       }
@@ -161,16 +180,58 @@ export default function AskMollyScreen() {
     }
   };
 
+  const handleAttachFile = async () => {
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'text/plain', 'text/*', 'image/*'],
+        copyToCacheDirectory: true,
+      });
+      if (!res.canceled && res.assets?.[0]) {
+        const asset = res.assets[0];
+        if ((asset.mimeType || '').startsWith('image/')) {
+          const dataUrl = await uriToDataUrl(asset.uri);
+          setAttachedImage({ uri: asset.uri, dataUrl });
+          return;
+        }
+        let extracted = '';
+        try {
+          const rawText = await fetch(asset.uri).then((r) => r.text());
+          extracted = rawText
+            .replace(/[^\x20-\x7E\n\r\t]/g, ' ')
+            .replace(/\s{2,}/g, ' ')
+            .trim()
+            .slice(0, 3200);
+        } catch {
+          extracted = '';
+        }
+        setAttachedFile({
+          name: asset.name,
+          content: extracted || `[Uploaded file: ${asset.name}]`,
+        });
+      }
+    } catch {
+      Alert.alert('Upload File', 'Could not open file picker on this device.');
+    }
+  };
+
   const sendMessage = async (textToSend: string) => {
     const clean = textToSend.trim();
     const pendingImg = attachedImage;
-    if ((!clean && !pendingImg) || loading) return;
+    const pendingFile = attachedFile;
+    if ((!clean && !pendingImg && !pendingFile) || loading) return;
 
-    const promptToShow = clean || 'Explain what is in this image step by step';
+    const promptToShow =
+      clean ||
+      (pendingFile
+        ? `Analyze and explain this uploaded file: ${pendingFile.name}`
+        : 'Explain what is in this image step by step');
+    const questionForAI = pendingFile
+      ? `${promptToShow}\n\n[Attached File: ${pendingFile.name}]\n${pendingFile.content}`
+      : promptToShow;
     const userMsg: ChatMsg = {
       id: `u-${Date.now()}`,
       role: 'user',
-      text: promptToShow,
+      text: pendingFile ? `${promptToShow}\n(File: ${pendingFile.name})` : promptToShow,
       imageUri: pendingImg?.uri,
       timestamp: nowTime(),
     };
@@ -178,6 +239,7 @@ export default function AskMollyScreen() {
     setMessages(nextList);
     setInput('');
     setAttachedImage(null);
+    setAttachedFile(null);
     setLoading(true);
 
     logStudyActivity(`Asked ${companion.name}: ${promptToShow.slice(0, 60)}`);
@@ -210,7 +272,7 @@ export default function AskMollyScreen() {
 
     try {
       const res = await askMollyAI(
-        promptToShow,
+        questionForAI,
         undefined,
         enrichedMemContext,
         historyPayload,
@@ -582,6 +644,52 @@ export default function AskMollyScreen() {
             </View>
           )}
 
+          {/* Attached File Preview Bar */}
+          {attachedFile && (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 10,
+                marginHorizontal: 14,
+                marginBottom: 6,
+                padding: 8,
+                borderRadius: 16,
+                backgroundColor: colors.surface,
+                borderWidth: 1,
+                borderColor: colors.border,
+              }}
+            >
+              <View
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 10,
+                  backgroundColor: colors.surfacePurpleSoft,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="document-text" size={20} color={colors.purple} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.text, fontSize: 13, fontWeight: '800' }} numberOfLines={1}>
+                  {attachedFile.name}
+                </Text>
+                <Text style={{ color: colors.textMuted, fontSize: 11.5 }}>
+                  Tap send for {companion.name} to analyze this file
+                </Text>
+              </View>
+              <AnimatedPressable
+                onPress={() => setAttachedFile(null)}
+                style={{ padding: 6 }}
+                accessibilityLabel="Remove attached file"
+              >
+                <Ionicons name="close-circle" size={20} color={colors.coral} />
+              </AnimatedPressable>
+            </View>
+          )}
+
           {/* Rounded Floating Composer Bar */}
           <View style={styles.composerOuter}>
             <View
@@ -595,7 +703,15 @@ export default function AskMollyScreen() {
                 style={[styles.circleToolBtn, { backgroundColor: colors.surfaceMint }]}
                 accessibilityLabel="Attach image"
               >
-                <Ionicons name="attach" size={19} color={colors.mintDark} />
+                <Ionicons name="image-outline" size={18} color={colors.mintDark} />
+              </AnimatedPressable>
+
+              <AnimatedPressable
+                onPress={handleAttachFile}
+                style={[styles.circleToolBtn, { backgroundColor: colors.surfacePurpleSoft }]}
+                accessibilityLabel="Attach file or PDF"
+              >
+                <Ionicons name="document-attach-outline" size={18} color={colors.purple} />
               </AnimatedPressable>
 
               <TextInput

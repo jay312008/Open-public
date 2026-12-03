@@ -1,13 +1,19 @@
 import { ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
 import { composeAssetScene, findAssetsByQuery } from './ScientificAssetCatalogue';
 
-export type PlannedEngine = 'engine_a_asset_canvas' | 'engine_b_sim_2d' | 'engine_b_sim_3d' | 'hybrid';
+export type PlannedEngine =
+  | 'engine_a_asset_canvas'
+  | 'engine_b_sim_2d'
+  | 'engine_b_sim_3d'
+  | 'engine_b_ai_generated'
+  | 'hybrid';
 
 export interface VisualizationPlan {
   engine: PlannedEngine;
   engineLabel: string;
   reason: string;
   simType?: 'pendulum_3d' | 'snell_2d' | 'hooke_2d' | 'projectile_2d' | 'molecule_3d';
+  needsCodeGeneration?: boolean;
   assetId?: string;
   assetWidget?: ChatWidgetSpec;
   simWidget?: ChatWidgetSpec;
@@ -179,16 +185,28 @@ export function planPracticalVisualization(input: {
     };
   }
 
-  // 5. Asset-Based Canvas Engine (Engine A) for standard apparatus (Titration, Filtration, Circuit, Microscope, Food Tests)
+  // 5. Asset-Based Canvas Engine (Engine A) ONLY when a verified prebuilt asset actually matches
   const matchedAssets = findAssetsByQuery(combined, input.subject);
-  const chosenAssetId = matchedAssets[0]?.id ?? 'phys_dc_circuit';
+  if (matchedAssets.length > 0) {
+    const chosenAssetId = matchedAssets[0].id;
+    return {
+      engine: 'engine_a_asset_canvas',
+      engineLabel: 'Engine A · Verified Scientific Asset Canvas',
+      reason: `Standard reusable apparatus (${matchedAssets[0].name}) accurately represents this practical without unnecessary simulation overhead.`,
+      assetId: chosenAssetId,
+      assetWidget: composeAssetScene(chosenAssetId),
+      validated: true,
+      validationNotes: ['Rendered deterministically from LearnyMol Scientific Asset Catalogue v1.0.0.'],
+    };
+  }
+
+  // 6. No prebuilt visual matches -> Automatically invoke Engine B (AI Code-Generated Simulation Engine!)
   return {
-    engine: 'engine_a_asset_canvas',
-    engineLabel: 'Engine A · Verified Scientific Asset Canvas',
-    reason: `Standard reusable apparatus (${matchedAssets[0]?.name ?? 'Lab Circuit'}) accurately represents this practical without unnecessary 3D overhead.`,
-    assetId: chosenAssetId,
-    assetWidget: composeAssetScene(chosenAssetId),
-    validated: true,
-    validationNotes: ['Rendered deterministically from LearnyMol Scientific Asset Catalogue v1.0.0.'],
+    engine: 'engine_b_ai_generated',
+    engineLabel: 'Engine B · AI-Generated Interactive Simulation',
+    reason: 'No prebuilt asset matches this experiment — invoking the controlled Engine B Simulation Generator to build a custom interactive visual.',
+    needsCodeGeneration: true,
+    validated: false,
+    validationNotes: ['Custom simulation will be generated and validated before rendering (source code hidden from students).'],
   };
 }

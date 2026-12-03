@@ -124,6 +124,9 @@ export default function PracticalLabScreen() {
   const [uploadedImages, setUploadedImages] = useState<{ uri: string; base64?: string }[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
   const [guide, setGuide] = useState<PracticalGuide>(DEFAULT_PENDULUM_GUIDE);
+  const [generatedSimWidget, setGeneratedSimWidget] = useState<import('@/components/chat/ChatVisualWidget').ChatWidgetSpec | null>(null);
+  const [generatingSim, setGeneratingSim] = useState(false);
+  const [simFallbackNote, setSimFallbackNote] = useState<string | null>(null);
   const [revealedHints, setRevealedHints] = useState<Record<number, boolean>>({});
   const [rows, setRows] = useState<PracticalMeasurementRow[]>([
     { id: 'r-1', xVal: '', yRawVal: '', source: 'student' },
@@ -157,6 +160,51 @@ export default function PracticalLabScreen() {
       }),
     [guide]
   );
+
+  const generateCustomSimulation = async (targetGuide: PracticalGuide) => {
+    setGeneratingSim(true);
+    setSimFallbackNote(null);
+    setGeneratedSimWidget(null);
+    try {
+      const res = await fetch(`${resolveGatewayBase()}?route=${encodeURIComponent('practical-lab/generate-sim')}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          experimentTitle: targetGuide.experimentTitle,
+          subject: targetGuide.subject,
+          objective: targetGuide.objective,
+          apparatus: targetGuide.apparatus.map((a) => a.name),
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.simScene) {
+          setGeneratedSimWidget({
+            type: 'sim_scene',
+            title: formatMathText(data.simScene.title || targetGuide.experimentTitle),
+            caption: formatMathText(data.simScene.caption || targetGuide.objective),
+            simScene: data.simScene,
+          });
+          return;
+        }
+      }
+      setSimFallbackNote('Custom simulation validation did not pass for this topic — tap Retry or follow the step-by-step apparatus guide below.');
+    } catch {
+      setSimFallbackNote('Could not reach Engine B simulation server right now. Check your connection and tap Retry.');
+    } finally {
+      setGeneratingSim(false);
+    }
+  };
+
+  // Automatically invoke Engine B Code-Generation whenever no prebuilt visual matches!
+  useEffect(() => {
+    if (vizPlan.needsCodeGeneration) {
+      generateCustomSimulation(guide);
+    } else {
+      setGeneratedSimWidget(null);
+      setSimFallbackNote(null);
+    }
+  }, [vizPlan.needsCodeGeneration, guide.experimentTitle]);
 
   const pickImage = async (fromCamera: boolean) => {
     const perm = fromCamera
@@ -420,7 +468,7 @@ export default function PracticalLabScreen() {
             })}
           </View>
 
-          {/* TAB 1: DUAL VISUALIZATION ENGINE (ENGINE A / ENGINE B) + APPARATUS */}
+          {/* TAB 1: DUAL VISUALIZATION ENGINE (ENGINE A / ENGINE B / AUTO AI CODE-GEN) + APPARATUS */}
           {activeTab === 'demo' && (
             <View style={{ gap: 14 }}>
               {vizPlan.simType === 'pendulum_3d' ? (
@@ -440,9 +488,35 @@ export default function PracticalLabScreen() {
                 />
               ) : vizPlan.simWidget ? (
                 <ChatVisualWidget widget={vizPlan.simWidget} />
+              ) : generatedSimWidget ? (
+                <ChatVisualWidget widget={generatedSimWidget} />
+              ) : generatingSim ? (
+                <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.purple, alignItems: 'center', paddingVertical: 22 }]}>
+                  <ActivityIndicator size="large" color={colors.purple} />
+                  <Text style={{ color: colors.text, fontSize: 14, fontWeight: '900', marginTop: 6 }}>
+                    Building Custom Interactive Simulation...
+                  </Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12, textAlign: 'center' }}>
+                    Engine B is validating the scientific model & interactive controls for {guide.experimentTitle}
+                  </Text>
+                </View>
               ) : vizPlan.assetWidget ? (
                 <ChatVisualWidget widget={vizPlan.assetWidget} />
-              ) : null}
+              ) : (
+                <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12.5, lineHeight: 19 }}>
+                    {simFallbackNote || 'Generate a custom interactive simulation for this practical experiment.'}
+                  </Text>
+                  <AnimatedPressable
+                    onPress={() => generateCustomSimulation(guide)}
+                    style={[styles.revealBtn, { backgroundColor: colors.purple }]}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>
+                      Generate Custom Simulation
+                    </Text>
+                  </AnimatedPressable>
+                </View>
+              )}
 
               {/* Apparatus & Materials Card */}
               <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
