@@ -538,10 +538,10 @@ export default function LiveTeacherScreen() {
     }
   };
 
-  // Agent 2: Non-blocking background visual diagram fetcher (never delays Molly's speech!)
+  // Agent 2: Non-blocking background visual diagram fetcher (PubChem + Wikimedia + Wikipedia — never delays speech!)
   const dispatchAgent2Visual = (topicName: string) => {
     const needsVisualDiagram =
-      /\b(heart|brain|eye|kidney|lung|digestive|cell|plant|flower|volcano|water\s+cycle|carbon\s+cycle|atom|dna|mitosis|meiosis|skeleton|nervous\s+system|photosynthesis|respiration|circuit|prism|lens|magnet|wave)\b/i.test(
+      /\b(heart|brain|eye|kidney|lung|digestive|cell|plant|flower|volcano|water\s+cycle|carbon\s+cycle|atom|dna|mitosis|meiosis|skeleton|nervous\s+system|photosynthesis|respiration|circuit|prism|lens|magnet|wave|glucose|ethanol|benzene|methane|ethane|ethene|ammonia|sulfuric|sulphuric|hydrochloric|acetic|ethanoic|aspirin|caffeine|urea|molecule|alkane|alkene|alcohol|polymer|osmosis|diffusion|enzyme|bacteria|virus|triangle|circle|parabola|vector|pendulum|pulley|transformer|motor|generator)\b/i.test(
         topicName
       );
     if (!needsVisualDiagram) {
@@ -551,6 +551,7 @@ export default function LiveTeacherScreen() {
     fetchOrGenerateDiagramAsync({
       query: topicName,
       title: `${topicName} — Visual Diagram`,
+      subject: paramSubject ? String(paramSubject) : undefined,
       imageGenPrompt: `Clean educational textbook diagram of ${topicName} for ${selectedLevel} students`,
     })
       .then((asset) => {

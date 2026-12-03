@@ -772,6 +772,65 @@ BOARD RULES:
       const previousSections = Array.isArray(body.previousSections)
         ? body.previousSections.map(String).slice(0, 30)
         : [];
+
+      const sbUrl = process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL || '';
+      const sbKey =
+        process.env.SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.SUPABASE_ANON_KEY ||
+        process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
+        '';
+      const cacheKey = `${level}::${subject}::${topic}::${mode}`.toLowerCase().replace(/\s+/g, ' ').slice(0, 180);
+
+      // 1. Check Shared Supabase Topic Notes Cache first ($0, ~100ms instant load!)
+      if (mode === 'initial' && sbUrl && sbKey) {
+        try {
+          const cRes = await fetch(
+            `${sbUrl.replace(/\/$/, '')}/rest/v1/shared_topic_notes?cache_key=eq.${encodeURIComponent(cacheKey)}&select=payload&limit=1`,
+            {
+              headers: {
+                apikey: sbKey,
+                Authorization: `Bearer ${sbKey}`,
+              },
+            }
+          );
+          if (cRes.ok) {
+            const rows = (await cRes.json()) as { payload?: Record<string, unknown> }[];
+            if (rows?.[0]?.payload && Array.isArray((rows[0].payload as { sections?: unknown[] }).sections)) {
+              res.status(200).json(rows[0].payload);
+              return;
+            }
+          }
+        } catch {
+          // Cache table optional — continue cleanly
+        }
+      }
+
+      // 2. Free Open-Knowledge Grounding via Wikipedia REST API (100% Free, No API Key)
+      let wikiContext = '';
+      try {
+        const cleanWikiTopic = topic
+          .replace(/^foundations\s+of\s+/i, '')
+          .split(/[:—-]/)[0]
+          .trim();
+        if (cleanWikiTopic.length >= 3) {
+          const ctrl = new AbortController();
+          const tid = setTimeout(() => ctrl.abort(), 2400);
+          const wRes = await fetch(
+            `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanWikiTopic.replace(/\s+/g, '_'))}`,
+            { signal: ctrl.signal }
+          );
+          clearTimeout(tid);
+          if (wRes.ok) {
+            const wJson = (await wRes.json()) as { extract?: string };
+            if (wJson.extract) {
+              wikiContext = wJson.extract.slice(0, 700);
+            }
+          }
+        }
+      } catch {
+        // Non-fatal — AI still generates notes cleanly
+      }
+
       const reply = await callNvidia(
         [
           {
@@ -799,7 +858,7 @@ FORMATTING & ORGANIZATION RULES (CRITICAL — ESPECIALLY FOR MATH, PHYSICS & CHE
             content:
               mode === 'continue'
                 ? `Write the NEXT continuation part of the ${level} ${subject} notes on "${topic}". DO NOT repeat: [${previousSections.join(', ')}]. Include: 3 new clearly organized subtopics (short paragraphs + bullet points + Formula lines), 1 full line-by-line worked example, 1 exam tip, 3 summary points, and 2 practice exercises with step-by-step solutions.`
-                : `Write crystal-clear, well-organized ${level} ${subject} textbook notes on "${topic}". Include: 1 clear intro paragraph, 3 learning objectives, 4 key terms with crisp definitions, 3 clearly organized subtopics (short paragraphs + bullet points + Formula lines on separate lines), 1 complete line-by-line worked example (Problem, Given, Formula, Step 1, Step 2, Answer), common mistakes, 1 exam tip, 4 revision summary points, and 2 practice exercises with step-by-step solutions.`,
+                : `${wikiContext ? `Verified Open-Knowledge Reference Context:\n${wikiContext}\n\n` : ''}Write crystal-clear, well-organized ${level} ${subject} textbook notes on "${topic}". Include: 1 clear intro paragraph, 3 learning objectives, 4 key terms with crisp definitions, 3 clearly organized subtopics (short paragraphs + bullet points + Formula lines on separate lines), 1 complete line-by-line worked example (Problem, Given, Formula, Step 1, Step 2, Answer), common mistakes, 1 exam tip, 4 revision summary points, and 2 practice exercises with step-by-step solutions.`,
           },
         ],
         3000,
@@ -817,6 +876,25 @@ FORMATTING & ORGANIZATION RULES (CRITICAL — ESPECIALLY FOR MATH, PHYSICS & CHE
         .replace(/,\s*([}\]])/g, '$1');
       try {
         const parsed = JSON.parse(repaired);
+        // 3. Best-effort save into Shared Supabase Cache so future students load in 0.2s for $0
+        if (mode === 'initial' && sbUrl && sbKey && parsed && Array.isArray(parsed.sections)) {
+          fetch(`${sbUrl.replace(/\/$/, '')}/rest/v1/shared_topic_notes`, {
+            method: 'POST',
+            headers: {
+              apikey: sbKey,
+              Authorization: `Bearer ${sbKey}`,
+              'Content-Type': 'application/json',
+              Prefer: 'resolution=merge-duplicates',
+            },
+            body: JSON.stringify({
+              cache_key: cacheKey,
+              subject,
+              level,
+              topic,
+              payload: parsed,
+            }),
+          }).catch(() => {});
+        }
         res.status(200).json(parsed);
       } catch {
         res.status(200).json({

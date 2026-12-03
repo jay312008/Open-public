@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,6 +12,10 @@ import { LessonSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { getCompanionById } from '@/constants/assets';
+import {
+  EducationalDiagramAsset,
+  fetchOrGenerateDiagramAsync,
+} from '@/services/teaching/VisualDiagramAgent';
 import {
   isLessonGenerating,
   loadSavedLessonNotes,
@@ -53,12 +57,32 @@ export default function LessonViewerScreen() {
   const [loadingCards, setLoadingCards] = useState(false);
   const [gradingEssay, setGradingEssay] = useState(false);
   const [essayGrade, setEssayGrade] = useState<EssayGradeResult | null>(null);
+  const [lessonDiagram, setLessonDiagram] = useState<EducationalDiagramAsset | null>(null);
 
   const match = subjects
     .flatMap((s) =>
       s.topics.flatMap((t) => t.lessons.map((l) => ({ subject: s, topic: t, lesson: l })))
     )
     .find((item) => item.lesson.id === id);
+
+  // Fetch free educational diagram / PubChem chemical structure in background (cached locally + Supabase)
+  useEffect(() => {
+    if (!match) return;
+    let active = true;
+    setLessonDiagram(null);
+    fetchOrGenerateDiagramAsync({
+      query: match.topic.title,
+      title: match.topic.title,
+      subject: match.subject.name,
+    })
+      .then((asset) => {
+        if (active && asset) setLessonDiagram(asset);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [match?.topic.id]);
 
   const defaultFlashcards = useMemo(() => {
     if (!match) return [];
@@ -350,6 +374,43 @@ export default function LessonViewerScreen() {
 
           {activeTab === 'notes' && (
             <View style={{ gap: 18 }}>
+              {/* Free Open-Knowledge Study Diagram / PubChem Chemical Structure */}
+              {lessonDiagram && (
+                <View
+                  style={[
+                    styles.card,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                      padding: 12,
+                      gap: 8,
+                    },
+                  ]}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={{ fontSize: 11, fontWeight: '900', color: colors.coral, letterSpacing: 0.4 }}>
+                      {lessonDiagram.source === 'pubchem'
+                        ? 'PUBCHEM 2D STRUCTURE'
+                        : lessonDiagram.source === 'wikimedia-stock'
+                          ? 'WIKIMEDIA EDUCATIONAL DIAGRAM'
+                          : lessonDiagram.source === 'wikipedia'
+                            ? 'WIKIPEDIA VISUAL REFERENCE'
+                            : 'CACHED STUDY DIAGRAM'}
+                    </Text>
+                    <Ionicons name="image-outline" size={14} color={colors.coral} />
+                  </View>
+                  <Image
+                    source={{ uri: lessonDiagram.imageUrl }}
+                    style={{ width: '100%', height: 195, borderRadius: 12, backgroundColor: '#FFFFFF' }}
+                    resizeMode="contain"
+                  />
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textSecondary }}>
+                    {lessonDiagram.title}
+                    {lessonDiagram.attribution ? ` · ${lessonDiagram.attribution}` : ''}
+                  </Text>
+                </View>
+              )}
+
               {loadingNotes && aiNoteBlocks.length === 0 && (
                 <View style={{ gap: 8 }}>
                   <View style={styles.loadingBanner}>
