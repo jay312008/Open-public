@@ -269,6 +269,8 @@ export interface LiveBoardElement {
   explanation: string;
   widgets?: any[];
   highlight?: string[];
+  visual?: import('@/services/teaching/annotation/types').StructuredVisual;
+  annotations?: import('@/services/teaching/annotation/types').BoardAnnotation[];
 }
 
 export interface LiveLessonStep {

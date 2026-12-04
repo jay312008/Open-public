@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AppBackground } from '@/components/AppBackground';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { CompanionAvatar } from '@/components/CompanionAvatar';
+import { MollyCharacter } from '@/components/molly/MollyCharacter';
+import { MollyOnboardingIntro } from '@/components/molly/MollyOnboardingIntro';
 import { COMPANION_REGISTRY, CompanionId } from '@/constants/assets';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
@@ -19,6 +22,9 @@ import {
   stopSpeechEngine,
   unlockSpeechEngine,
 } from '@/services/voice/WebAudioSpeech';
+import { playSound } from '@/services/sound/SoundManager';
+
+const INTRO_SEEN_KEY = '@learnymol_intro_seen_v1';
 
 const LEVELS = [
   { id: 'O-Level', label: 'O-Level / Secondary', sub: 'GCE O-Level, WAEC, High School', key: 'o-level' },
@@ -74,7 +80,25 @@ export default function OnboardingScreen() {
       ? 'A-Level'
       : 'O-Level';
 
+  const [showIntro, setShowIntro] = useState<boolean>(!profile.onboardingComplete);
   const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
+
+  useEffect(() => {
+    if (profile.onboardingComplete) {
+      setShowIntro(false);
+      return;
+    }
+    AsyncStorage.getItem(INTRO_SEEN_KEY)
+      .then((seen) => {
+        if (seen === '1') setShowIntro(false);
+      })
+      .catch(() => {});
+  }, [profile.onboardingComplete]);
+
+  const dismissIntro = () => {
+    setShowIntro(false);
+    AsyncStorage.setItem(INTRO_SEEN_KEY, '1').catch(() => {});
+  };
   const [name, setName] = useState(profile.displayName === 'Alex Johnson' ? '' : profile.displayName);
   const [educationLevel, setEducationLevel] = useState<'O-Level' | 'A-Level' | 'University'>(initialLevel);
   const [stream, setStream] = useState<StreamId>(profile.academicStream ?? 'Science');
@@ -232,6 +256,16 @@ export default function OnboardingScreen() {
     router.replace('/(tabs)' as never);
   };
 
+  if (showIntro) {
+    return (
+      <AppBackground>
+        <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+          <MollyOnboardingIntro onContinue={dismissIntro} onSkip={dismissIntro} />
+        </SafeAreaView>
+      </AppBackground>
+    );
+  }
+
   return (
     <AppBackground>
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -239,7 +273,10 @@ export default function OnboardingScreen() {
         <View style={styles.topRow}>
           {step > 0 ? (
             <AnimatedPressable
-              onPress={() => setStep((s) => Math.max(0, s - 1) as 0 | 1 | 2 | 3)}
+              onPress={() => {
+                playSound('tap');
+                setStep((s) => Math.max(0, s - 1) as 0 | 1 | 2 | 3);
+              }}
               style={[styles.backBtn, { backgroundColor: colors.surface }]}
               accessibilityLabel="Previous step"
             >
@@ -260,12 +297,19 @@ export default function OnboardingScreen() {
 
         {/* Interactive Animated Molly Header Banner (present on every step!) */}
         <View style={styles.mollyBanner}>
-          <AnimatedPressable onPress={triggerMollyBounce} accessibilityLabel="Tap Molly">
+          <AnimatedPressable
+            onPress={() => {
+              playSound('greeting');
+              triggerMollyBounce();
+            }}
+            accessibilityLabel="Tap Molly"
+          >
             <Animated.View style={{ transform: [{ translateY: floatAnim }, { scale: bounceAnim }] }}>
-              <CompanionAvatar
+              <MollyCharacter
                 companionId={companionId}
-                mood={step === 3 ? 'celebrate' : step === 2 ? 'happy' : 'default'}
-                size={66}
+                state={step === 3 ? 'celebrate' : step === 2 ? 'happy' : mollyTapCount > 0 ? 'wave' : 'idle'}
+                size={68}
+                showShadow={false}
               />
             </Animated.View>
           </AnimatedPressable>

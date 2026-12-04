@@ -620,14 +620,14 @@ TEACHER-LED PROGRESSIVE TEACHING RULES (CRITICAL):
 - DO NOT include any "widgets" or canvas diagrams. Keep the board clean, organized left-aligned text, formulas, and highlight pills only.
 
 Return ONLY a raw valid JSON object (no markdown fences) with EXACT schema:
-{ "topicTitle": string, "steps": [{ "id": "s1", "speechText": string, "durationMs": 5500, "boardElement": { "id": "b1", "type": "title"|"equation"|"step"|"note", "label": string, "content": string, "explanation": string, "highlight"?: string[] } }] }.
+{ "topicTitle": string, "steps": [{ "id": "s1", "speechText": string, "durationMs": 5500, "boardElement": { "id": "b1", "type": "title"|"equation"|"step"|"note", "label": string, "content": string, "explanation": string, "highlight"?: string[], "visual"?: { "kind": "matrix_multiplication", "A": number[][], "B": number[][] } | { "kind": "vector_addition", "vecA": [number, number], "vecB": [number, number] } } }] }.
 
 BOARD RULES:
 (1) Generate 6 to 8 thorough, well-paced progressive steps for full topic explanations (or 4 to 6 steps for a single calculation/example).
 (2) "speechText" is spoken aloud: 2 to 4 clear, natural teaching sentences in your ${personalityName} persona that genuinely explain the idea thoroughly.
 (3) "boardElement.content" is crisp, well-organized whiteboard writing (clear definitions, bullet points, formulas, or clean working).
 (4) Use clean Unicode (², ³, √, ±, →, ≠, π, Ω, ⁻¹) — no LaTeX backslashes or markdown asterisks.
-(5) MATRICES: Whenever writing any 2D matrix, ALWAYS write it in structured row notation like A = [[1, 3], [2, 4]] or A + B = [[1, 2], [3, 4]] + [[5, 6], [7, 8]] = [[6, 8], [10, 12]] so the app renders real vertical brackets and aligned rows & columns!`,
+(5) MATRICES: Whenever writing any 2D matrix, ALWAYS write it in structured row notation like A = [[1, 3], [2, 4]] or A × B = [[1, 2], [3, 4]] × [[5, 6], [7, 8]] so the app renders real vertical brackets and aligned rows & columns! When explaining matrix multiplication or 2D vector addition, you MAY include "visual" with exact numeric arrays so the interactive arrow animator draws row-to-column or component-wise arrows automatically. Never invent pixel coordinates.`,
           },
           {
             role: 'user',
@@ -690,6 +690,8 @@ BOARD RULES:
               explanation,
               ...(highlight && highlight.length > 0 ? { highlight } : {}),
               ...(Array.isArray(be.widgets) ? { widgets: be.widgets } : {}),
+              ...(be.visual && typeof be.visual === 'object' ? { visual: be.visual } : {}),
+              ...(Array.isArray(be.annotations) ? { annotations: be.annotations } : {}),
             },
           };
         });

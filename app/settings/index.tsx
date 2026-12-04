@@ -10,10 +10,13 @@ import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { BrandAssets, getCompanionById } from '@/constants/assets';
 import { ThemeMode } from '@/theme/tokens';
+import { useSoundSettings } from '@/services/sound/useSoundSettings';
+import { playSound } from '@/services/sound/SoundManager';
 
 export default function SettingsScreen() {
   const { colors, mode, setMode } = useTheme();
   const { profile, learningMemory, updateLearningMemory } = useApp();
+  const [soundSettings, updateSoundSettings] = useSoundSettings();
   const router = useRouter();
   const companion = getCompanionById(profile.companionId);
 
@@ -55,6 +58,83 @@ export default function SettingsScreen() {
                 );
               })}
             </View>
+          </View>
+
+          {/* Sound Effects Settings */}
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={styles.switchRow}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>Sound Effects</Text>
+                <Text style={[styles.menuSub, { color: colors.textSecondary }]}>
+                  Short, gentle cues for quiz answers, lessons and experiments.
+                </Text>
+              </View>
+              <Switch
+                value={soundSettings.enabled}
+                onValueChange={(val) => {
+                  updateSoundSettings({ enabled: val }).then(() => {
+                    if (val) playSound('select');
+                  });
+                }}
+                trackColor={{ false: colors.surfaceMuted, true: colors.mintDark }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+            {soundSettings.enabled && (
+              <>
+                <View style={{ gap: 6, marginTop: 4 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={[styles.menuSub, { color: colors.textSecondary, fontWeight: '700' }]}>
+                      Effect Volume
+                    </Text>
+                    <Text style={[styles.menuSub, { color: colors.coral, fontWeight: '800' }]}>
+                      {Math.round(soundSettings.volume * 100)}%
+                    </Text>
+                  </View>
+                  <View style={styles.modeRow}>
+                    {[0.25, 0.5, 0.75, 1.0].map((v) => {
+                      const active = Math.abs(soundSettings.volume - v) < 0.13;
+                      return (
+                        <AnimatedPressable
+                          key={v}
+                          onPress={() => {
+                            updateSoundSettings({ volume: v }).then(() => playSound('select'));
+                          }}
+                          style={[
+                            styles.modePill,
+                            { backgroundColor: active ? colors.coral : colors.surfaceMuted },
+                          ]}
+                        >
+                          <Text style={{ color: active ? '#FFFFFF' : colors.text, fontWeight: '700', fontSize: 12 }}>
+                            {Math.round(v * 100)}%
+                          </Text>
+                        </AnimatedPressable>
+                      );
+                    })}
+                  </View>
+                </View>
+                <View style={[styles.switchRow, { marginTop: 6 }]}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[styles.menuTitle, { color: colors.text, fontSize: 13.5 }]}>
+                      Celebration Sounds
+                    </Text>
+                    <Text style={[styles.menuSub, { color: colors.textSecondary }]}>
+                      Play chimes for streaks, achievements and high quiz scores.
+                    </Text>
+                  </View>
+                  <Switch
+                    value={soundSettings.celebrations}
+                    onValueChange={(val) => {
+                      updateSoundSettings({ celebrations: val }).then(() => {
+                        if (val) playSound('celebrate');
+                      });
+                    }}
+                    trackColor={{ false: colors.surfaceMuted, true: colors.mintDark }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+              </>
+            )}
           </View>
 
           {/* Shared Learning Memory Privacy Toggle */}

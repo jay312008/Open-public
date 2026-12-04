@@ -1,5 +1,6 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, TextStyle, View } from 'react-native';
+import { StyleSheet, Text, TextStyle, View } from 'react-native';
+import { HorizontalScrollHint } from './HorizontalScrollHint';
 
 export type MatrixBracketStyle = 'square' | 'round' | 'det';
 
@@ -182,10 +183,12 @@ export function MathTextWithMatrices({
   text,
   style,
   bracketColor,
+  fadeColor,
 }: {
   text: string;
   style?: TextStyle | (TextStyle | undefined | false)[];
   bracketColor?: string;
+  fadeColor?: string;
 }) {
   if (!hasMatrixSyntax(text)) {
     return <Text style={style}>{text}</Text>;
@@ -198,9 +201,9 @@ export function MathTextWithMatrices({
   const segments = parseMathWithMatrices(text);
 
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
+    <HorizontalScrollHint
+      fadeColor={fadeColor}
+      hintColor={resolvedBracket}
       contentContainerStyle={styles.equationRow}
     >
       {segments.map((seg, idx) =>
@@ -227,7 +230,7 @@ export function MathTextWithMatrices({
           </Text>
         )
       )}
-    </ScrollView>
+    </HorizontalScrollHint>
   );
 }
 

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,11 +7,13 @@ import { useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
-import { CompanionAvatar } from '@/components/CompanionAvatar';
+import { MollyCharacter, MollyAnimationState } from '@/components/molly/MollyCharacter';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { getCompanionById } from '@/constants/assets';
 import { EssayGradeResult, generateQuizQuestions, gradeEssayAnswerAPI } from '@/lib/aiGateway';
+import { buildQuizResultFeedback, getAnswerReaction } from '@/services/quiz/QuizReactionEngine';
+import { playSound } from '@/services/sound/SoundManager';
 
 const SAVED_QUIZZES_KEY = 'learnymol_saved_quizzes_v1';
 
@@ -61,10 +63,15 @@ export default function QuizGeneratorScreen() {
   const [savedQuizzes, setSavedQuizzes] = useState<SavedQuizPack[]>([]);
   const [activeQuiz, setActiveQuiz] = useState<SavedQuizPack | null>(null);
   const [mcqAnswers, setMcqAnswers] = useState<Record<string, number>>({});
+  const [checkedIds, setCheckedIds] = useState<Record<string, boolean>>({});
+  const [streak, setStreak] = useState<number>(0);
+  const [liveMollyState, setLiveMollyState] = useState<MollyAnimationState>('idle');
+  const [liveMollyMsg, setLiveMollyMsg] = useState<string>('');
   const [essayAnswers, setEssayAnswers] = useState<Record<string, string>>({});
   const [essayGrades, setEssayGrades] = useState<Record<string, EssayGradeResult>>({});
   const [finalScorePct, setFinalScorePct] = useState<number>(0);
   const [correctCount, setCorrectCount] = useState<number>(0);
+  const [resultSeed, setResultSeed] = useState<number>(0);
 
   useEffect(() => {
     AsyncStorage.getItem(SAVED_QUIZZES_KEY)
@@ -79,12 +86,20 @@ export default function QuizGeneratorScreen() {
     AsyncStorage.setItem(SAVED_QUIZZES_KEY, JSON.stringify(next)).catch(() => {});
   };
 
+  const resetTakingReactions = () => {
+    setCheckedIds({});
+    setStreak(0);
+    setLiveMollyState('idle');
+    setLiveMollyMsg('');
+  };
+
   const handleGenerate = async () => {
     if (!subject.trim() || !topic.trim() || loading) return;
     setLoading(true);
     setMcqAnswers({});
     setEssayAnswers({});
     setEssayGrades({});
+    resetTakingReactions();
     try {
       const res = await generateQuizQuestions({
         subject: `${level} ${subject.trim()}`,
@@ -111,11 +126,24 @@ export default function QuizGeneratorScreen() {
       } else {
         setSecondsLeft(0);
       }
-      // Cleanly transition to the dedicated Quiz Taking view (setup disappears!)
+      playSound('quiz_start');
       setViewMode('taking');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleCheckMcqQuestion = (q: QuizQuestionItem) => {
+    const picked = mcqAnswers[q.id];
+    if (typeof picked !== 'number' || checkedIds[q.id]) return;
+    const isRight = picked === q.correctIndex;
+    const nextStreak = isRight ? streak + 1 : 0;
+    setStreak(nextStreak);
+    setCheckedIds((prev) => ({ ...prev, [q.id]: true }));
+    const reaction = getAnswerReaction(isRight, nextStreak);
+    setLiveMollyState(reaction.animation);
+    setLiveMollyMsg(reaction.message);
+    playSound(reaction.sound);
   };
 
   const flagWeakTopicIfNeeded = (pct: number, quizTopic: string) => {
@@ -132,6 +160,15 @@ export default function QuizGeneratorScreen() {
     const pct = Math.round((right / Math.max(1, activeQuiz.questions.length)) * 100);
     setCorrectCount(right);
     setFinalScorePct(pct);
+    const seed = Date.now();
+    setResultSeed(seed);
+    const fb = buildQuizResultFeedback({
+      scorePct: pct,
+      correctCount: right,
+      totalCount: activeQuiz.questions.length,
+      seed,
+    });
+    playSound(fb.sound);
     flagWeakTopicIfNeeded(pct, `${activeQuiz.subject}: ${activeQuiz.topic}`);
     recordQuizCompletion(`${activeQuiz.topic}-${Date.now()}`, pct, `${activeQuiz.subject}: ${activeQuiz.topic}`);
     persistQuizzes(savedQuizzes.map((sq) => (sq.id === activeQuiz.id ? { ...sq, lastScore: pct } : sq)));
@@ -188,6 +225,15 @@ export default function QuizGeneratorScreen() {
       setEssayGrades(grades);
       setCorrectCount(passed);
       setFinalScorePct(avg);
+      const seed = Date.now();
+      setResultSeed(seed);
+      const fb = buildQuizResultFeedback({
+        scorePct: avg,
+        correctCount: passed,
+        totalCount: activeQuiz.questions.length,
+        seed,
+      });
+      playSound(fb.sound);
       recordQuizCompletion(`${activeQuiz.topic}-${Date.now()}`, avg, `${activeQuiz.subject}: ${activeQuiz.topic} (Essay)`);
       persistQuizzes(savedQuizzes.map((sq) => (sq.id === activeQuiz.id ? { ...sq, lastScore: avg } : sq)));
       setViewMode('results');
@@ -237,6 +283,17 @@ export default function QuizGeneratorScreen() {
       ? Object.keys(mcqAnswers).length
       : Object.values(essayAnswers).filter((v) => v.trim().length > 0).length
     : 0;
+
+  const resultFeedback = useMemo(
+    () =>
+      buildQuizResultFeedback({
+        scorePct: finalScorePct,
+        correctCount,
+        totalCount: activeQuiz?.questions.length ?? 0,
+        seed: resultSeed,
+      }),
+    [finalScorePct, correctCount, activeQuiz?.questions.length, resultSeed]
+  );
 
   return (
     <AppBackground>
@@ -382,6 +439,8 @@ export default function QuizGeneratorScreen() {
                       setMcqAnswers({});
                       setEssayAnswers({});
                       setEssayGrades({});
+                      resetTakingReactions();
+                      playSound('quiz_start');
                       setViewMode('taking');
                     }}
                     style={[styles.savedRow, { backgroundColor: colors.surface, borderColor: colors.border }]}
@@ -403,68 +462,131 @@ export default function QuizGeneratorScreen() {
           </ScrollView>
         )}
 
-        {/* STAGE 2: CLEAN DEDICATED QUIZ TAKING PAGE (Setup disappears completely!) */}
+        {/* STAGE 2: CLEAN DEDICATED QUIZ TAKING PAGE */}
         {viewMode === 'taking' && activeQuiz && (
           <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
             <View style={[styles.progressCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <MollyCharacter
+                companionId={profile.companionId}
+                state={liveMollyState}
+                size={52}
+                showShadow={false}
+              />
               <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.text, fontSize: 15, fontWeight: '900' }}>
+                <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: '900' }} numberOfLines={1}>
                   {activeQuiz.level} {activeQuiz.subject} — {activeQuiz.topic}
                 </Text>
-                <Text style={{ color: colors.textSecondary, fontSize: 12.5, marginTop: 2 }}>
-                  Answered {answeredCount} of {activeQuiz.questions.length} · {activeQuiz.difficulty} {activeQuiz.format}
+                <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+                  {liveMollyMsg ||
+                    `Answered ${answeredCount} of ${activeQuiz.questions.length} · ${activeQuiz.difficulty} ${activeQuiz.format}`}
                 </Text>
               </View>
               <AnimatedPressable
                 onPress={() => setViewMode('setup')}
                 style={[styles.smallBtn, { backgroundColor: colors.surfaceMuted }]}
               >
-                <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800' }}>New Quiz</Text>
+                <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800' }}>New</Text>
               </AnimatedPressable>
             </View>
 
-            {activeQuiz.questions.map((q, qIdx) => (
-              <View key={q.id} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={[styles.qText, { color: colors.text }]}>
-                  {qIdx + 1}. {q.prompt}
-                </Text>
+            {activeQuiz.questions.map((q, qIdx) => {
+              const isChecked = !!checkedIds[q.id];
+              const pickedIdx = mcqAnswers[q.id];
+              const isRight = pickedIdx === q.correctIndex;
+              return (
+                <View key={q.id} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <Text style={[styles.qText, { color: colors.text }]}>
+                    {qIdx + 1}. {q.prompt}
+                  </Text>
 
-                {activeQuiz.format === 'MCQ' ? (
-                  q.options.map((opt, idx) => {
-                    const selected = mcqAnswers[q.id] === idx;
-                    return (
-                      <AnimatedPressable
-                        key={`${q.id}-${idx}`}
-                        onPress={() => setMcqAnswers((p) => ({ ...p, [q.id]: idx }))}
-                        style={[
-                          styles.opt,
-                          {
-                            backgroundColor: selected ? colors.surfaceMint : colors.surfaceMuted,
-                            borderColor: selected ? colors.mintDark : colors.border,
-                          },
-                        ]}
-                      >
-                        <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: selected ? '800' : '600' }}>
-                          {opt}
-                        </Text>
-                      </AnimatedPressable>
-                    );
-                  })
-                ) : (
-                  <TextInput
-                    value={essayAnswers[q.id] ?? ''}
-                    onChangeText={(txt) => setEssayAnswers((p) => ({ ...p, [q.id]: txt }))}
-                    placeholder="Write your full explanation here..."
-                    placeholderTextColor={colors.textMuted}
-                    multiline
-                    style={[
-                      styles.input,
-                      { minHeight: 92, textAlignVertical: 'top', color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceMuted },
-                    ]}
-                  />
-                )}
-              </View>
-            ))}
+                  {activeQuiz.format === 'MCQ' ? (
+                    <>
+                      {q.options.map((opt, idx) => {
+                        const selected = pickedIdx === idx;
+                        const showCorrect = isChecked && idx === q.correctIndex;
+                        const showWrong = isChecked && selected && !isRight;
+                        return (
+                          <AnimatedPressable
+                            key={`${q.id}-${idx}`}
+                            onPress={() => {
+                              if (isChecked) return;
+                              playSound('select');
+                              setMcqAnswers((p) => ({ ...p, [q.id]: idx }));
+                            }}
+                            style={[
+                              styles.opt,
+                              {
+                                backgroundColor: showCorrect
+                                  ? colors.surfaceMint
+                                  : showWrong
+                                    ? colors.surfaceCoralSoft
+                                    : selected
+                                      ? colors.surfaceMint
+                                      : colors.surfaceMuted,
+                                borderColor: showCorrect
+                                  ? colors.mintDark
+                                  : showWrong
+                                    ? colors.coral
+                                    : selected
+                                      ? colors.mintDark
+                                      : colors.border,
+                              },
+                            ]}
+                          >
+                            <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: selected || showCorrect ? '800' : '600' }}>
+                              {opt}
+                            </Text>
+                          </AnimatedPressable>
+                        );
+                      })}
+                      {!timedExam && typeof pickedIdx === 'number' && !isChecked && (
+                        <AnimatedPressable
+                          onPress={() => handleCheckMcqQuestion(q)}
+                          style={[styles.smallBtn, { alignSelf: 'flex-start', backgroundColor: colors.surfacePurpleSoft }]}
+                        >
+                          <Text style={{ color: colors.purple, fontSize: 12, fontWeight: '800' }}>
+                            Check Answer
+                          </Text>
+                        </AnimatedPressable>
+                      )}
+                      {isChecked && (
+                        <View
+                          style={[
+                            styles.rightBox,
+                            { backgroundColor: isRight ? colors.surfaceMint : colors.surfacePurpleSoft },
+                          ]}
+                        >
+                          <Text
+                            style={{
+                              color: isRight ? colors.mintDark : colors.purple,
+                              fontSize: 13,
+                              fontWeight: '800',
+                            }}
+                          >
+                            {isRight ? 'Correct!' : `Correct answer: ${q.options[q.correctIndex]}`}
+                          </Text>
+                          <Text style={{ color: colors.text, fontSize: 13, lineHeight: 19, marginTop: 2 }}>
+                            {q.explanation}
+                          </Text>
+                        </View>
+                      )}
+                    </>
+                  ) : (
+                    <TextInput
+                      value={essayAnswers[q.id] ?? ''}
+                      onChangeText={(txt) => setEssayAnswers((p) => ({ ...p, [q.id]: txt }))}
+                      placeholder="Write your full explanation here..."
+                      placeholderTextColor={colors.textMuted}
+                      multiline
+                      style={[
+                        styles.input,
+                        { minHeight: 92, textAlignVertical: 'top', color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceMuted },
+                      ]}
+                    />
+                  )}
+                </View>
+              );
+            })}
 
             <AnimatedPressable
               onPress={activeQuiz.format === 'MCQ' ? handleSubmitMCQ : handleSubmitEssay}
@@ -481,84 +603,74 @@ export default function QuizGeneratorScreen() {
           </ScrollView>
         )}
 
-        {/* STAGE 3: HAPPY MOLLY CELEBRATION & RESULTS REVIEW PAGE */}
+        {/* STAGE 3: ANIMATED MOLLY PERSONALIZED RESULTS & ANSWER REVIEW */}
         {viewMode === 'results' && activeQuiz && (
           <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-            {/* Dynamic Companion Reaction Celebration Card (4 Score-Based Reactions, Zero Emojis) */}
             <View
               style={[
                 styles.celebrationCard,
                 {
-                  backgroundColor: finalScorePct >= 60 ? colors.surfaceMint : colors.surfacePurpleSoft,
-                  borderColor: finalScorePct >= 60 ? colors.mintDark : colors.purple,
+                  backgroundColor:
+                    resultFeedback.tier.accentTone === 'mint' ? colors.surfaceMint : colors.surfacePurpleSoft,
+                  borderColor:
+                    resultFeedback.tier.accentTone === 'mint' ? colors.mintDark : colors.purple,
                 },
               ]}
             >
-              <CompanionAvatar
+              {/* 1. Compact Animated Molly Reaction */}
+              <MollyCharacter
                 companionId={profile.companionId}
-                mood={
-                  finalScorePct >= 80
-                    ? 'celebrate'
-                    : finalScorePct >= 60
-                      ? 'happy'
-                      : finalScorePct >= 40
-                        ? 'thinking'
-                        : 'encourage'
-                }
+                state={resultFeedback.animation}
                 size={112}
               />
+
+              {/* 2. Direct First-Person Feedback from Molly */}
               <Text
                 style={{
-                  color: finalScorePct >= 60 ? colors.mintDark : colors.purple,
-                  fontSize: 23,
+                  color: resultFeedback.tier.accentTone === 'mint' ? colors.mintDark : colors.purple,
+                  fontSize: 20,
                   fontWeight: '900',
                   textAlign: 'center',
                 }}
               >
-                {finalScorePct >= 80
-                  ? 'Hooray! Outstanding Mastery!'
-                  : finalScorePct >= 60
-                    ? `Great Job! ${companion.name} Is Proud!`
-                    : finalScorePct >= 40
-                      ? `Getting Closer! Let's Review Together`
-                      : `Good Try! ${companion.name} Has Your Back!`}
+                {resultFeedback.headline}
               </Text>
-              <Text style={{ color: colors.text, fontSize: 15, fontWeight: '700', textAlign: 'center', lineHeight: 22 }}>
-                {companion.name} says: You got{' '}
-                <Text style={{ fontWeight: '900', color: colors.mintDark }}>
-                  {correctCount} out of {activeQuiz.questions.length}
-                </Text>{' '}
-                right ({finalScorePct}%)!
-                {missedQuestions.length > 0
-                  ? ` Let's review the ${missedQuestions.length} question${missedQuestions.length > 1 ? 's' : ''} you missed below.`
-                  : ' Perfect mastery — every single question nailed!'}
+              <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: '700', textAlign: 'center', lineHeight: 21 }}>
+                {resultFeedback.body}
               </Text>
+
+              {/* 3 & 4. Final Score + Correct / Incorrect Counts */}
               <View style={styles.scoreRow}>
                 <View style={[styles.scoreBadge, { backgroundColor: colors.surface }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <Ionicons name="ribbon" size={18} color={colors.purple} />
+                    <Text style={{ color: colors.purple, fontSize: 19, fontWeight: '900' }}>{finalScorePct}%</Text>
+                  </View>
+                  <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>Score</Text>
+                </View>
+                <View style={[styles.scoreBadge, { backgroundColor: colors.surface }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                     <Ionicons name="checkmark-circle" size={18} color={colors.mintDark} />
-                    <Text style={{ color: colors.mintDark, fontSize: 18, fontWeight: '900' }}>{correctCount}</Text>
+                    <Text style={{ color: colors.mintDark, fontSize: 19, fontWeight: '900' }}>{correctCount}</Text>
                   </View>
                   <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>Correct</Text>
                 </View>
                 <View style={[styles.scoreBadge, { backgroundColor: colors.surface }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                     <Ionicons name="close-circle" size={18} color={colors.coral} />
-                    <Text style={{ color: colors.coral, fontSize: 18, fontWeight: '900' }}>{missedQuestions.length}</Text>
+                    <Text style={{ color: colors.coral, fontSize: 19, fontWeight: '900' }}>{missedQuestions.length}</Text>
                   </View>
                   <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>Missed</Text>
                 </View>
-                <View style={[styles.scoreBadge, { backgroundColor: colors.surface }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                    <Ionicons name="ribbon" size={18} color={colors.purple} />
-                    <Text style={{ color: colors.purple, fontSize: 18, fontWeight: '900' }}>{finalScorePct}%</Text>
-                  </View>
-                  <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>Score</Text>
-                </View>
               </View>
+
+              {/* 5. Encouragement appropriate to the result */}
+              <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600', textAlign: 'center', lineHeight: 19 }}>
+                {resultFeedback.encouragement}
+              </Text>
             </View>
 
-            {/* Detailed Right vs Wrong Review */}
+            {/* 6. Answer Review */}
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Answer Breakdown</Text>
             {activeQuiz.questions.map((q, qIdx) => {
               const isRight =
@@ -583,7 +695,7 @@ export default function QuizGeneratorScreen() {
                       color={isRight ? colors.mintDark : colors.coral}
                     />
                     <Text style={{ color: isRight ? colors.mintDark : colors.coral, fontSize: 12.5, fontWeight: '900' }}>
-                      {isRight ? 'CORRECT' : 'MISSED — SEE RIGHT ANSWER BELOW'}
+                      {isRight ? 'CORRECT' : 'MISSED — SEE EXPLANATION BELOW'}
                     </Text>
                   </View>
                   <Text style={[styles.qText, { color: colors.text }]}>
@@ -598,9 +710,12 @@ export default function QuizGeneratorScreen() {
                         </Text>
                       )}
                       <View style={[styles.rightBox, { backgroundColor: colors.surfaceMint }]}>
-                        <Text style={{ color: colors.mintDark, fontSize: 14, fontWeight: '800' }}>
-                          ✓ Correct Answer: {q.options[q.correctIndex]}
-                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                          <Ionicons name="checkmark" size={16} color={colors.mintDark} />
+                          <Text style={{ color: colors.mintDark, fontSize: 14, fontWeight: '800', flex: 1 }}>
+                            Correct Answer: {q.options[q.correctIndex]}
+                          </Text>
+                        </View>
                         <Text style={{ color: colors.text, fontSize: 13.5, lineHeight: 20, marginTop: 3 }}>
                           {q.explanation}
                         </Text>
@@ -624,15 +739,17 @@ export default function QuizGeneratorScreen() {
               );
             })}
 
-            {/* Bottom Molly AI Chat Handoff for Missed Questions */}
+            {/* First-Person 1-on-1 Review Handoff */}
             <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.purple }]}>
               <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                Want Molly to Explain This Better?
+                {missedQuestions.length > 0
+                  ? 'Want me to walk you through these?'
+                  : 'Ready for a tougher challenge?'}
               </Text>
               <Text style={{ color: colors.textSecondary, fontSize: 13.5, lineHeight: 20 }}>
                 {missedQuestions.length > 0
-                  ? `Send the ${missedQuestions.length} question${missedQuestions.length > 1 ? 's' : ''} you missed straight to Molly AI Tutor for clear 1-on-1 step-by-step teaching.`
-                  : 'Ask Molly for harder GCE/University challenge questions on this topic!'}
+                  ? `Bring the ${missedQuestions.length} question${missedQuestions.length > 1 ? 's' : ''} you missed into our chat and I'll break each one down step by step with you.`
+                  : "Jump into our chat and I'll give you harder exam-style questions on this topic."}
               </Text>
               <AnimatedPressable
                 onPress={handleSendMissedToMolly}
@@ -640,8 +757,8 @@ export default function QuizGeneratorScreen() {
               >
                 <Text style={styles.ctaText}>
                   {missedQuestions.length > 0
-                    ? `Explain My ${missedQuestions.length} Missed Questions with Molly`
-                    : 'Practice Harder Questions with Molly'}
+                    ? `Review My ${missedQuestions.length} Missed Question${missedQuestions.length > 1 ? 's' : ''} Together`
+                    : 'Try Harder Challenge Questions'}
                 </Text>
               </AnimatedPressable>
             </View>
@@ -652,6 +769,8 @@ export default function QuizGeneratorScreen() {
                   setMcqAnswers({});
                   setEssayAnswers({});
                   setEssayGrades({});
+                  resetTakingReactions();
+                  playSound('quiz_start');
                   setViewMode('taking');
                 }}
                 style={[styles.secondaryBtn, { flex: 1, backgroundColor: colors.surface, borderColor: colors.border }]}

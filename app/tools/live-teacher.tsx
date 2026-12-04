@@ -49,6 +49,17 @@ import {
   fetchOrGenerateDiagramAsync,
 } from '@/services/teaching/VisualDiagramAgent';
 import { startVoiceInput } from '@/services/voice/NativeVoiceInput';
+import { playSound, setSpeechActive } from '@/services/sound/SoundManager';
+import { buildStepAnnotationPlan } from '@/services/teaching/annotation/planner';
+import { BoardAnnotation, StructuredVisual } from '@/services/teaching/annotation/types';
+import { MatrixMultiplicationBoard } from '@/components/whiteboard/MatrixMultiplicationBoard';
+import { SemanticRegistryProvider, SemanticTarget } from '@/components/whiteboard/SemanticRegistry';
+import { AnnotationLayer } from '@/components/whiteboard/AnnotationLayer';
+import {
+  DrawToolMode,
+  FreehandDrawLayer,
+  useFreehandDraw,
+} from '@/components/whiteboard/FreehandDrawLayer';
 
 type SemanticRole = 'question' | 'explanation' | 'formula' | 'example' | 'tip' | 'solution';
 
@@ -60,6 +71,8 @@ interface BoardVisualItem {
   explanation: string;
   highlight?: string[];
   widgets?: ChatWidgetSpec[];
+  visual?: StructuredVisual;
+  annotations?: BoardAnnotation[];
 }
 
 function VoiceWaveIndicator({ active, color }: { active: boolean; color: string }) {
@@ -235,6 +248,12 @@ export default function LiveTeacherScreen() {
   const [handsFree, setHandsFree] = useState(false);
   const handsFreeRecRef = useRef<{ stop: () => void; abort: () => void } | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const beatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [annotationBeats, setAnnotationBeats] = useState<Record<string, number>>({});
+  const [drawMode, setDrawMode] = useState(false);
+  const [drawTool, setDrawTool] = useState<DrawToolMode>('pen');
+  const [drawColor, setDrawColor] = useState('#EA580C');
+  const freehand = useFreehandDraw();
 
   const toggleTiltMode = async () => {
     const next = !tiltMode;
@@ -362,8 +381,42 @@ export default function LiveTeacherScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, topic, boardItems, transcript, practiceQuestion]);
 
+  const stopBeatTimer = () => {
+    if (beatTimerRef.current) {
+      clearInterval(beatTimerRef.current);
+      beatTimerRef.current = null;
+    }
+  };
+
+  const startBeatSequence = (item: BoardVisualItem, fromBeat = 0) => {
+    stopBeatTimer();
+    const plan = buildStepAnnotationPlan(item);
+    if (!plan || plan.totalBeats <= 1) {
+      setAnnotationBeats((prev) => ({ ...prev, [item.id]: 0 }));
+      return;
+    }
+    const start = Math.max(0, Math.min(plan.totalBeats - 1, fromBeat));
+    setAnnotationBeats((prev) => ({ ...prev, [item.id]: start }));
+    if (start === 0) playSound('highlight');
+
+    let cur = start;
+    const intervalMs = Math.max(650, Math.round(1350 / Math.max(0.5, speedRef.current)));
+    beatTimerRef.current = setInterval(() => {
+      cur += 1;
+      if (cur >= plan.totalBeats) {
+        stopBeatTimer();
+        return;
+      }
+      setAnnotationBeats((prev) => ({ ...prev, [item.id]: cur }));
+      if (plan.matrixMeta?.cellSteps.some((cs) => cs.revealBeat === cur)) {
+        playSound('reveal');
+      }
+    }, intervalMs);
+  };
+
   const handleNewSession = () => {
     stopTeacherSpeech();
+    stopBeatTimer();
     if (timerRef.current) clearTimeout(timerRef.current);
     activeSessionIdRef.current = `live-session-${Date.now()}`;
     AsyncStorage.removeItem('@learnymol_live_session_v1').catch(() => {});
@@ -371,6 +424,9 @@ export default function LiveTeacherScreen() {
     setTopicEditorOpen(true);
     setSteps([]);
     setBoardItems([]);
+    setAnnotationBeats({});
+    freehand.clear();
+    setDrawMode(false);
     setTranscript([]);
     setPracticeQuestion('');
     setPracticeReady(false);
@@ -385,6 +441,8 @@ export default function LiveTeacherScreen() {
   useEffect(() => {
     return () => {
       stopSpeechEngine();
+      setSpeechActive(false);
+      stopBeatTimer();
       try {
         handsFreeRecRef.current?.abort();
       } catch {}
@@ -397,6 +455,7 @@ export default function LiveTeacherScreen() {
 
   const stopTeacherSpeech = () => {
     stopSpeechEngine();
+    setSpeechActive(false);
     setIsSpeaking(false);
   };
 
@@ -407,18 +466,24 @@ export default function LiveTeacherScreen() {
     const activeSpeed = opts?.rateMultiplier ?? speedRef.current;
     currentSpokenTextRef.current = rawText;
     setIsSpeaking(true);
+    setSpeechActive(true);
     speakTextEngine(rawText, {
       language: voice.language,
       pitch: Math.max(0.75, Math.min(1.35, (voice.pitch + personality.defaultPitch) / 2)),
       rate: Math.min(1.5, Math.max(0.6, (personality.defaultRate + voice.rateOffset) * activeSpeed)),
-      onStart: () => setIsSpeaking(true),
+      onStart: () => {
+        setIsSpeaking(true);
+        setSpeechActive(true);
+      },
       onSentence: (sentence) => setSpeechBubbleText(sentence.length > 115 ? `${sentence.slice(0, 112)}...` : sentence),
       onDone: () => {
         setIsSpeaking(false);
+        setSpeechActive(false);
         opts?.onDone?.();
       },
       onError: () => {
         setIsSpeaking(false);
+        setSpeechActive(false);
         opts?.onError?.();
       },
     });
@@ -440,6 +505,7 @@ export default function LiveTeacherScreen() {
 
   const speakStep = (stepList: LiveLessonStep[], idx: number, topicName: string) => {
     if (idx >= stepList.length) {
+      stopBeatTimer();
       setIsPlaying(false);
       setIsPaused(false);
       setIsSpeaking(false);
@@ -466,6 +532,9 @@ export default function LiveTeacherScreen() {
       speakStep(stepList, idx + 1, topicName);
       return;
     }
+    if (idx === 0) playSound('lesson_start');
+    else playSound('step_complete');
+
     setCurrentStepIdx(idx);
     setHighlightedId(step.boardElement.id ?? `el-${idx + 1}`);
     setTranscript((prev) => [...prev, `${companion.name}: ${step.speechText ?? step.boardElement.explanation ?? step.boardElement.content ?? ''}`]);
@@ -478,6 +547,8 @@ export default function LiveTeacherScreen() {
       explanation: step.boardElement.explanation ?? step.speechText ?? '',
       highlight: step.boardElement.highlight,
       widgets: step.boardElement.widgets,
+      visual: step.boardElement.visual,
+      annotations: step.boardElement.annotations,
     };
     if (
       role === 'question' ||
@@ -487,6 +558,7 @@ export default function LiveTeacherScreen() {
       setPracticeReady(true);
     }
     setBoardItems((prev) => (prev.some((c) => c.id === item.id) ? prev : [...prev, item]));
+    startBeatSequence(item, 0);
 
     const activeSpeed = speedRef.current;
     speakTeacherText(step.speechText ?? step.boardElement.explanation ?? item.content, {
@@ -723,6 +795,7 @@ export default function LiveTeacherScreen() {
 
   const handlePauseOrInterrupt = () => {
     stopTeacherSpeech();
+    stopBeatTimer();
     if (timerRef.current) clearTimeout(timerRef.current);
     setIsPlaying(false);
     setIsPaused(true);
@@ -733,8 +806,14 @@ export default function LiveTeacherScreen() {
     if (steps.length === 0) return;
     setIsPlaying(true);
     setIsPaused(false);
-    const nextIdx = Math.min(Math.max(0, currentStepIdx + 1), steps.length - 1);
-    speakStep(steps, nextIdx, topic.trim() || 'Lesson');
+    // Resume from current step if paused mid-step, otherwise advance
+    const resumeIdx = Math.max(0, Math.min(currentStepIdx >= 0 ? currentStepIdx : 0, steps.length - 1));
+    const currentItem = boardItems.find((b) => b.id === steps[resumeIdx]?.boardElement?.id);
+    if (currentItem) {
+      const savedBeat = annotationBeats[currentItem.id] ?? 0;
+      startBeatSequence(currentItem, savedBeat);
+    }
+    speakStep(steps, resumeIdx, topic.trim() || 'Lesson');
   };
 
   const handleStepNav = (delta: number) => {
@@ -1124,7 +1203,109 @@ export default function LiveTeacherScreen() {
               <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>Next Part</Text>
             </AnimatedPressable>
           )}
+          <AnimatedPressable
+            onPress={() => {
+              playSound('tap');
+              setDrawMode((v) => !v);
+            }}
+            style={[
+              styles.teachChip,
+              { backgroundColor: drawMode ? colors.purple : colors.surfaceMuted },
+            ]}
+            accessibilityLabel="Toggle whiteboard drawing pen"
+          >
+            <Ionicons name="brush-outline" size={12} color={drawMode ? '#FFFFFF' : colors.text} />
+            <Text style={{ color: drawMode ? '#FFFFFF' : colors.text, fontSize: 11, fontWeight: '800' }}>
+              {drawMode ? 'Drawing' : 'Draw'}
+            </Text>
+          </AnimatedPressable>
         </View>
+
+        {drawMode && (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 6,
+              paddingTop: 4,
+            }}
+          >
+            {(
+              [
+                { id: 'pen' as const, icon: 'pencil' as const, label: 'Pen' },
+                { id: 'highlighter' as const, icon: 'color-wand-outline' as const, label: 'Highlight' },
+                { id: 'eraser' as const, icon: 'backspace-outline' as const, label: 'Eraser' },
+              ] as const
+            ).map((t) => (
+              <AnimatedPressable
+                key={t.id}
+                onPress={() => setDrawTool(t.id)}
+                style={[
+                  styles.boardMiniBtn,
+                  {
+                    paddingHorizontal: 8,
+                    width: undefined,
+                    flexDirection: 'row',
+                    gap: 4,
+                    backgroundColor: drawTool === t.id ? colors.purple : colors.surfaceMuted,
+                  },
+                ]}
+              >
+                <Ionicons name={t.icon} size={12} color={drawTool === t.id ? '#FFFFFF' : colors.text} />
+                <Text style={{ fontSize: 10.5, fontWeight: '800', color: drawTool === t.id ? '#FFFFFF' : colors.text }}>
+                  {t.label}
+                </Text>
+              </AnimatedPressable>
+            ))}
+
+            {(['#EA580C', '#0284C7', '#16A34A', '#1E293B'] as const).map((c) => (
+              <AnimatedPressable
+                key={c}
+                onPress={() => {
+                  setDrawColor(c);
+                  if (drawTool === 'eraser') setDrawTool('pen');
+                }}
+                style={{
+                  width: 20,
+                  height: 20,
+                  borderRadius: 10,
+                  backgroundColor: c,
+                  borderWidth: drawColor === c ? 2.5 : 1,
+                  borderColor: drawColor === c ? '#FFFFFF' : colors.border,
+                }}
+                accessibilityLabel={`Select pen color ${c}`}
+              >
+                <View />
+              </AnimatedPressable>
+            ))}
+
+            <AnimatedPressable
+              onPress={freehand.undo}
+              disabled={!freehand.canUndo}
+              style={[styles.boardMiniBtn, { backgroundColor: colors.surfaceMuted, opacity: freehand.canUndo ? 1 : 0.4 }]}
+              accessibilityLabel="Undo stroke"
+            >
+              <Ionicons name="arrow-undo" size={12} color={colors.text} />
+            </AnimatedPressable>
+            <AnimatedPressable
+              onPress={freehand.redo}
+              disabled={!freehand.canRedo}
+              style={[styles.boardMiniBtn, { backgroundColor: colors.surfaceMuted, opacity: freehand.canRedo ? 1 : 0.4 }]}
+              accessibilityLabel="Redo stroke"
+            >
+              <Ionicons name="arrow-redo" size={12} color={colors.text} />
+            </AnimatedPressable>
+            <AnimatedPressable
+              onPress={freehand.clear}
+              disabled={!freehand.canUndo}
+              style={[styles.boardMiniBtn, { backgroundColor: colors.surfaceCoralSoft, opacity: freehand.canUndo ? 1 : 0.4 }]}
+              accessibilityLabel="Clear drawing"
+            >
+              <Ionicons name="trash-outline" size={12} color={colors.coral} />
+            </AnimatedPressable>
+          </View>
+        )}
       </View>
 
       {topicEditorOpen && (
@@ -1224,6 +1405,7 @@ export default function LiveTeacherScreen() {
       {/* Visual Teaching Elements on the Graph-Paper Board (Left-Aligned, 2-Column in Wide Mode) */}
       <ScrollView
         style={{ flex: 1 }}
+        scrollEnabled={!drawMode}
         contentContainerStyle={{ padding: 14, paddingBottom: 74, gap: 10 }}
         showsVerticalScrollIndicator={false}
       >
@@ -1331,6 +1513,21 @@ export default function LiveTeacherScreen() {
               const style = getBadgeColors(item.role, isDark);
               const isActive = highlightedId === item.id;
               const isSolution = item.role === 'solution';
+              const plan = buildStepAnnotationPlan(item);
+              const cardBg = isSolution
+                ? isDark
+                  ? '#1A4B2E'
+                  : '#65C466'
+                : isActive
+                  ? isDark
+                    ? '#2A1D28'
+                    : '#FEF9C3'
+                  : isDark
+                    ? '#1E242B'
+                    : '#FFFFFF';
+              const activeBeat =
+                annotationBeats[item.id] ?? (plan ? (isActive ? 0 : Math.max(0, plan.totalBeats - 1)) : 0);
+
               return (
                 <AnimatedPressable
                   key={item.id}
@@ -1378,18 +1575,53 @@ export default function LiveTeacherScreen() {
                     )}
                   </View>
 
-                  <MathTextWithMatrices
-                    text={formatMathText(item.content)}
-                    bracketColor={isSolution ? '#FFFFFF' : isDark ? '#F8FAFC' : '#1E1B18'}
-                    style={[
-                      styles.boardMathText,
-                      {
-                        color: isSolution ? '#FFFFFF' : isDark ? '#F8FAFC' : '#1E1B18',
-                        textAlign: 'left',
-                        fontSize: item.role === 'formula' || isSolution ? 16.5 : 15,
-                      },
-                    ]}
-                  />
+                  {plan && !plan.visual && plan.annotations.length > 0 ? (
+                    <SemanticRegistryProvider style={{ paddingVertical: 3 }}>
+                      <SemanticTarget id="card.content">
+                        <MathTextWithMatrices
+                          text={formatMathText(item.content)}
+                          fadeColor={cardBg}
+                          bracketColor={isSolution ? '#FFFFFF' : isDark ? '#F8FAFC' : '#1E1B18'}
+                          style={[
+                            styles.boardMathText,
+                            {
+                              color: isSolution ? '#FFFFFF' : isDark ? '#F8FAFC' : '#1E1B18',
+                              textAlign: 'left',
+                              fontSize: item.role === 'formula' || isSolution ? 16.5 : 15,
+                            },
+                          ]}
+                        />
+                      </SemanticTarget>
+                      <AnnotationLayer annotations={plan.annotations} activeBeat={activeBeat} />
+                    </SemanticRegistryProvider>
+                  ) : (
+                    <MathTextWithMatrices
+                      text={formatMathText(item.content)}
+                      fadeColor={cardBg}
+                      bracketColor={isSolution ? '#FFFFFF' : isDark ? '#F8FAFC' : '#1E1B18'}
+                      style={[
+                        styles.boardMathText,
+                        {
+                          color: isSolution ? '#FFFFFF' : isDark ? '#F8FAFC' : '#1E1B18',
+                          textAlign: 'left',
+                          fontSize: item.role === 'formula' || isSolution ? 16.5 : 15,
+                        },
+                      ]}
+                    />
+                  )}
+
+                  {plan?.visual && (
+                    <MatrixMultiplicationBoard
+                      plan={plan}
+                      activeBeat={activeBeat}
+                      fadeColor={isDark ? '#182026' : '#FFFDF9'}
+                      onReplayVisual={() => startBeatSequence(item, 0)}
+                      onStepBeat={(nextBeat) => {
+                        stopBeatTimer();
+                        setAnnotationBeats((prev) => ({ ...prev, [item.id]: nextBeat }));
+                      }}
+                    />
+                  )}
 
                   {item.highlight && item.highlight.length > 0 && (
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
@@ -1417,6 +1649,16 @@ export default function LiveTeacherScreen() {
           </View>
         )}
       </ScrollView>
+
+      {/* Whiteboard Freehand Drawing Overlay (only intercepts touches when Draw Mode is active) */}
+      <FreehandDrawLayer
+        active={drawMode}
+        tool={drawTool}
+        color={drawColor}
+        strokes={freehand.strokes}
+        onCommitStroke={freehand.pushStroke}
+        onEraseAt={freehand.eraseNear}
+      />
 
       {/* Bottom-Right Board Tools: Calculator + Practice Workspace (never overflows board edge) */}
       <View

@@ -16,7 +16,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
+import { HorizontalScrollHint } from '@/components/HorizontalScrollHint';
 import { CompanionAvatar } from '@/components/CompanionAvatar';
+import { playSound } from '@/services/sound/SoundManager';
 import { ChatVisualWidget } from '@/components/chat/ChatVisualWidget';
 import { Interactive3DPendulumSim } from '@/components/practical/Interactive3DPendulumSim';
 import {
@@ -354,7 +356,7 @@ export default function PracticalLabScreen() {
             </View>
 
             {uploadedImages.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              <HorizontalScrollHint fadeColor={colors.surface} contentContainerStyle={{ gap: 8 }}>
                 {uploadedImages.map((img, i) => (
                   <View key={i} style={{ position: 'relative' }}>
                     <Image source={{ uri: img.uri }} style={styles.thumb} />
@@ -366,7 +368,7 @@ export default function PracticalLabScreen() {
                     </AnimatedPressable>
                   </View>
                 ))}
-              </ScrollView>
+              </HorizontalScrollHint>
             )}
 
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
@@ -381,7 +383,10 @@ export default function PracticalLabScreen() {
                 ]}
               />
               <AnimatedPressable
-                onPress={() => runAnalysis()}
+                onPress={() => {
+                  playSound('experiment_start');
+                  runAnalysis();
+                }}
                 style={[styles.goBtn, { backgroundColor: colors.coral }]}
               >
                 {analyzing ? (
@@ -393,11 +398,12 @@ export default function PracticalLabScreen() {
             </View>
 
             {/* Quick Verified Practical Presets */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            <HorizontalScrollHint fadeColor={colors.surface} contentContainerStyle={{ gap: 6 }}>
               {QUICK_PRESETS.map((p) => (
                 <AnimatedPressable
                   key={p.label}
                   onPress={() => {
+                    playSound('experiment_start');
                     setSubject(p.subject);
                     setPromptText(p.prompt);
                     runAnalysis(p.prompt, p.subject);
@@ -407,7 +413,7 @@ export default function PracticalLabScreen() {
                   <Text style={{ color: colors.text, fontSize: 11.5, fontWeight: '800' }}>{p.label}</Text>
                 </AnimatedPressable>
               ))}
-            </ScrollView>
+            </HorizontalScrollHint>
           </View>
 
           {guide.unclearWarning ? (

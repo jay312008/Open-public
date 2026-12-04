@@ -580,6 +580,8 @@ export async function generateLiveLessonSteps(
             explanation: formatMathText(explanation),
             ...(highlight && highlight.length > 0 ? { highlight: highlight.map((h) => formatMathText(h)) } : {}),
             ...(Array.isArray(be.widgets) ? { widgets: be.widgets } : {}),
+            ...(be.visual && typeof be.visual === 'object' ? { visual: be.visual as LiveLessonStep['boardElement']['visual'] } : {}),
+            ...(Array.isArray(be.annotations) ? { annotations: be.annotations as LiveLessonStep['boardElement']['annotations'] } : {}),
           },
         };
       });
