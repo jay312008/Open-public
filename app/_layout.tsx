@@ -10,6 +10,7 @@ import { AppProvider } from '@/store/AppContext';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { RouteTransitionSkeleton } from '@/components/SkeletonLoader';
 import { FloatingCalculator } from '@/components/FloatingCalculator';
+import { AppUpdateSheet } from '@/components/AppUpdateSheet';
 import { initNotifications, requestNotificationPermissions } from '@/services/notifications/NotificationService';
 
 function RootNavigator() {
@@ -67,9 +68,11 @@ function RootNavigator() {
         <Stack.Screen name="groups/index" />
           <Stack.Screen name="timetable" />
           <Stack.Screen name="wallet" />
+          <Stack.Screen name="legal" />
         </Stack>
       </Suspense>
       <FloatingCalculator />
+      <AppUpdateSheet />
     </View>
   );
 }

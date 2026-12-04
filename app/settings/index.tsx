@@ -1,24 +1,70 @@
-import React from 'react';
-import { Image, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Alert, Image, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
+import { AppUpdateSheet } from '@/components/AppUpdateSheet';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { BrandAssets, getCompanionById } from '@/constants/assets';
 import { ThemeMode } from '@/theme/tokens';
 import { useSoundSettings } from '@/services/sound/useSoundSettings';
 import { playSound } from '@/services/sound/SoundManager';
+import {
+  checkForAppUpdates,
+  getCurrentAppVersion,
+  UpdateCheckResult,
+} from '@/services/updates/UpdateManager';
 
 export default function SettingsScreen() {
   const { colors, mode, setMode } = useTheme();
   const { profile, learningMemory, updateLearningMemory } = useApp();
   const [soundSettings, updateSoundSettings] = useSoundSettings();
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [manualUpdate, setManualUpdate] = useState<UpdateCheckResult | null>(null);
   const router = useRouter();
   const companion = getCompanionById(profile.companionId);
+
+  const handleCheckUpdates = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    try {
+      const res = await checkForAppUpdates({ ignoreSkipped: true });
+      if (res.kind !== 'none') {
+        setManualUpdate(res);
+      } else {
+        Alert.alert('Up to Date', `You are running the latest version of LearnyMol (v${res.currentVersion}).`);
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleDeleteAccountData = () => {
+    Alert.alert(
+      'Delete Account & Local Data?',
+      'This will erase all locally saved study progress, timetables, quiz history, and sign you out. This action cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete Everything',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await AsyncStorage.clear();
+            } catch {}
+            Alert.alert('Data Cleared', 'All local account and study data has been deleted.', [
+              { text: 'OK', onPress: () => router.replace('/onboarding' as never) },
+            ]);
+          },
+        },
+      ]
+    );
+  };
 
   const modes: ThemeMode[] = ['light', 'dark', 'system'];
 
@@ -230,6 +276,12 @@ export default function SettingsScreen() {
                 sub: 'Search saved Molly chats, Live Boards & quiz history',
                 route: '/saved-resources' as const,
               },
+              {
+                icon: 'shield-checkmark-outline' as const,
+                title: 'Privacy Policy, Terms & AI Safety',
+                sub: 'Data safety, community guidelines & AI notice',
+                route: '/legal' as const,
+              },
             ].map((item, idx) => (
               <AnimatedPressable
                 key={item.title}
@@ -249,21 +301,46 @@ export default function SettingsScreen() {
             ))}
           </View>
 
-          {/* About LearnyMol (Official Permanent Brand Logo) */}
-          <View style={[styles.aboutCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Image
-              source={BrandAssets.logo}
-              style={{ width: 46, height: 46 }}
-              resizeMode="contain"
-            />
+          {/* About LearnyMol + Check for Updates */}
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Image
+                source={BrandAssets.logo}
+                style={{ width: 46, height: 46 }}
+                resizeMode="contain"
+              />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.menuTitle, { color: colors.text }]}>About LearnyMol</Text>
+                <Text style={[styles.menuSub, { color: colors.textSecondary }]}>
+                  Version {getCurrentAppVersion()} · Test Credits: {profile.credits}
+                </Text>
+              </View>
+            </View>
+            <AnimatedPressable
+              onPress={handleCheckUpdates}
+              style={[styles.modePill, { backgroundColor: colors.surfaceMint, borderWidth: 1, borderColor: colors.mintDark }]}
+            >
+              <Text style={{ color: colors.mintDark, fontWeight: '800', fontSize: 13 }}>
+                {checkingUpdate ? 'Checking for Updates...' : 'Check for App & Live Updates'}
+              </Text>
+            </AnimatedPressable>
+          </View>
+
+          {/* Store-Required In-App Account & Data Deletion */}
+          <AnimatedPressable
+            onPress={handleDeleteAccountData}
+            style={[styles.aboutCard, { backgroundColor: colors.surface, borderColor: colors.coral }]}
+          >
+            <Ionicons name="trash-outline" size={20} color={colors.coral} />
             <View style={{ flex: 1 }}>
-              <Text style={[styles.menuTitle, { color: colors.text }]}>About LearnyMol</Text>
+              <Text style={[styles.menuTitle, { color: colors.coral }]}>Delete Account & Local Data</Text>
               <Text style={[styles.menuSub, { color: colors.textSecondary }]}>
-                Version 1.0.0 · Test Credits: {profile.credits}
+                Permanently erase saved study history, timetables & preferences on this device.
               </Text>
             </View>
-          </View>
+          </AnimatedPressable>
         </ScrollView>
+        <AppUpdateSheet manualResult={manualUpdate} onDismissManual={() => setManualUpdate(null)} />
       </SafeAreaView>
     </AppBackground>
   );

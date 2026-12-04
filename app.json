@@ -2,18 +2,27 @@
   "expo": {
     "name": "LearnyMol",
     "slug": "learnymol",
-    "version": "1.0.4",
+    "version": "1.0.5",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "learnymol",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.learnymol.app"
+      "bundleIdentifier": "com.learnymol.app",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "LearnyMol uses your microphone so you can speak questions aloud to Molly Live Teacher.",
+        "NSSpeechRecognitionUsageDescription": "LearnyMol uses speech recognition to transcribe your spoken questions during live lessons.",
+        "NSPhotoLibraryUsageDescription": "LearnyMol uses your photo library so you can upload class notes, homework, and study images.",
+        "NSCameraUsageDescription": "LearnyMol uses your camera so you can snap photos of homework problems and practical experiments."
+      }
     },
     "android": {
       "package": "com.learnymol.app",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#FFF8EE"

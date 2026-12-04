@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Image,
@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -23,6 +24,10 @@ import { CommunitySkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { CommunityPost } from '@/types/models';
+
+const REPOSTS_KEY = '@learnymol_reposted_ids_v1';
+const HIDDEN_POSTS_KEY = '@learnymol_hidden_posts_v1';
+const BLOCKED_USERS_KEY = '@learnymol_blocked_users_v1';
 
 const FEED_TABS = ['For You', 'Following', 'Saved', 'Groups'] as const;
 const POST_TAGS = ['Study Note', 'Question', 'Exam Tip', 'Formula', 'Past Paper'] as const;
@@ -49,6 +54,22 @@ export default function CommunityScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [repostedIds, setRepostedIds] = useState<string[]>([]);
+  const [hiddenPostIds, setHiddenPostIds] = useState<string[]>([]);
+  const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    Promise.all([
+      AsyncStorage.getItem(REPOSTS_KEY),
+      AsyncStorage.getItem(HIDDEN_POSTS_KEY),
+      AsyncStorage.getItem(BLOCKED_USERS_KEY),
+    ])
+      .then(([r, h, b]) => {
+        if (r) setRepostedIds(JSON.parse(r));
+        if (h) setHiddenPostIds(JSON.parse(h));
+        if (b) setBlockedUserIds(JSON.parse(b));
+      })
+      .catch(() => {});
+  }, []);
 
   // Twitter-style Compose Modal
   const [composerModalOpen, setComposerModalOpen] = useState(false);
@@ -76,6 +97,8 @@ export default function CommunityScreen() {
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return posts.filter((p) => {
+      if (hiddenPostIds.includes(p.id)) return false;
+      if (blockedUserIds.includes(p.authorId)) return false;
       if (activeTab === 'Following') {
         if (!profile.following.includes(p.authorId) && p.authorId !== profile.id) return false;
       } else if (activeTab === 'Saved') {
@@ -91,7 +114,7 @@ export default function CommunityScreen() {
       }
       return true;
     });
-  }, [posts, activeTab, searchQuery, profile.following, profile.id]);
+  }, [posts, activeTab, searchQuery, profile.following, profile.id, hiddenPostIds, blockedUserIds]);
 
   const filteredGroups = useMemo(() => {
     const q = grpSearch.trim().toLowerCase();
@@ -127,7 +150,7 @@ export default function CommunityScreen() {
         setComposerImage(res.assets[0].uri);
       }
     } catch {
-      Alert.alert('Photo Picker', 'Could not open the image picker on this browser.');
+      Alert.alert('Photo Picker', 'Could not open the image picker on this device.');
     }
   };
 
@@ -145,9 +168,11 @@ export default function CommunityScreen() {
   };
 
   const toggleRepost = (postId: string) => {
-    setRepostedIds((prev) =>
-      prev.includes(postId) ? prev.filter((id) => id !== postId) : [...prev, postId]
-    );
+    setRepostedIds((prev) => {
+      const next = prev.includes(postId) ? prev.filter((id) => id !== postId) : [...prev, postId];
+      AsyncStorage.setItem(REPOSTS_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
   };
 
   const handleSendReply = () => {
@@ -160,6 +185,24 @@ export default function CommunityScreen() {
     Share.share({
       message: `${post.authorName} (@${post.authorUsername}) on LearnyMol: "${post.content}"`,
     }).catch(() => {});
+  };
+
+  const hideReportedPost = (postId: string) => {
+    setHiddenPostIds((prev) => {
+      const next = prev.includes(postId) ? prev : [...prev, postId];
+      AsyncStorage.setItem(HIDDEN_POSTS_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+    Alert.alert('Post Reported & Hidden', 'Thank you. This post has been flagged and removed from your feed.');
+  };
+
+  const blockAuthor = (authorId: string, authorUsername: string) => {
+    setBlockedUserIds((prev) => {
+      const next = prev.includes(authorId) ? prev : [...prev, authorId];
+      AsyncStorage.setItem(BLOCKED_USERS_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+    Alert.alert('User Blocked', `You will no longer see posts from @${authorUsername}.`);
   };
 
   const handlePostMenu = (post: CommunityPost) => {
@@ -177,9 +220,14 @@ export default function CommunityScreen() {
           onPress: () => toggleFollowUser(post.authorId),
         },
         {
-          text: 'Report Post',
+          text: 'Report & Hide Post',
           style: 'destructive',
-          onPress: () => Alert.alert('Reported', 'Thank you. This post has been flagged for moderation review.'),
+          onPress: () => hideReportedPost(post.id),
+        },
+        {
+          text: `Block @${post.authorUsername}`,
+          style: 'destructive',
+          onPress: () => blockAuthor(post.authorId, post.authorUsername),
         },
       ]);
     }
@@ -207,8 +255,23 @@ export default function CommunityScreen() {
     return (
       <Text style={[styles.tweetBody, { color: colors.text }]}>
         {parts.map((part, i) =>
-          part.startsWith('#') || part.startsWith('@') ? (
-            <Text key={i} style={{ color: '#FF6B4A', fontWeight: '700' }}>
+          part.startsWith('#') ? (
+            <Text
+              key={i}
+              onPress={() => {
+                setSearchOpen(true);
+                setSearchQuery(part);
+              }}
+              style={{ color: '#FF6B4A', fontWeight: '700' }}
+            >
+              {part}
+            </Text>
+          ) : part.startsWith('@') ? (
+            <Text
+              key={i}
+              onPress={() => router.push(`/profile/${part.slice(1)}` as never)}
+              style={{ color: '#FF6B4A', fontWeight: '700' }}
+            >
               {part}
             </Text>
           ) : (
