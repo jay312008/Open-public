@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
@@ -9,15 +10,32 @@ import { RankBadgeEmblem } from '@/components/RankBadgeEmblem';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { getRankProgress, RANK_TIERS, RankLeague } from '@/data/rankSystem';
+import {
+  getWeeklyOfficialLeaderboard,
+  OfficialQuizConfig,
+  OfficialQuizSubmission,
+} from '@/services/challenge/OfficialChallengeService';
 
 const FILTERS = ['Weekly', 'Monthly', 'All-Time'] as const;
 const LEAGUES: RankLeague[] = ['Spark', 'Bronze', 'Silver', 'Gold', 'Sapphire', 'Celestial'];
 
 export default function LeaderboardScreen() {
   const { colors, isDark } = useTheme();
+  const router = useRouter();
   const { profile, publicStudents, completedLessonIds } = useApp();
-  const [tab, setTab] = useState<'board' | 'ranks'>('board');
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>('Weekly');
+  const [tab, setTab] = useState<'board' | 'official' | 'ranks'>('board');
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>('All-Time');
+  const [officialCfg, setOfficialCfg] = useState<OfficialQuizConfig | null>(null);
+  const [officialEntries, setOfficialEntries] = useState<
+    (OfficialQuizSubmission & { rank: number; rewardCredits: number })[]
+  >([]);
+
+  useEffect(() => {
+    void getWeeklyOfficialLeaderboard().then(({ config, entries }) => {
+      setOfficialCfg(config);
+      setOfficialEntries(entries);
+    });
+  }, [tab]);
 
   const myRank = useMemo(
     () => getRankProgress(profile.xp, completedLessonIds.length),
@@ -25,12 +43,7 @@ export default function LeaderboardScreen() {
   );
 
   const ranked = useMemo(() => {
-    const meScore =
-      filter === 'Weekly'
-        ? Math.max(profile.xp, 0)
-        : filter === 'Monthly'
-          ? Math.round(profile.xp * 1.15)
-          : profile.xp;
+    const meScore = Math.max(0, profile.xp);
 
     const me = {
       id: profile.id,
@@ -70,9 +83,9 @@ export default function LeaderboardScreen() {
   return (
     <AppBackground>
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <BrandHeader showBack title="Leaderboard & Ranks" />
+        <BrandHeader showBack title="Leaderboards & Ranks" />
 
-        {/* Main Mode Switcher: Leaderboard vs All 30 Ranks */}
+        {/* Dual Leaderboard + 30 Ranks Switcher */}
         <View style={styles.topTabs}>
           <AnimatedPressable
             onPress={() => setTab('board')}
@@ -84,9 +97,24 @@ export default function LeaderboardScreen() {
               },
             ]}
           >
-            <Ionicons name="trophy-outline" size={15} color={tab === 'board' ? '#FFFFFF' : colors.text} />
-            <Text style={{ color: tab === 'board' ? '#FFFFFF' : colors.text, fontSize: 13, fontWeight: '800' }}>
-              Leaderboard
+            <Ionicons name="trophy-outline" size={14} color={tab === 'board' ? '#FFFFFF' : colors.text} />
+            <Text style={{ color: tab === 'board' ? '#FFFFFF' : colors.text, fontSize: 12, fontWeight: '800' }}>
+              XP Board
+            </Text>
+          </AnimatedPressable>
+          <AnimatedPressable
+            onPress={() => setTab('official')}
+            style={[
+              styles.modePill,
+              {
+                backgroundColor: tab === 'official' ? colors.mintDark : colors.surface,
+                borderColor: tab === 'official' ? colors.mintDark : colors.border,
+              },
+            ]}
+          >
+            <Ionicons name="ribbon-outline" size={14} color={tab === 'official' ? '#FFFFFF' : colors.text} />
+            <Text style={{ color: tab === 'official' ? '#FFFFFF' : colors.text, fontSize: 12, fontWeight: '800' }}>
+              Official Quiz
             </Text>
           </AnimatedPressable>
           <AnimatedPressable
@@ -99,9 +127,9 @@ export default function LeaderboardScreen() {
               },
             ]}
           >
-            <Ionicons name="ribbon-outline" size={15} color={tab === 'ranks' ? '#FFFFFF' : colors.text} />
-            <Text style={{ color: tab === 'ranks' ? '#FFFFFF' : colors.text, fontSize: 13, fontWeight: '800' }}>
-              All 30 Ranks
+            <Ionicons name="medal-outline" size={14} color={tab === 'ranks' ? '#FFFFFF' : colors.text} />
+            <Text style={{ color: tab === 'ranks' ? '#FFFFFF' : colors.text, fontSize: 12, fontWeight: '800' }}>
+              30 Ranks
             </Text>
           </AnimatedPressable>
         </View>
@@ -179,7 +207,88 @@ export default function LeaderboardScreen() {
             )}
           </View>
 
-          {tab === 'board' ? (
+          {tab === 'official' ? (
+            <View style={{ gap: 12 }}>
+              <View style={[styles.heroCard, { backgroundColor: colors.surface, borderColor: colors.mintDark }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Ionicons name="ribbon" size={28} color={colors.mintDark} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: colors.text, fontSize: 16, fontWeight: '900' }}>
+                      {officialCfg?.title || 'Weekly Official Challenge'}
+                    </Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+                      {officialCfg?.weekLabel || 'This Week'} · Top 20 earn free credits (#1: 500 · #2: 350 · #3: 250 · #4-10: 150 · #11-20: 75)
+                    </Text>
+                  </View>
+                </View>
+                <AnimatedPressable
+                  onPress={() => router.push('/tools/quiz-generator' as never)}
+                  style={{
+                    backgroundColor: colors.mintDark,
+                    paddingVertical: 11,
+                    borderRadius: 999,
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontWeight: '900', fontSize: 13 }}>
+                    Enter Official Weekly Quiz
+                  </Text>
+                </AnimatedPressable>
+              </View>
+
+              {officialEntries.length === 0 ? (
+                <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 18, borderWidth: 1 }, { backgroundColor: colors.surface, borderColor: colors.border, justifyContent: 'center', paddingVertical: 24 }]}>
+                  <View style={{ alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="time-outline" size={28} color={colors.textMuted} />
+                    <Text style={{ color: colors.text, fontWeight: '800', fontSize: 14 }}>
+                      Awaiting Released Weekly Results
+                    </Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 12.5, textAlign: 'center' }}>
+                      Official Quiz scores appear here once the 2-day release window passes or the Admin releases results.
+                    </Text>
+                  </View>
+                </View>
+              ) : (
+                officialEntries.map((entry) => {
+                  const isMe = entry.userId === profile.id;
+                  return (
+                    <View
+                      key={entry.id}
+                      style={[
+                        { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 18, borderWidth: 1 },
+                        {
+                          backgroundColor: isMe ? colors.surfaceMint : colors.surface,
+                          borderColor: isMe ? colors.mintDark : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ width: 28, fontSize: 14, fontWeight: '900', color: entry.rank <= 3 ? '#D97706' : colors.textMuted }}>
+                        #{entry.rank}
+                      </Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: colors.text, fontWeight: '800', fontSize: 14 }}>
+                          {entry.displayName} {isMe ? '(You)' : ''}
+                        </Text>
+                        <Text style={{ color: colors.textSecondary, fontSize: 11.5 }}>
+                          {entry.level} · {entry.subjects.join(', ')}
+                        </Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={{ color: colors.mintDark, fontWeight: '900', fontSize: 15 }}>
+                          {entry.scorePct}%
+                        </Text>
+                        {entry.rewardCredits > 0 && (
+                          <Text style={{ color: '#D97706', fontWeight: '800', fontSize: 11 }}>
+                            +{entry.rewardCredits} credits
+                          </Text>
+                        )}
+                      </View>
+                    </View>
+                  );
+                })
+              )}
+            </View>
+          ) : tab === 'board' ? (
             <>
               {/* Weekly / Monthly / All-Time Filter */}
               <View style={[styles.filterBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>

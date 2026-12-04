@@ -1,21 +1,27 @@
-import React, { Suspense, useEffect } from 'react';
-import { Platform, View } from 'react-native';
+import React, { Suspense, useEffect, useRef } from 'react';
+import { AppState, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import { ThemeProvider, useTheme } from '@/theme/ThemeContext';
-import { AppProvider } from '@/store/AppContext';
+import { AppProvider, useApp } from '@/store/AppContext';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { RouteTransitionSkeleton } from '@/components/SkeletonLoader';
 import { FloatingCalculator } from '@/components/FloatingCalculator';
 import { AppUpdateSheet } from '@/components/AppUpdateSheet';
 import { initNotifications, requestNotificationPermissions } from '@/services/notifications/NotificationService';
+import { updateDailyActivity } from '@/services/challenge/OfficialChallengeService';
 
 function RootNavigator() {
   const { isDark, colors } = useTheme();
+  const { hydrated, awardActivityXp, pushNotification } = useApp();
   const router = useRouter();
+  const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  const visitedLessonsRef = useRef<Set<string>>(new Set());
+  pathnameRef.current = pathname;
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -28,6 +34,54 @@ function RootNavigator() {
     });
     return () => sub.remove();
   }, [router]);
+
+  // Track unique topics read per day (2 topics/day -> +80 XP milestone)
+  useEffect(() => {
+    if (!hydrated || !pathname?.startsWith('/lesson/')) return;
+    if (visitedLessonsRef.current.has(pathname)) return;
+    visitedLessonsRef.current.add(pathname);
+    void updateDailyActivity((cur) => ({ ...cur, topicsReadToday: cur.topicsReadToday + 1 })).then(
+      ({ newlyAwardedXp, milestoneLabels }) => {
+        if (newlyAwardedXp > 0) {
+          awardActivityXp(newlyAwardedXp, milestoneLabels[0] || 'Read 2 Topics Today');
+          pushNotification({
+            title: `Daily Reading Milestone (+${newlyAwardedXp} XP)!`,
+            body: milestoneLabels.join(' · '),
+            category: 'achievement',
+            route: '/leaderboard',
+          });
+        }
+      }
+    );
+  }, [hydrated, pathname, awardActivityXp, pushNotification]);
+
+  // Activity-based XP heartbeat: +2 XP per active foreground minute + tracks 10m Molly chat milestone
+  useEffect(() => {
+    if (!hydrated) return;
+    const interval = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      const p = pathnameRef.current || '';
+      const isMollyScreen = p.includes('ask-molly') || p.includes('live-teacher');
+      void updateDailyActivity((cur) => ({
+        ...cur,
+        activeMinutes: cur.activeMinutes + 1,
+        mollyMinutes: cur.mollyMinutes + (isMollyScreen ? 1 : 0),
+      })).then(({ newlyAwardedXp, milestoneLabels }) => {
+        if (newlyAwardedXp > 0) {
+          awardActivityXp(newlyAwardedXp, milestoneLabels[0] || 'Active study time');
+          if (milestoneLabels.length > 0) {
+            pushNotification({
+              title: `Daily Study Milestone (+${newlyAwardedXp} XP)!`,
+              body: milestoneLabels.join(' · '),
+              category: 'achievement',
+              route: '/leaderboard',
+            });
+          }
+        }
+      });
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, [hydrated, awardActivityXp, pushNotification]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -69,6 +123,7 @@ function RootNavigator() {
           <Stack.Screen name="timetable" />
           <Stack.Screen name="wallet" />
           <Stack.Screen name="legal" />
+          <Stack.Screen name="admin" />
         </Stack>
       </Suspense>
       <FloatingCalculator />

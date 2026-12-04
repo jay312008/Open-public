@@ -13,6 +13,7 @@ import { ProfileSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { RankBadgeEmblem } from '@/components/RankBadgeEmblem';
+import { getWeeklyOfficialLeaderboard } from '@/services/challenge/OfficialChallengeService';
 import { getRankProgress } from '@/data/rankSystem';
 
 export default function ProfileScreen() {
@@ -61,6 +62,15 @@ export default function ProfileScreen() {
   ).length;
 
   const firstName = profile.displayName.split(' ')[0];
+  const [weeklyQuizRank, setWeeklyQuizRank] = useState<number | null>(null);
+
+  useEffect(() => {
+    void getWeeklyOfficialLeaderboard().then(({ entries }) => {
+      const mine = entries.find((e) => e.userId === profile.id);
+      setWeeklyQuizRank(mine ? mine.rank : null);
+    });
+  }, [profile.id]);
+
   const socialList =
     socialModal === 'followers'
       ? publicStudents.filter((s) => profile.followers.includes(s.id))
@@ -71,17 +81,63 @@ export default function ProfileScreen() {
       <SafeAreaView style={styles.safe} edges={['top']}>
         <BrandHeader showAvatar={false} showSettings />
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-          {/* Centered Animated Avatar, Name, @username, Level Badge */}
+          {/* Centered Animated Avatar with BOTH XP Rank Icon & Weekly Official Quiz Rank Badge */}
           <View style={styles.heroCenter}>
-            <Animated.View
-              style={[
-                styles.bigAvatar,
-                { backgroundColor: profile.avatarBg, borderColor: colors.surface },
-                avatarAnimStyle,
-              ]}
-            >
-              <StudentAvatar avatarId={profile.avatarEmoji} bgColor={profile.avatarBg} size={86} />
-            </Animated.View>
+            <View style={{ position: 'relative' }}>
+              <Animated.View
+                style={[
+                  styles.bigAvatar,
+                  { backgroundColor: profile.avatarBg, borderColor: colors.surface },
+                  avatarAnimStyle,
+                ]}
+              >
+                <StudentAvatar avatarId={profile.avatarEmoji} bgColor={profile.avatarBg} size={86} />
+              </Animated.View>
+
+              {/* XP Rank Icon pinned bottom-right of Profile Picture */}
+              <View
+                style={{
+                  position: 'absolute',
+                  right: -6,
+                  bottom: -4,
+                  backgroundColor: colors.surface,
+                  borderRadius: 18,
+                  padding: 2,
+                  borderWidth: 1.5,
+                  borderColor: colors.border,
+                }}
+              >
+                <RankBadgeEmblem
+                  rank={getRankProgress(profile.xp, completedLessonIds.length).current}
+                  size={28}
+                />
+              </View>
+
+              {/* Weekly Official Quiz Rank Badge pinned top-right (lasts for the week) */}
+              {weeklyQuizRank !== null && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    right: -10,
+                    top: -4,
+                    backgroundColor: '#F59E0B',
+                    borderRadius: 999,
+                    paddingHorizontal: 7,
+                    paddingVertical: 2.5,
+                    borderWidth: 1.5,
+                    borderColor: colors.surface,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 3,
+                  }}
+                >
+                  <Ionicons name="ribbon" size={11} color="#FFFFFF" />
+                  <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>
+                    #{weeklyQuizRank}
+                  </Text>
+                </View>
+              )}
+            </View>
 
             <Text style={[styles.name, { color: colors.text }]}>{profile.displayName}</Text>
             <Text style={[styles.username, { color: colors.textMuted }]}>@{profile.username}</Text>

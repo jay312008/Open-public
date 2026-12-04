@@ -19,6 +19,7 @@ import {
   getCurrentAppVersion,
   UpdateCheckResult,
 } from '@/services/updates/UpdateManager';
+import { isAdminAccount } from '@/services/challenge/OfficialChallengeService';
 
 export default function SettingsScreen() {
   const { colors, mode, setMode } = useTheme();
@@ -282,6 +283,16 @@ export default function SettingsScreen() {
                 sub: 'Data safety, community guidelines & AI notice',
                 route: '/legal' as const,
               },
+              ...(isAdminAccount(profile.email)
+                ? [
+                    {
+                      icon: 'key-outline' as const,
+                      title: 'Admin Control Panel',
+                      sub: 'Manage weekly official quizzes, users & credits',
+                      route: '/admin' as const,
+                    },
+                  ]
+                : []),
             ].map((item, idx) => (
               <AnimatedPressable
                 key={item.title}

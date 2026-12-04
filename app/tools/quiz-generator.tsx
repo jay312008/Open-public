@@ -14,10 +14,12 @@ import { getCompanionById } from '@/constants/assets';
 import { EssayGradeResult, generateQuizQuestions, gradeEssayAnswerAPI } from '@/lib/aiGateway';
 import { buildQuizResultFeedback, getAnswerReaction } from '@/services/quiz/QuizReactionEngine';
 import { playSound } from '@/services/sound/SoundManager';
+import { OfficialWeeklyQuizCard } from '@/components/quiz/OfficialWeeklyQuizCard';
 
 const SAVED_QUIZZES_KEY = 'learnymol_saved_quizzes_v1';
 
 type QuizViewMode = 'setup' | 'taking' | 'results';
+type QuizCategory = 'private' | 'public' | 'official';
 type QuizFormat = 'MCQ' | 'Essay';
 type AcademicLevel = 'O-Level' | 'A-Level' | 'University';
 type DifficultyLevel = 'Easy' | 'Medium' | 'Hard';
@@ -46,9 +48,10 @@ interface SavedQuizPack {
 export default function QuizGeneratorScreen() {
   const { colors } = useTheme();
   const router = useRouter();
-  const { profile, learningMemory, updateLearningMemory, recordQuizCompletion, logStudyActivity } = useApp();
+  const { profile, learningMemory, updateLearningMemory, recordQuizCompletion, logStudyActivity, createPost } = useApp();
   const companion = getCompanionById(profile.companionId);
 
+  const [quizCategory, setQuizCategory] = useState<QuizCategory>('private');
   const [viewMode, setViewMode] = useState<QuizViewMode>('setup');
   const [subject, setSubject] = useState('Physics');
   const [topic, setTopic] = useState('Waves and Optics');
@@ -313,11 +316,60 @@ export default function QuizGeneratorScreen() {
           }
         />
 
-        {/* STAGE 1: QUIZ SETUP VIEW */}
+        {/* STAGE 1: QUIZ SETUP VIEW (3 Modes: Private, Public, Official Weekly) */}
         {viewMode === 'setup' && (
           <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+            <View style={styles.row}>
+              {(
+                [
+                  { id: 'private' as const, label: 'Private', icon: 'lock-closed-outline' as const },
+                  { id: 'public' as const, label: 'Public', icon: 'globe-outline' as const },
+                  { id: 'official' as const, label: 'Official Weekly', icon: 'ribbon-outline' as const },
+                ] as const
+              ).map((m) => {
+                const active = quizCategory === m.id;
+                return (
+                  <AnimatedPressable
+                    key={m.id}
+                    onPress={() => {
+                      playSound('tap');
+                      setQuizCategory(m.id);
+                    }}
+                    style={[
+                      styles.pill,
+                      {
+                        flexDirection: 'row',
+                        justifyContent: 'center',
+                        gap: 5,
+                        backgroundColor: active
+                          ? m.id === 'official'
+                            ? colors.mintDark
+                            : m.id === 'public'
+                              ? colors.purple
+                              : colors.coral
+                          : colors.surface,
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <Ionicons name={m.icon} size={14} color={active ? '#FFFFFF' : colors.text} />
+                    <Text style={{ color: active ? '#FFFFFF' : colors.text, fontWeight: '800', fontSize: 12 }}>
+                      {m.label}
+                    </Text>
+                  </AnimatedPressable>
+                );
+              })}
+            </View>
+
+            {quizCategory === 'official' ? (
+              <OfficialWeeklyQuizCard />
+            ) : (
+            <>
             <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>Create a Custom Exam Quiz</Text>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                {quizCategory === 'public' ? 'Create a Public Community Quiz' : 'Create a Private Practice Quiz'}
+              </Text>
 
               <Text style={[styles.label, { color: colors.textSecondary }]}>Quiz Type</Text>
               <View style={styles.row}>
@@ -458,6 +510,8 @@ export default function QuizGeneratorScreen() {
                   </AnimatedPressable>
                 ))}
               </View>
+            )}
+            </>
             )}
           </ScrollView>
         )}

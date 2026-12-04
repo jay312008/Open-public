@@ -11,6 +11,8 @@ import { StudentAvatar } from '@/components/StudentAvatar';
 import { HomeSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
+import { RankBadgeEmblem } from '@/components/RankBadgeEmblem';
+import { getRankProgress } from '@/data/rankSystem';
 import { CompanionAssets, getCompanionById, HomeCardAssets } from '@/constants/assets';
 
 export default function HomeScreen() {
@@ -210,8 +212,13 @@ export default function HomeScreen() {
                 style={styles.trophyBadge}
                 accessibilityLabel="Open Leaderboard"
               >
-                <Ionicons name="trophy" size={30} color="#FFD24C" />
-                <Text style={styles.trophyXp}>{profile.streakDays}d</Text>
+                <RankBadgeEmblem
+                  rank={getRankProgress(profile.xp, completedLessonIds.length).current}
+                  size={42}
+                />
+                <Text style={styles.trophyXp}>
+                  L{getRankProgress(profile.xp, completedLessonIds.length).current.level}
+                </Text>
               </AnimatedPressable>
             </LinearGradient>
           </AnimatedPressable>

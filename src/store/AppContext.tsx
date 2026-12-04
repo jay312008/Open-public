@@ -8,6 +8,7 @@ import {
   sendInstantNotification,
   syncScheduledNotifications,
 } from '@/services/notifications/NotificationService';
+import { updateDailyActivity } from '@/services/challenge/OfficialChallengeService';
 import {
   DEFAULT_BADGES,
   INITIAL_COMMUNITY_POSTS,
@@ -236,6 +237,7 @@ interface AppContextValue {
     route?: string;
     sendOS?: boolean;
   }) => void;
+  awardActivityXp: (amount: number, reason: string) => void;
   consumeCredits: (
     amount: number,
     reason?: string,
@@ -906,10 +908,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [updateState]
   );
 
+  const awardActivityXp = useCallback(
+    (amount: number, reason: string) => {
+      if (amount <= 0) return;
+      updateState((prev) => {
+        const { next } = awardXPInState(prev, `activity:${Date.now()}`, amount, reason);
+        return evaluateBadges(next);
+      });
+    },
+    [updateState]
+  );
+
   const recordQuizCompletion = useCallback(
     (quizKey: string, scorePercent: number, title?: string) => {
       updateState((prev) => {
-        const xp = Math.max(20, Math.round(scorePercent * 0.6));
         const recordTitle = title ?? quizKey.replace(/[-_]/g, ' ');
         const attempt: QuizAttemptRecord = {
           id: `qa-${Date.now()}`,
@@ -923,30 +935,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           scorePercent < 60 && !currentMem.weakTopics.includes(recordTitle)
             ? [recordTitle, ...currentMem.weakTopics].slice(0, 12)
             : currentMem.weakTopics;
-        const { next } = awardXPInState(
-          {
-            ...prev,
-            quizzesCompleted: prev.quizzesCompleted + 1,
-            quizHistory: [attempt, ...(prev.quizHistory ?? [])].slice(0, 40),
-            learningMemory: { ...currentMem, weakTopics: nextWeak },
-          },
-          `quiz:${quizKey}`,
-          xp,
-          `Quiz completed (${scorePercent}%)`
-        );
-        return evaluateBadges(next);
+        return evaluateBadges({
+          ...prev,
+          quizzesCompleted: prev.quizzesCompleted + 1,
+          quizHistory: [attempt, ...(prev.quizHistory ?? [])].slice(0, 40),
+          learningMemory: { ...currentMem, weakTopics: nextWeak },
+        });
       });
+
+      // Track daily quiz count toward the 5-quizzes/day XP milestone
+      void updateDailyActivity((cur) => ({ ...cur, quizzesToday: cur.quizzesToday + 1 })).then(
+        ({ newlyAwardedXp, milestoneLabels }) => {
+          if (newlyAwardedXp > 0) {
+            awardActivityXp(newlyAwardedXp, milestoneLabels[0] || 'Daily 5-Quiz Milestone');
+            pushNotification({
+              title: `Milestone Unlocked (+${newlyAwardedXp} XP)!`,
+              body: milestoneLabels.join(' · '),
+              category: 'achievement',
+              route: '/leaderboard',
+            });
+          }
+        }
+      );
+
       if (scorePercent >= 85) {
         const recordTitle = title ?? quizKey.replace(/[-_]/g, ' ');
         pushNotification({
           title: `Quiz Mastery: ${scorePercent}%!`,
-          body: `Awesome work on "${recordTitle}" — your XP and rank are climbing!`,
+          body: `Awesome work on "${recordTitle}" — keep going toward your 5 daily quizzes!`,
           category: 'achievement',
           route: '/leaderboard',
         });
       }
     },
-    [updateState, pushNotification]
+    [updateState, pushNotification, awardActivityXp]
   );
 
   const createPost = useCallback(
@@ -1208,6 +1230,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateNotificationPrefs,
       markAllNotificationsRead,
       pushNotification,
+      awardActivityXp,
       consumeCredits,
       grantTestCredits,
       updateLearningMemory,
@@ -1241,6 +1264,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateNotificationPrefs,
       markAllNotificationsRead,
       pushNotification,
+      awardActivityXp,
       consumeCredits,
       grantTestCredits,
       updateLearningMemory,
