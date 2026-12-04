@@ -172,7 +172,7 @@ export default function SettingsScreen() {
           {/* About LearnyMol (Official Permanent Brand Logo) */}
           <View style={[styles.aboutCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Image
-              source={BrandAssets.mascotTransparent}
+              source={BrandAssets.logo}
               style={{ width: 46, height: 46 }}
               resizeMode="contain"
             />

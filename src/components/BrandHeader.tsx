@@ -76,7 +76,7 @@ export function BrandHeader({
         ) : (
           <View style={styles.brandRow}>
             <Image
-              source={BrandAssets.mascotTransparent}
+              source={BrandAssets.logo}
               style={styles.logoImg}
               resizeMode="contain"
             />

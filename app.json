@@ -16,7 +16,7 @@
       "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#FFF8F0"
+        "backgroundColor": "#FFF8EE"
       },
       "permissions": [
         "android.permission.RECORD_AUDIO",

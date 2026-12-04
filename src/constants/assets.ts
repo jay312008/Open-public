@@ -3,6 +3,7 @@ import { ImageSourcePropType } from 'react-native';
 export const BrandAssets = {
   appIcon: require('../../assets/images/icon.png') as ImageSourcePropType,
   mascotTransparent: require('../../assets/images/logo-mascot-transparent.png') as ImageSourcePropType,
+  logo: require('../../assets/images/logo-brand.png') as ImageSourcePropType,
   splashIcon: require('../../assets/images/splash-icon.png') as ImageSourcePropType,
 };
 
