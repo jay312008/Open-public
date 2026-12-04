@@ -11,6 +11,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Image, StyleSheet, View } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -29,6 +30,10 @@ import {
   CompanionMood,
   CompanionReactionAssets,
 } from '@/constants/assets';
+
+const MOLLY_3D_WAVE = require('../../../assets/images/molly/molly_wave.webp');
+const MOLLY_3D_IDLE = require('../../../assets/images/molly/molly_idle.webp');
+const MOLLY_3D_WALK = require('../../../assets/images/molly/molly_walk.webp');
 
 export type MollyAnimationState =
   | 'idle'
@@ -77,6 +82,24 @@ function mapStateToMood(state: MollyAnimationState): CompanionMood {
   }
 }
 
+function getMolly3DClip(state: MollyAnimationState): number | null {
+  switch (state) {
+    case 'wave':
+    case 'greet':
+    case 'surprised':
+      return MOLLY_3D_WAVE;
+    case 'walkRight':
+    case 'walkLeft':
+      return MOLLY_3D_WALK;
+    case 'idle':
+    case 'look':
+    case 'nod':
+      return MOLLY_3D_IDLE;
+    default:
+      return null;
+  }
+}
+
 export function useMollyAnimation(initial: MollyAnimationState = 'idle') {
   const [state, setState] = useState<MollyAnimationState>(initial);
   const transitionTo = (next: MollyAnimationState) => setState(next);
@@ -115,6 +138,10 @@ export const MollyCharacter = React.memo(function MollyCharacter({
 
   const flipDir: 1 | -1 = facing ?? (state === 'walkLeft' ? -1 : 1);
   const mood = useMemo(() => mapStateToMood(state), [state]);
+  const molly3DSource = useMemo(
+    () => (companionId === 'molly' && !reducedMotion ? getMolly3DClip(state) : null),
+    [companionId, reducedMotion, state]
+  );
   const imageSource = useMemo(
     () => CompanionReactionAssets[companionId]?.[mood] ?? CompanionAssets[companionId] ?? CompanionAssets.molly,
     [companionId, mood]
@@ -478,7 +505,7 @@ export const MollyCharacter = React.memo(function MollyCharacter({
     transform: [{ scaleX: shadowScale.value }],
   }));
 
-  const showWavePaw = !reducedMotion && (state === 'wave' || state === 'greet');
+  const showWavePaw = !reducedMotion && !molly3DSource && (state === 'wave' || state === 'greet');
   const showThumbsPaw = !reducedMotion && state === 'thumbsUp';
   const showParticles = !reducedMotion && (state === 'celebrate' || state === 'surprised');
 
@@ -510,7 +537,11 @@ export const MollyCharacter = React.memo(function MollyCharacter({
       )}
 
       <Animated.View style={[{ width: size, height: size }, bodyStyle]}>
-        <Image source={imageSource} style={{ width: size, height: size }} resizeMode="contain" />
+        {molly3DSource ? (
+          <ExpoImage source={molly3DSource} style={{ width: size, height: size }} contentFit="contain" autoplay />
+        ) : (
+          <Image source={imageSource} style={{ width: size, height: size }} resizeMode="contain" />
+        )}
 
         {showWavePaw && (
           <Animated.View

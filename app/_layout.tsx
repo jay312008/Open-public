@@ -1,17 +1,33 @@
-import React, { Suspense } from 'react';
-import { View } from 'react-native';
+import React, { Suspense, useEffect } from 'react';
+import { Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import * as Notifications from 'expo-notifications';
 import { ThemeProvider, useTheme } from '@/theme/ThemeContext';
 import { AppProvider } from '@/store/AppContext';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { RouteTransitionSkeleton } from '@/components/SkeletonLoader';
 import { FloatingCalculator } from '@/components/FloatingCalculator';
+import { initNotifications, requestNotificationPermissions } from '@/services/notifications/NotificationService';
 
 function RootNavigator() {
   const { isDark, colors } = useTheme();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    void initNotifications().then(() => requestNotificationPermissions());
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const route = response.notification.request.content.data?.route;
+      if (typeof route === 'string' && route.startsWith('/')) {
+        router.push(route as never);
+      }
+    });
+    return () => sub.remove();
+  }, [router]);
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <StatusBar style={isDark ? 'light' : 'dark'} />

@@ -3,6 +3,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CompanionId } from '@/constants/assets';
 import { pullProfileFromCloud, syncProfileToCloud } from '@/lib/cloudSync';
 import {
+  checkAndAnnounceNewFeatures,
+  NotificationChannelId,
+  sendInstantNotification,
+  syncScheduledNotifications,
+} from '@/services/notifications/NotificationService';
+import {
   DEFAULT_BADGES,
   INITIAL_COMMUNITY_POSTS,
   INITIAL_PUBLIC_STUDENTS,
@@ -223,6 +229,13 @@ interface AppContextValue {
   setCompanion: (companionId: CompanionId) => void;
   updateNotificationPrefs: (patch: Partial<NotificationPreferences>) => void;
   markAllNotificationsRead: () => void;
+  pushNotification: (input: {
+    title: string;
+    body: string;
+    category: NotificationItem['category'];
+    route?: string;
+    sendOS?: boolean;
+  }) => void;
   consumeCredits: (
     amount: number,
     reason?: string,
@@ -406,6 +419,94 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       notifications: prev.notifications.map((n) => ({ ...n, read: true })),
     }));
   }, [updateState]);
+
+  const pushNotification = useCallback(
+    (input: {
+      title: string;
+      body: string;
+      category: NotificationItem['category'];
+      route?: string;
+      sendOS?: boolean;
+    }) => {
+      updateState((prev) => {
+        const nextItem: NotificationItem = {
+          id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: input.title,
+          body: input.body,
+          category: input.category,
+          read: false,
+          createdAt: 'Just now',
+          route: input.route,
+        };
+        if (input.sendOS !== false) {
+          const prefs = prev.notificationPrefs;
+          const allowed =
+            (input.category === 'study' && prefs.studyReminders) ||
+            (input.category === 'exam' && prefs.examAlerts) ||
+            (input.category === 'achievement' && prefs.achievements) ||
+            (input.category === 'community' && prefs.communityUpdates) ||
+            (input.category === 'app' && prefs.appUpdates);
+          if (allowed) {
+            const channelMap: Record<NotificationItem['category'], NotificationChannelId> = {
+              study: 'study-timetable',
+              exam: 'study-timetable',
+              achievement: 'achievements-streak',
+              community: 'community-groups',
+              app: 'app-updates',
+            };
+            void sendInstantNotification({
+              title: input.title,
+              body: input.body,
+              channel: channelMap[input.category],
+              route: input.route,
+            });
+          }
+        }
+        return {
+          ...prev,
+          notifications: [nextItem, ...prev.notifications].slice(0, 40),
+        };
+      });
+    },
+    [updateState]
+  );
+
+  // Sync OS-level timetable, streak, AI coach, exam & study group notifications whenever data changes
+  useEffect(() => {
+    if (!hydrated) return;
+    const t = setTimeout(() => {
+      void syncScheduledNotifications({
+        prefs: state.notificationPrefs,
+        timetableSlots: state.timetableSlots ?? [],
+        streakDays: state.profile.streakDays ?? 0,
+        weakTopics: state.learningMemory?.weakTopics ?? [],
+        examDate: state.journeyPlan?.examDate,
+      });
+    }, 600);
+    return () => clearTimeout(t);
+  }, [
+    hydrated,
+    state.notificationPrefs,
+    state.timetableSlots,
+    state.profile.streakDays,
+    state.learningMemory?.weakTopics,
+    state.journeyPlan?.examDate,
+  ]);
+
+  // Announce new app features once per release version
+  useEffect(() => {
+    if (!hydrated) return;
+    void checkAndAnnounceNewFeatures(state.notificationPrefs, ({ title, body }) => {
+      pushNotification({
+        title,
+        body,
+        category: 'app',
+        route: '/tools/live-teacher',
+        sendOS: false, // checkAndAnnounceNewFeatures already handles OS delivery
+      });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
 
   const consumeCredits = useCallback(
     (
@@ -835,8 +936,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
         return evaluateBadges(next);
       });
+      if (scorePercent >= 85) {
+        const recordTitle = title ?? quizKey.replace(/[-_]/g, ' ');
+        pushNotification({
+          title: `Quiz Mastery: ${scorePercent}%!`,
+          body: `Awesome work on "${recordTitle}" — your XP and rank are climbing!`,
+          category: 'achievement',
+          route: '/leaderboard',
+        });
+      }
     },
-    [updateState]
+    [updateState, pushNotification]
   );
 
   const createPost = useCallback(
@@ -1097,6 +1207,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setCompanion,
       updateNotificationPrefs,
       markAllNotificationsRead,
+      pushNotification,
       consumeCredits,
       grantTestCredits,
       updateLearningMemory,
@@ -1129,6 +1240,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setCompanion,
       updateNotificationPrefs,
       markAllNotificationsRead,
+      pushNotification,
       consumeCredits,
       grantTestCredits,
       updateLearningMemory,

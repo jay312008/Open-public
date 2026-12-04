@@ -236,6 +236,7 @@ export interface NotificationItem {
   category: 'study' | 'exam' | 'achievement' | 'community' | 'app';
   read: boolean;
   createdAt: string;
+  route?: string;
 }
 
 export interface NotificationPreferences {
