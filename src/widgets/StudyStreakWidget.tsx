@@ -1,12 +1,12 @@
 /**
  * Native Android Widget — Study Streak
  * ------------------------------------------------------------
- * Warm energetic identity showing true streak days, 7-day weekly activity
- * indicators (M T W T F S S), and Molly celebrating/encouraging.
+ * Warm golden-amber illustrated background, 3D glossy flame icon,
+ * 7-day weekly activity circles (M T W T F S S), and celebrating Molly.
  */
 import React from 'react';
-import { FlexWidget, ImageWidget, TextWidget } from 'react-native-android-widget';
-import { MOLLY_WIDGET_POSES, WIDGET_COLORS } from './widgetTheme';
+import { FlexWidget, ImageWidget, OverlapWidget, TextWidget } from 'react-native-android-widget';
+import { MOLLY_WIDGET_POSES, WIDGET_BACKGROUNDS, WIDGET_ICONS } from './widgetTheme';
 
 interface Props {
   streakDays: number;
@@ -25,72 +25,79 @@ export function StudyStreakWidget({ streakDays, todayIndex }: Props) {
         : 'Start your streak with 1 session today!';
 
   return (
-    <FlexWidget
+    <OverlapWidget
       clickAction="OPEN_URI"
       clickActionData={{ uri: 'learnymol://leaderboard' }}
       style={{
         height: 'match_parent',
         width: 'match_parent',
-        backgroundColor: WIDGET_COLORS.bgWarm,
         borderRadius: 24,
-        padding: 14,
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        borderWidth: 1,
-        borderColor: '#FED7AA',
       }}
     >
-      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
-        <FlexWidget style={{ flexDirection: 'column' }}>
-          <TextWidget text="STUDY STREAK" style={{ fontSize: 10, fontWeight: 'bold', color: WIDGET_COLORS.amber }} />
-          <TextWidget
-            text={`${streakDays} ${streakDays === 1 ? 'DAY' : 'DAYS'}`}
-            style={{ fontSize: 22, fontWeight: 'bold', color: WIDGET_COLORS.text }}
-          />
-          <TextWidget text={msg} maxLines={1} style={{ fontSize: 11, color: WIDGET_COLORS.textSecondary }} />
-        </FlexWidget>
-        <ImageWidget
-          image={isMilestone || streakDays >= 3 ? MOLLY_WIDGET_POSES.celebrating : MOLLY_WIDGET_POSES.happy}
-          imageWidth={48}
-          imageHeight={48}
-        />
-      </FlexWidget>
-
-      {/* 7-Day Weekly Activity Row */}
-      <FlexWidget style={{ flexDirection: 'row', justifyContent: 'space-between', width: 'match_parent', marginTop: 8 }}>
-        {LETTERS.map((l, idx) => {
-          const isToday = idx === todayIndex;
-          const isCompleted = idx <= todayIndex && todayIndex - idx < streakDays;
-          return (
-            <FlexWidget
-              key={`${l}-${idx}`}
-              style={{
-                width: 26,
-                height: 26,
-                borderRadius: 13,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: isCompleted
-                  ? WIDGET_COLORS.coral
-                  : isToday
-                    ? WIDGET_COLORS.amberSoft
-                    : WIDGET_COLORS.surface,
-                borderWidth: isToday ? 1.5 : 1,
-                borderColor: isToday ? WIDGET_COLORS.coral : WIDGET_COLORS.border,
-              }}
-            >
+      <ImageWidget image={WIDGET_BACKGROUNDS.streak} imageWidth={360} imageHeight={200} radius={24} />
+      <FlexWidget
+        style={{
+          height: 'match_parent',
+          width: 'match_parent',
+          padding: 14,
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+        }}
+      >
+        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
+          <FlexWidget style={{ flexDirection: 'column', flex: 1 }}>
+            <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <ImageWidget image={WIDGET_ICONS.flame} imageWidth={24} imageHeight={24} />
               <TextWidget
-                text={l}
-                style={{
-                  fontSize: 10.5,
-                  fontWeight: 'bold',
-                  color: isCompleted ? '#FFFFFF' : WIDGET_COLORS.textSecondary,
-                }}
+                text={`${streakDays} ${streakDays === 1 ? 'DAY' : 'DAYS'} STREAK`}
+                style={{ fontSize: 18, fontWeight: 'bold', color: '#451A03', marginLeft: 6 }}
               />
             </FlexWidget>
-          );
-        })}
+            <TextWidget text={msg} maxLines={1} style={{ fontSize: 11.5, color: '#78350F', marginTop: 3, fontWeight: 'bold' }} />
+          </FlexWidget>
+          <ImageWidget
+            image={isMilestone || streakDays >= 3 ? MOLLY_WIDGET_POSES.celebrating : MOLLY_WIDGET_POSES.happy}
+            imageWidth={50}
+            imageHeight={50}
+          />
+        </FlexWidget>
+
+        {/* 7-Day Weekly Activity Row */}
+        <FlexWidget style={{ flexDirection: 'row', justifyContent: 'space-between', width: 'match_parent', marginTop: 8 }}>
+          {LETTERS.map((l, idx) => {
+            const isToday = idx === todayIndex;
+            const isCompleted = idx <= todayIndex && todayIndex - idx < streakDays;
+            return (
+              <FlexWidget
+                key={`${l}-${idx}`}
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: 14,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: isCompleted
+                    ? '#EA580C'
+                    : isToday
+                      ? '#FEF3C7'
+                      : '#FFFFFF',
+                  borderWidth: isToday ? 2 : 1,
+                  borderColor: isToday ? '#EA580C' : '#FDBA74',
+                }}
+              >
+                <TextWidget
+                  text={l}
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 'bold',
+                    color: isCompleted ? '#FFFFFF' : '#78350F',
+                  }}
+                />
+              </FlexWidget>
+            );
+          })}
+        </FlexWidget>
       </FlexWidget>
-    </FlexWidget>
+    </OverlapWidget>
   );
 }

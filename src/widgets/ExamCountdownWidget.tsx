@@ -1,12 +1,12 @@
 /**
  * Native Android Widget — Examination Countdown
  * ------------------------------------------------------------
- * Uses the student's REAL saved exam date (never invents dates).
- * Adapts tone by stage (>30d, 14-30d, 7-14d, 1-7d, exam day, post-exam).
+ * Vibrant royal-to-sky blue illustrated background with 3D golden trophy
+ * & stacked textbooks on the right. Uses the student's REAL saved exam date.
  */
 import React from 'react';
-import { FlexWidget, ImageWidget, TextWidget } from 'react-native-android-widget';
-import { MOLLY_WIDGET_POSES, WIDGET_COLORS } from './widgetTheme';
+import { FlexWidget, ImageWidget, OverlapWidget, TextWidget } from 'react-native-android-widget';
+import { WIDGET_BACKGROUNDS } from './widgetTheme';
 
 interface Props {
   examName?: string;
@@ -32,50 +32,51 @@ export function ExamCountdownWidget({
     }
   }
 
+  const pct = totalLessons > 0 ? Math.min(100, Math.round((completedLessons / totalLessons) * 100)) : 0;
+
   // No exam date set yet — never invent one
   if (daysLeft === null) {
     return (
-      <FlexWidget
+      <OverlapWidget
         clickAction="OPEN_URI"
         clickActionData={{ uri: 'learnymol://timetable' }}
         style={{
           height: 'match_parent',
           width: 'match_parent',
-          backgroundColor: WIDGET_COLORS.bgSky,
           borderRadius: 24,
-          padding: 14,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          borderWidth: 1,
-          borderColor: '#BAE6FD',
         }}
       >
-        <FlexWidget style={{ flex: 1, flexDirection: 'column', marginRight: 8 }}>
-          <TextWidget text="EXAM COUNTDOWN" style={{ fontSize: 10, fontWeight: 'bold', color: WIDGET_COLORS.blue }} />
-          <TextWidget text="Set Your Exam Date" style={{ fontSize: 15, fontWeight: 'bold', color: WIDGET_COLORS.text }} />
-          <TextWidget
-            text="Tap to add your exam date so Molly can track your revision countdown."
-            style={{ fontSize: 11, color: WIDGET_COLORS.textSecondary, marginTop: 2 }}
-          />
+        <ImageWidget image={WIDGET_BACKGROUNDS.exam} imageWidth={360} imageHeight={200} radius={24} />
+        <FlexWidget
+          style={{
+            height: 'match_parent',
+            width: 'match_parent',
+            padding: 15,
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+          }}
+        >
+          <FlexWidget style={{ flexDirection: 'column', width: 210 }}>
+            <TextWidget text="EXAM COUNTDOWN" style={{ fontSize: 10.5, fontWeight: 'bold', color: '#BAE6FD' }} />
+            <TextWidget text="Set Your Exam Date" style={{ fontSize: 17, fontWeight: 'bold', color: '#FFFFFF', marginTop: 2 }} />
+            <TextWidget
+              text="Tap to add your exam date so Molly can track your revision."
+              maxLines={2}
+              style={{ fontSize: 11, color: '#E0F2FE', marginTop: 4 }}
+            />
+          </FlexWidget>
+          <FlexWidget style={{ backgroundColor: '#22C55E', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 5, width: 130, alignItems: 'center' }}>
+            <TextWidget text="Add Exam Date" style={{ fontSize: 11, fontWeight: 'bold', color: '#FFFFFF' }} />
+          </FlexWidget>
         </FlexWidget>
-        <ImageWidget image={MOLLY_WIDGET_POSES.thinking} imageWidth={46} imageHeight={46} />
-      </FlexWidget>
+      </OverlapWidget>
     );
   }
 
   const isPostExam = daysLeft < 0;
   const isExamDay = daysLeft === 0;
-  const stageColor = isPostExam
-    ? WIDGET_COLORS.mint
-    : daysLeft <= 7
-      ? WIDGET_COLORS.coral
-      : daysLeft <= 14
-        ? WIDGET_COLORS.amber
-        : WIDGET_COLORS.blue;
-
   const message = isPostExam
-    ? 'Exam date passed — tap to set your next goal!'
+    ? 'Exam completed! Tap to set your next goal.'
     : isExamDay
       ? 'Good luck today! Stay calm — you are ready.'
       : daysLeft <= 7
@@ -84,47 +85,54 @@ export function ExamCountdownWidget({
           ? 'Keep pushing — review your remaining weak topics.'
           : 'Keep preparing. You are making steady progress.';
 
-  const pose = isExamDay || isPostExam ? MOLLY_WIDGET_POSES.celebrating : daysLeft <= 14 ? MOLLY_WIDGET_POSES.encouraging : MOLLY_WIDGET_POSES.studying;
-
   return (
-    <FlexWidget
+    <OverlapWidget
       clickAction="OPEN_URI"
       clickActionData={{ uri: 'learnymol://timetable' }}
       style={{
         height: 'match_parent',
         width: 'match_parent',
-        backgroundColor: WIDGET_COLORS.bgSky,
         borderRadius: 24,
-        padding: 14,
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        borderWidth: 1.5,
-        borderColor: stageColor,
       }}
     >
-      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
-        <FlexWidget style={{ flex: 1, flexDirection: 'column' }}>
+      <ImageWidget image={WIDGET_BACKGROUNDS.exam} imageWidth={360} imageHeight={200} radius={24} />
+      <FlexWidget
+        style={{
+          height: 'match_parent',
+          width: 'match_parent',
+          padding: 15,
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+        }}
+      >
+        <FlexWidget style={{ flexDirection: 'column', width: 210 }}>
           <TextWidget
             text={(examName || 'YOUR EXAM').toUpperCase()}
             maxLines={1}
-            style={{ fontSize: 10, fontWeight: 'bold', color: stageColor }}
+            style={{ fontSize: 10.5, fontWeight: 'bold', color: '#BAE6FD' }}
           />
           <TextWidget
             text={isPostExam ? 'COMPLETED' : isExamDay ? 'EXAM DAY!' : `${daysLeft} DAYS LEFT`}
-            style={{ fontSize: 21, fontWeight: 'bold', color: WIDGET_COLORS.text }}
+            style={{ fontSize: 22, fontWeight: 'bold', color: '#FFFFFF', marginTop: 1 }}
           />
-          <TextWidget text={formattedDate} style={{ fontSize: 10.5, color: WIDGET_COLORS.textMuted }} />
+          <TextWidget text={formattedDate} style={{ fontSize: 10.5, color: '#E0F2FE', fontWeight: 'bold' }} />
+          <TextWidget text={message} maxLines={2} style={{ fontSize: 11, color: '#F0F9FF', marginTop: 4 }} />
         </FlexWidget>
-        <ImageWidget image={pose} imageWidth={48} imageHeight={48} />
-      </FlexWidget>
 
-      <TextWidget text={message} maxLines={2} style={{ fontSize: 11.5, color: WIDGET_COLORS.textSecondary }} />
-      {totalLessons > 0 && (
-        <TextWidget
-          text={`Revision progress: ${completedLessons} of ${totalLessons} topics completed`}
-          style={{ fontSize: 10, fontWeight: 'bold', color: stageColor }}
-        />
-      )}
-    </FlexWidget>
+        {/* Bottom Revision Progress Bar */}
+        <FlexWidget style={{ flexDirection: 'column', width: 'match_parent' }}>
+          <FlexWidget style={{ flexDirection: 'row', justifyContent: 'space-between', width: 'match_parent', marginBottom: 4 }}>
+            <TextWidget
+              text={totalLessons > 0 ? `Revision: ${completedLessons}/${totalLessons} topics` : 'Revision Progress'}
+              style={{ fontSize: 10, fontWeight: 'bold', color: '#FFFFFF' }}
+            />
+            <TextWidget text={`${pct}%`} style={{ fontSize: 10, fontWeight: 'bold', color: '#86EFAC' }} />
+          </FlexWidget>
+          <FlexWidget style={{ height: 7, width: 'match_parent', backgroundColor: '#1E3A8A', borderRadius: 4, flexDirection: 'row' }}>
+            <FlexWidget style={{ height: 7, width: Math.max(12, Math.round((pct / 100) * 280)), backgroundColor: '#22C55E', borderRadius: 4 }} />
+          </FlexWidget>
+        </FlexWidget>
+      </FlexWidget>
+    </OverlapWidget>
   );
 }

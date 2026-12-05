@@ -37,6 +37,21 @@ export const MOLLY_WIDGET_POSES = {
   encouraging: require('../../assets/images/companions/molly_encourage.png'),
 } as const;
 
+export const WIDGET_BACKGROUNDS = {
+  timetable: require('../../assets/images/widgets/bg_timetable.jpg'),
+  streak: require('../../assets/images/widgets/bg_streak.jpg'),
+  exam: require('../../assets/images/widgets/bg_exam.jpg'),
+  challenge: require('../../assets/images/widgets/bg_challenge.jpg'),
+  progress: require('../../assets/images/widgets/bg_progress.jpg'),
+  molly: require('../../assets/images/widgets/bg_molly.jpg'),
+} as const;
+
+export const WIDGET_ICONS = {
+  flame: require('../../assets/images/widgets/icon_flame.png'),
+  trophy: require('../../assets/images/widgets/icon_trophy.png'),
+  gradcap: require('../../assets/images/widgets/icon_gradcap.png'),
+} as const;
+
 /** Clean 2-3 letter academic badge code for each subject (no random emojis). */
 export function getSubjectCode(subjectName: string): { code: string; color: `#${string}`; bg: `#${string}` } {
   const n = String(subjectName || '').toLowerCase();
