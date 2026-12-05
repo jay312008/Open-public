@@ -95,29 +95,40 @@ export function StudyStreakWidget({ streakDays, todayIndex, companionId, width, 
           <ImageWidget image={companion.cheer} imageWidth={82} imageHeight={82} />
         </FlexWidget>
 
-        {/* 7-Day Weekly Row with Letters Above + White ✓ Checkmarks Inside */}
-        <FlexWidget style={{ flexDirection: 'row', justifyContent: 'space-between', width: 'match_parent', marginTop: 6 }}>
+        {/* 7-Day Weekly Row inside Frosted Cream Pill with Crisp White ✓ Checkmarks */}
+        <FlexWidget
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            width: 'match_parent',
+            backgroundColor: '#FFFBEB',
+            borderRadius: 16,
+            paddingHorizontal: 10,
+            paddingVertical: 6,
+            marginTop: 4,
+          }}
+        >
           {LETTERS.map((l, idx) => {
             const isToday = idx === todayIndex;
             const isCompleted = idx <= todayIndex && todayIndex - idx < streakDays;
             return (
               <FlexWidget key={`${l}-${idx}`} style={{ flexDirection: 'column', alignItems: 'center' }}>
-                <TextWidget text={l} style={{ fontSize: 10, fontWeight: 'bold', color: '#78350F', marginBottom: 4 }} />
+                <TextWidget text={l} style={{ fontSize: 9.5, fontWeight: 'bold', color: '#92400E', marginBottom: 3 }} />
                 <FlexWidget
                   style={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: 12,
+                    width: 22,
+                    height: 22,
+                    borderRadius: 11,
                     alignItems: 'center',
                     justifyContent: 'center',
-                    backgroundColor: isCompleted ? '#F59E0B' : '#D6D3D1',
+                    backgroundColor: isCompleted ? '#F59E0B' : '#E7E5E4',
                     borderWidth: isToday ? 1.5 : 0,
-                    borderColor: isToday ? '#EA580C' : '#D6D3D1',
+                    borderColor: isToday ? '#EA580C' : '#E7E5E4',
                   }}
                 >
                   <TextWidget
                     text={isCompleted ? '✓' : ''}
-                    style={{ fontSize: 12.5, fontWeight: 'bold', color: '#FFFFFF' }}
+                    style={{ fontSize: 12, fontWeight: 'bold', color: '#FFFFFF' }}
                   />
                 </FlexWidget>
               </FlexWidget>

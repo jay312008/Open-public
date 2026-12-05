@@ -65,7 +65,7 @@ export function StudyTimetableWidget({
         clickActionData={{ uri: 'learnymol://timetable' }}
         style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
       >
-        <ImageWidget image={WIDGET_BACKGROUNDS.timetable} imageWidth={220} imageHeight={220} radius={24} />
+        <ImageWidget image={WIDGET_BACKGROUNDS.smallTimetable} imageWidth={220} imageHeight={220} radius={24} />
         <FlexWidget
           style={{
             height: 'match_parent',
@@ -76,7 +76,7 @@ export function StudyTimetableWidget({
           }}
         >
           <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <ImageWidget image={WIDGET_ICONS.calendar} imageWidth={24} imageHeight={24} />
+            <ImageWidget image={WIDGET_ICONS.calendarPurple} imageWidth={26} imageHeight={26} />
             <TextWidget text={dayLabel} style={{ fontSize: 16, fontWeight: 'bold', color: '#1E1B4B', marginLeft: 7 }} />
           </FlexWidget>
           <FlexWidget style={{ flexDirection: 'column' }}>

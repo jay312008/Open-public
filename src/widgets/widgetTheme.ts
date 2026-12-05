@@ -82,6 +82,8 @@ export const WIDGET_BACKGROUNDS = {
   smallStreak: require('../../assets/images/widgets/bg_small_streak.jpg'),
   smallExam: require('../../assets/images/widgets/bg_small_exam.jpg'),
   smallMolly: require('../../assets/images/widgets/bg_small_molly.jpg'),
+  smallTimetable: require('../../assets/images/widgets/bg_small_timetable.jpg'),
+  smallChallenge: require('../../assets/images/widgets/bg_small_challenge.jpg'),
 } as const;
 
 export const WIDGET_ICONS = {
@@ -89,6 +91,7 @@ export const WIDGET_ICONS = {
   trophy: require('../../assets/images/widgets/icon_trophy.png'),
   gradcap: require('../../assets/images/widgets/icon_gradcap.png'),
   calendar: require('../../assets/images/widgets/icon_calendar.png'),
+  calendarPurple: require('../../assets/images/widgets/icon_calendar_purple.png'),
   barchart: require('../../assets/images/widgets/icon_barchart.png'),
   star: require('../../assets/images/widgets/icon_star.png'),
   alarm: require('../../assets/images/widgets/icon_alarm.png'),

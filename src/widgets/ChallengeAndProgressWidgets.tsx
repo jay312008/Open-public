@@ -33,8 +33,9 @@ export function DailyChallengeWidget({
       <OverlapWidget
         clickAction="OPEN_URI"
         clickActionData={{ uri: 'learnymol://tools/quiz-generator' }}
-        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#FFFDF8' }}
+        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
       >
+        <ImageWidget image={WIDGET_BACKGROUNDS.smallChallenge} imageWidth={220} imageHeight={220} radius={24} />
         <FlexWidget
           style={{
             height: 'match_parent',
@@ -43,11 +44,9 @@ export function DailyChallengeWidget({
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'space-between',
-            backgroundColor: '#FFFDF8',
-            borderRadius: 24,
           }}
         >
-          <ImageWidget image={WIDGET_ICONS.trophy} imageWidth={56} imageHeight={56} />
+          <ImageWidget image={WIDGET_ICONS.trophy} imageWidth={60} imageHeight={60} />
           <FlexWidget
             style={{
               backgroundColor: '#EDE9FE',
@@ -83,12 +82,12 @@ export function DailyChallengeWidget({
       >
         <FlexWidget style={{ flexDirection: 'column', width: 205 }}>
           <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <ImageWidget image={WIDGET_ICONS.trophy} imageWidth={24} imageHeight={24} />
-            <TextWidget text="Daily Challenge" style={{ fontSize: 14.5, fontWeight: 'bold', color: '#1E1B4B', marginLeft: 7 }} />
+            <ImageWidget image={WIDGET_ICONS.trophy} imageWidth={26} imageHeight={26} />
+            <TextWidget text="Daily Challenge" style={{ fontSize: 15, fontWeight: 'bold', color: '#1E1B4B', marginLeft: 7 }} />
           </FlexWidget>
-          <TextWidget text={subjectName} maxLines={1} style={{ fontSize: 16, fontWeight: 'bold', color: '#1E1B4B', marginTop: 6 }} />
+          <TextWidget text={subjectName} maxLines={1} style={{ fontSize: 16.5, fontWeight: 'bold', color: '#1E1B4B', marginTop: 6 }} />
           <TextWidget
-            text={topicName ? `Test your knowledge!` : 'Test your knowledge!'}
+            text={topicName ? 'Test your knowledge!' : 'Test your knowledge!'}
             maxLines={1}
             style={{ fontSize: 12, color: '#475569', marginTop: 2 }}
           />
@@ -98,15 +97,15 @@ export function DailyChallengeWidget({
           style={{
             backgroundColor: '#6D28D9',
             borderRadius: 16,
-            paddingVertical: 8,
+            paddingVertical: 9,
             paddingHorizontal: 16,
             alignItems: 'center',
-            width: 170,
+            width: 190,
           }}
         >
           <TextWidget
-            text={doneToday ? `${quizzesToday}/5 Done  ›` : 'Start Challenge  ›'}
-            style={{ fontSize: 12, fontWeight: 'bold', color: '#FFFFFF' }}
+            text={doneToday ? `${quizzesToday}/5 Done  →` : 'Start Challenge  →'}
+            style={{ fontSize: 12.5, fontWeight: 'bold', color: '#FFFFFF' }}
           />
         </FlexWidget>
       </FlexWidget>
