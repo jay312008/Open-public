@@ -136,6 +136,7 @@ function RootNavigator() {
           <Stack.Screen name="wallet" />
           <Stack.Screen name="legal" />
           <Stack.Screen name="admin" />
+          <Stack.Screen name="widgets-gallery" />
         </Stack>
       </Suspense>
       <FloatingCalculator />

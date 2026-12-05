@@ -63,9 +63,20 @@
           "widgets": [
             {
               "name": "StudyTimetable",
-              "label": "LearnyMol Study Timetable",
-              "description": "Shows today's subjects & topics to read and alerts you when it's time to study",
-              "minWidth": "250dp",
+              "label": "LearnyMol · My Study Plan",
+              "description": "Primary weekly timetable showing today's subjects, topics & live study alerts",
+              "minWidth": "180dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 3,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "StudyStreak",
+              "label": "LearnyMol · Study Streak",
+              "description": "Track your daily study streak and 7-day habit rings with Molly",
+              "minWidth": "220dp",
               "minHeight": "110dp",
               "targetCellWidth": 4,
               "targetCellHeight": 2,
@@ -73,15 +84,48 @@
               "updatePeriodMillis": 1800000
             },
             {
+              "name": "ExamCountdown",
+              "label": "LearnyMol · Exam Countdown",
+              "description": "Live countdown to your saved exam date with revision progress",
+              "minWidth": "220dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 3600000
+            },
+            {
               "name": "MollyReminder",
-              "label": "LearnyMol Molly Live & Chat",
-              "description": "Quick reminder & 1-tap launch for Molly Live Teacher and AI Chat",
-              "minWidth": "250dp",
+              "label": "LearnyMol · Learn with Molly",
+              "description": "Quick 1-tap shortcuts to Ask Molly AI and Molly Live Teaching",
+              "minWidth": "220dp",
               "minHeight": "110dp",
               "targetCellWidth": 4,
               "targetCellHeight": 2,
               "resizeMode": "horizontal|vertical",
               "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "DailyChallenge",
+              "label": "LearnyMol · Daily Challenge",
+              "description": "Daily subject challenge shortcut to test your exam readiness",
+              "minWidth": "220dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 3600000
+            },
+            {
+              "name": "LearningProgress",
+              "label": "LearnyMol · Learning Progress",
+              "description": "Topic completion and revision focus across your subjects",
+              "minWidth": "220dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 3600000
             }
           ]
         }

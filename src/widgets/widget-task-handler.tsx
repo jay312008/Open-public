@@ -1,17 +1,22 @@
 /**
- * Android Home Screen Widget Task Handler
+ * Android Home Screen Widget Task Handler (All 6 Native Widgets)
  * ------------------------------------------------------------
- * Reads the student's live timetable, streak, and XP from AsyncStorage
- * and renders the requested Android Home Screen Widget.
+ * Reads live student timetable, streak, exam date, quiz activity, and
+ * subject progress from AsyncStorage and renders the requested widget.
  */
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { WidgetTaskHandlerProps } from 'react-native-android-widget';
 import { StudyTimetableWidget, WidgetTimetableSlot } from './StudyTimetableWidget';
 import { MollyReminderWidget } from './MollyReminderWidget';
+import { StudyStreakWidget } from './StudyStreakWidget';
+import { ExamCountdownWidget } from './ExamCountdownWidget';
+import { DailyChallengeWidget, LearningProgressWidget, SubjectProgressRow } from './ChallengeAndProgressWidgets';
+import { loadDailyActivity } from '@/services/challenge/OfficialChallengeService';
 
 const STORAGE_KEY = 'learnymol_app_state_v1';
-const DAY_MAP = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const DAY_FULL = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'] as const;
 
 function parseTimeWindow(range: string): [number, number] | null {
   const matches = [...String(range || '').matchAll(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/gi)];
@@ -29,36 +34,95 @@ function parseTimeWindow(range: string): [number, number] | null {
   return [start, Math.max(start + 15, end)];
 }
 
-async function loadWidgetData() {
+async function loadState() {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return {
-        slots: (parsed?.timetableSlots ?? []) as WidgetTimetableSlot[],
-        streakDays: Number(parsed?.profile?.streakDays ?? 0),
-        xp: Number(parsed?.profile?.xp ?? 0),
-      };
-    }
+    if (raw) return JSON.parse(raw);
   } catch {}
-  return { slots: [] as WidgetTimetableSlot[], streakDays: 0, xp: 0 };
+  return {};
 }
 
 export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
-  const widgetInfo = props.widgetInfo;
-  const data = await loadWidgetData();
+  const { widgetName, width, height } = props.widgetInfo;
+  const [state, daily] = await Promise.all([loadState(), loadDailyActivity()]);
 
-  if (widgetInfo.widgetName === 'MollyReminder') {
-    props.renderWidget(<MollyReminderWidget streakDays={data.streakDays} xp={data.xp} />);
+  const slots: WidgetTimetableSlot[] = Array.isArray(state?.timetableSlots) ? state.timetableSlots : [];
+  const streakDays = Number(state?.profile?.streakDays ?? 0);
+  const xp = Number(state?.profile?.xp ?? 0);
+  const completedIds: string[] = Array.isArray(state?.completedLessonIds) ? state.completedLessonIds : [];
+  const weakTopics: string[] = Array.isArray(state?.learningMemory?.weakTopics) ? state.learningMemory.weakTopics : [];
+  const selectedSubjects: string[] = Array.isArray(state?.profile?.selectedSubjects) ? state.profile.selectedSubjects : [];
+
+  const now = new Date();
+  const jsDay = now.getDay(); // 0=Sun..6=Sat
+  const dayLabel = DAY_SHORT[jsDay] ?? 'Mon';
+  const fullDateLabel = `TODAY — ${DAY_FULL[jsDay] ?? 'MONDAY'}`;
+  const monBasedIdx = jsDay === 0 ? 6 : jsDay - 1;
+
+  if (widgetName === 'StudyStreak') {
+    props.renderWidget(<StudyStreakWidget streakDays={streakDays} todayIndex={monBasedIdx} />);
     return;
   }
 
-  // Default: StudyTimetable widget
-  const now = new Date();
-  const dayLabel = DAY_MAP[now.getDay()] ?? 'Mon';
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-  const todaySlots = data.slots.filter((s) => s.day === dayLabel);
+  if (widgetName === 'ExamCountdown') {
+    const journey = state?.journeyPlan;
+    const levels = Array.isArray(journey?.levels) ? journey.levels : [];
+    const totalLessons = levels.reduce((a: number, l: any) => a + (l?.lessons?.length ?? 0), 0);
+    const doneLessons = levels.reduce(
+      (a: number, l: any) => a + (l?.lessons?.filter((x: any) => x?.completed).length ?? 0),
+      0
+    );
+    props.renderWidget(
+      <ExamCountdownWidget
+        examName={journey?.goalName}
+        examDateIso={journey?.examDate}
+        completedLessons={doneLessons || completedIds.length}
+        totalLessons={totalLessons}
+      />
+    );
+    return;
+  }
 
+  if (widgetName === 'MollyReminder') {
+    const nextUnfinished = slots.find((s) => !s.completed)?.topic;
+    props.renderWidget(
+      <MollyReminderWidget streakDays={streakDays} xp={xp} unfinishedTopic={nextUnfinished} />
+    );
+    return;
+  }
+
+  if (widgetName === 'DailyChallenge') {
+    const firstSlot = slots.find((s) => !s.completed) ?? slots[0];
+    props.renderWidget(
+      <DailyChallengeWidget
+        subjectName={firstSlot?.subjectName || selectedSubjects[0] || 'Physics'}
+        topicName={firstSlot?.topic || weakTopics[0] || 'Core Exam Concepts'}
+        quizzesToday={daily.quizzesToday}
+      />
+    );
+    return;
+  }
+
+  if (widgetName === 'LearningProgress') {
+    const subs = selectedSubjects.length > 0 ? selectedSubjects.slice(0, 3) : ['Mathematics', 'Physics', 'Chemistry'];
+    const rows: SubjectProgressRow[] = subs.map((name) => {
+      const subSlots = slots.filter((s) => s.subjectName.toLowerCase() === name.toLowerCase());
+      const done = subSlots.filter((s) => s.completed).length;
+      const needsRev = weakTopics.some((w) => w.toLowerCase().includes(name.toLowerCase()));
+      return {
+        name,
+        completed: done,
+        total: Math.max(subSlots.length, 5),
+        needsRevision: needsRev,
+      };
+    });
+    props.renderWidget(<LearningProgressWidget rows={rows} />);
+    return;
+  }
+
+  // Primary Default: StudyTimetable
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const todaySlots = slots.filter((s) => s.day === dayLabel);
   let activeSlotId: string | null = null;
   for (const s of todaySlots) {
     if (s.completed) continue;
@@ -72,8 +136,11 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
   props.renderWidget(
     <StudyTimetableWidget
       dayLabel={dayLabel}
+      fullDateLabel={fullDateLabel}
       slots={todaySlots}
       activeSlotId={activeSlotId}
+      width={width}
+      height={height}
     />
   );
 }

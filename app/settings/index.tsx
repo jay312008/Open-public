@@ -272,6 +272,12 @@ export default function SettingsScreen() {
                 route: '/settings/notifications' as const,
               },
               {
+                icon: 'grid-outline' as const,
+                title: 'Android Home Screen Widgets',
+                sub: 'Preview & add Study Plan, Streak, Exam & Molly widgets',
+                route: '/widgets-gallery' as const,
+              },
+              {
                 icon: 'bookmark-outline' as const,
                 title: 'Saved Resources & Chats',
                 sub: 'Search saved Molly chats, Live Boards & quiz history',
