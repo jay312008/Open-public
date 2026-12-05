@@ -12,6 +12,7 @@ import { HomeSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { RankBadgeEmblem } from '@/components/RankBadgeEmblem';
+import { HomeWidgetDock } from '@/components/HomeWidgetDock';
 import { getRankProgress } from '@/data/rankSystem';
 import { CompanionAssets, getCompanionById, HomeCardAssets } from '@/constants/assets';
 
@@ -222,6 +223,9 @@ export default function HomeScreen() {
               </AnimatedPressable>
             </LinearGradient>
           </AnimatedPressable>
+
+          {/* Customizable Study Widget Dock (Pinned Today's Timetable + Selectable Widgets) */}
+          <HomeWidgetDock />
 
           {/* 4 Glossy Circular Feature Shortcuts */}
           <View style={styles.shortcutsRow}>
