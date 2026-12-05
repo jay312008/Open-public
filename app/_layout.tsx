@@ -14,6 +14,18 @@ import { AppUpdateSheet } from '@/components/AppUpdateSheet';
 import { initNotifications, requestNotificationPermissions } from '@/services/notifications/NotificationService';
 import { updateDailyActivity } from '@/services/challenge/OfficialChallengeService';
 
+if (Platform.OS === 'android') {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { registerWidgetTaskHandler } = require('react-native-android-widget');
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { widgetTaskHandler } = require('@/widgets/widget-task-handler');
+    registerWidgetTaskHandler(widgetTaskHandler);
+  } catch {
+    // Non-fatal in Expo Go / environments without native widget bridge
+  }
+}
+
 function RootNavigator() {
   const { isDark, colors } = useTheme();
   const { hydrated, awardActivityXp, pushNotification } = useApp();

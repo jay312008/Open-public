@@ -56,7 +56,36 @@
       "expo-status-bar",
       "expo-font",
       "expo-speech-recognition",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "StudyTimetable",
+              "label": "LearnyMol Study Timetable",
+              "description": "Shows today's subjects & topics to read and alerts you when it's time to study",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "MollyReminder",
+              "label": "LearnyMol Molly Live & Chat",
+              "description": "Quick reminder & 1-tap launch for Molly Live Teacher and AI Chat",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
