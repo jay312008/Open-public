@@ -47,12 +47,12 @@ export function StudyStreakWidget({ streakDays, todayIndex, companionId, width, 
             justifyContent: 'center',
           }}
         >
-          <ImageWidget image={WIDGET_ICONS.flame} imageWidth={44} imageHeight={44} />
+          <ImageWidget image={WIDGET_ICONS.flame} imageWidth={58} imageHeight={58} />
           <FlexWidget style={{ flexDirection: 'column', marginLeft: 8 }}>
-            <TextWidget text={String(streakDays)} style={{ fontSize: 30, fontWeight: 'bold', color: '#FFFFFF' }} />
+            <TextWidget text={String(streakDays)} style={{ fontSize: 38, fontWeight: 'bold', color: '#FFFFFF' }} />
             <TextWidget
               text={streakDays === 1 ? 'Day' : 'Days'}
-              style={{ fontSize: 14, fontWeight: 'bold', color: '#E9D5FF' }}
+              style={{ fontSize: 17, fontWeight: 'bold', color: '#E9D5FF' }}
             />
           </FlexWidget>
         </FlexWidget>
@@ -95,16 +95,16 @@ export function StudyStreakWidget({ streakDays, todayIndex, companionId, width, 
           <ImageWidget image={companion.cheer} imageWidth={82} imageHeight={82} />
         </FlexWidget>
 
-        {/* 7-Day Weekly Row inside Frosted Cream Pill with Crisp White ✓ Checkmarks */}
+        {/* Thicker Frosted Cream Pill Bar with Bigger Circles & Crisp White ✓ Checkmarks */}
         <FlexWidget
           style={{
             flexDirection: 'row',
             justifyContent: 'space-between',
             width: 'match_parent',
             backgroundColor: '#FFFBEB',
-            borderRadius: 16,
-            paddingHorizontal: 10,
-            paddingVertical: 6,
+            borderRadius: 20,
+            paddingHorizontal: 12,
+            paddingVertical: 10,
             marginTop: 4,
           }}
         >
@@ -113,22 +113,22 @@ export function StudyStreakWidget({ streakDays, todayIndex, companionId, width, 
             const isCompleted = idx <= todayIndex && todayIndex - idx < streakDays;
             return (
               <FlexWidget key={`${l}-${idx}`} style={{ flexDirection: 'column', alignItems: 'center' }}>
-                <TextWidget text={l} style={{ fontSize: 9.5, fontWeight: 'bold', color: '#92400E', marginBottom: 3 }} />
+                <TextWidget text={l} style={{ fontSize: 10.5, fontWeight: 'bold', color: '#92400E', marginBottom: 4 }} />
                 <FlexWidget
                   style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: 11,
+                    width: 26,
+                    height: 26,
+                    borderRadius: 13,
                     alignItems: 'center',
                     justifyContent: 'center',
                     backgroundColor: isCompleted ? '#F59E0B' : '#E7E5E4',
-                    borderWidth: isToday ? 1.5 : 0,
+                    borderWidth: isToday ? 2 : 0,
                     borderColor: isToday ? '#EA580C' : '#E7E5E4',
                   }}
                 >
                   <TextWidget
                     text={isCompleted ? '✓' : ''}
-                    style={{ fontSize: 12, fontWeight: 'bold', color: '#FFFFFF' }}
+                    style={{ fontSize: 14, fontWeight: 'bold', color: '#FFFFFF' }}
                   />
                 </FlexWidget>
               </FlexWidget>

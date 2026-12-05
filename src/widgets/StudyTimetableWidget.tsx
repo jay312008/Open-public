@@ -121,8 +121,8 @@ export function StudyTimetableWidget({
         {/* Top Brand + Date Pill */}
         <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
           <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <ImageWidget image={WIDGET_ICONS.gradcap} imageWidth={22} imageHeight={22} />
-            <TextWidget text="LearnyMol" style={{ fontSize: 12, fontWeight: 'bold', color: '#4C1D95', marginLeft: 6 }} />
+            <ImageWidget image={WIDGET_ICONS.appLogo} imageWidth={26} imageHeight={26} />
+            <TextWidget text="LearnyMol" style={{ fontSize: 13, fontWeight: 'bold', color: '#4C1D95', marginLeft: 6 }} />
           </FlexWidget>
           <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }}>
             <ImageWidget image={WIDGET_ICONS.calendar} imageWidth={13} imageHeight={13} />

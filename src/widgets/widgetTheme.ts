@@ -87,6 +87,7 @@ export const WIDGET_BACKGROUNDS = {
 } as const;
 
 export const WIDGET_ICONS = {
+  appLogo: require('../../assets/images/logo-mascot-transparent.png'),
   flame: require('../../assets/images/widgets/icon_flame.png'),
   trophy: require('../../assets/images/widgets/icon_trophy.png'),
   gradcap: require('../../assets/images/widgets/icon_gradcap.png'),
