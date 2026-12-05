@@ -1,37 +1,77 @@
 /**
  * Native Android Widget — Daily Challenge & Learning Progress
  * ------------------------------------------------------------
- * Two illustrated academic widgets:
- *  - DailyChallengeWidget: pearl-white background with 3D archery target on right,
- *    3D glossy trophy icon, and purple Start Challenge pill.
- *  - LearningProgressWidget: soft lavender-white background with 3D textbook stack
- *    on right, bold overall completion %, and green progress bar.
+ * - DailyChallengeWidget: seamless pearl-white background with 3D archery target,
+ *   3D trophy icon, purple Start Challenge > pill, and Small 2x2 trophy card.
+ * - LearningProgressWidget: lavender-white background with 3D book stack,
+ *   3D green bar-chart icon, bold Overall Progress %, green bar, golden star
+ *   "Keep going!", and Small 2x2 progress card.
  */
 import React from 'react';
 import { FlexWidget, ImageWidget, OverlapWidget, TextWidget } from 'react-native-android-widget';
-import { WIDGET_BACKGROUNDS, WIDGET_ICONS } from './widgetTheme';
+import { getSizeBucket, WIDGET_BACKGROUNDS, WIDGET_ICONS } from './widgetTheme';
 
 export function DailyChallengeWidget({
   subjectName,
   topicName,
   quizzesToday,
+  width,
+  height,
 }: {
   subjectName: string;
   topicName: string;
   quizzesToday: number;
+  width?: number;
+  height?: number;
 }) {
+  const size = getSizeBucket(width, height);
   const doneToday = quizzesToday > 0;
+
+  // SMALL (2x2) LAYOUT — matches Daily Challenge Small in reference
+  if (size === 'compact') {
+    return (
+      <OverlapWidget
+        clickAction="OPEN_URI"
+        clickActionData={{ uri: 'learnymol://tools/quiz-generator' }}
+        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#FFFDF8' }}
+      >
+        <FlexWidget
+          style={{
+            height: 'match_parent',
+            width: 'match_parent',
+            padding: 12,
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            backgroundColor: '#FFFDF8',
+            borderRadius: 24,
+          }}
+        >
+          <ImageWidget image={WIDGET_ICONS.trophy} imageWidth={56} imageHeight={56} />
+          <FlexWidget
+            style={{
+              backgroundColor: '#EDE9FE',
+              borderRadius: 14,
+              paddingHorizontal: 14,
+              paddingVertical: 5,
+              flexDirection: 'row',
+              alignItems: 'center',
+            }}
+          >
+            <TextWidget text="Today  →" style={{ fontSize: 12, fontWeight: 'bold', color: '#4C1D95' }} />
+          </FlexWidget>
+        </FlexWidget>
+      </OverlapWidget>
+    );
+  }
+
   return (
     <OverlapWidget
       clickAction="OPEN_URI"
       clickActionData={{ uri: 'learnymol://tools/quiz-generator' }}
-      style={{
-        height: 'match_parent',
-        width: 'match_parent',
-        borderRadius: 24,
-      }}
+      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
     >
-      <ImageWidget image={WIDGET_BACKGROUNDS.challenge} imageWidth={360} imageHeight={200} radius={24} />
+      <ImageWidget image={WIDGET_BACKGROUNDS.challenge} imageWidth={380} imageHeight={220} radius={24} />
       <FlexWidget
         style={{
           height: 'match_parent',
@@ -43,30 +83,30 @@ export function DailyChallengeWidget({
       >
         <FlexWidget style={{ flexDirection: 'column', width: 205 }}>
           <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <ImageWidget image={WIDGET_ICONS.trophy} imageWidth={20} imageHeight={20} />
-            <TextWidget text="DAILY CHALLENGE" style={{ fontSize: 10.5, fontWeight: 'bold', color: '#6D28D9', marginLeft: 5 }} />
+            <ImageWidget image={WIDGET_ICONS.trophy} imageWidth={24} imageHeight={24} />
+            <TextWidget text="Daily Challenge" style={{ fontSize: 14.5, fontWeight: 'bold', color: '#1E1B4B', marginLeft: 7 }} />
           </FlexWidget>
-          <TextWidget text={subjectName} maxLines={1} style={{ fontSize: 16, fontWeight: 'bold', color: '#1E1B4B', marginTop: 3 }} />
+          <TextWidget text={subjectName} maxLines={1} style={{ fontSize: 16, fontWeight: 'bold', color: '#1E1B4B', marginTop: 6 }} />
           <TextWidget
-            text={`Test your mastery of ${topicName}.`}
-            maxLines={2}
-            style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}
+            text={topicName ? `Test your knowledge!` : 'Test your knowledge!'}
+            maxLines={1}
+            style={{ fontSize: 12, color: '#475569', marginTop: 2 }}
           />
         </FlexWidget>
 
         <FlexWidget
           style={{
             backgroundColor: '#6D28D9',
-            borderRadius: 14,
-            paddingVertical: 7,
-            paddingHorizontal: 14,
+            borderRadius: 16,
+            paddingVertical: 8,
+            paddingHorizontal: 16,
             alignItems: 'center',
-            width: 185,
+            width: 170,
           }}
         >
           <TextWidget
-            text={doneToday ? `${quizzesToday}/5 Done · Play Again` : 'Start Challenge ->'}
-            style={{ fontSize: 11.5, fontWeight: 'bold', color: '#FFFFFF' }}
+            text={doneToday ? `${quizzesToday}/5 Done  ›` : 'Start Challenge  ›'}
+            style={{ fontSize: 12, fontWeight: 'bold', color: '#FFFFFF' }}
           />
         </FlexWidget>
       </FlexWidget>
@@ -81,23 +121,64 @@ export interface SubjectProgressRow {
   needsRevision?: boolean;
 }
 
-export function LearningProgressWidget({ rows }: { rows: SubjectProgressRow[] }) {
+export function LearningProgressWidget({
+  rows,
+  width,
+  height,
+}: {
+  rows: SubjectProgressRow[];
+  width?: number;
+  height?: number;
+}) {
+  const size = getSizeBucket(width, height);
   const totalTopics = rows.reduce((sum, r) => sum + (r.total || 0), 0);
   const completedTopics = rows.reduce((sum, r) => sum + (r.completed || 0), 0);
   const overallPct = totalTopics > 0 ? Math.min(100, Math.round((completedTopics / totalTopics) * 100)) : 0;
-  const topSubject = rows[0];
+
+  // SMALL (2x2) LAYOUT
+  if (size === 'compact') {
+    return (
+      <OverlapWidget
+        clickAction="OPEN_URI"
+        clickActionData={{ uri: 'learnymol://(tabs)/subjects' }}
+        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
+      >
+        <ImageWidget image={WIDGET_BACKGROUNDS.timetable} imageWidth={220} imageHeight={220} radius={24} />
+        <FlexWidget
+          style={{
+            height: 'match_parent',
+            width: 'match_parent',
+            padding: 13,
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+          }}
+        >
+          <ImageWidget image={WIDGET_ICONS.barchart} imageWidth={28} imageHeight={28} />
+          <FlexWidget style={{ flexDirection: 'column' }}>
+            <TextWidget text={`${overallPct}%`} style={{ fontSize: 26, fontWeight: 'bold', color: '#1E1B4B' }} />
+            <FlexWidget style={{ height: 7, width: 'match_parent', backgroundColor: '#E2E8F0', borderRadius: 4, flexDirection: 'row', marginTop: 4 }}>
+              <FlexWidget
+                style={{
+                  height: 7,
+                  width: Math.max(12, Math.round((overallPct / 100) * 110)),
+                  backgroundColor: '#22C55E',
+                  borderRadius: 4,
+                }}
+              />
+            </FlexWidget>
+          </FlexWidget>
+        </FlexWidget>
+      </OverlapWidget>
+    );
+  }
 
   return (
     <OverlapWidget
       clickAction="OPEN_URI"
       clickActionData={{ uri: 'learnymol://(tabs)/subjects' }}
-      style={{
-        height: 'match_parent',
-        width: 'match_parent',
-        borderRadius: 24,
-      }}
+      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
     >
-      <ImageWidget image={WIDGET_BACKGROUNDS.progress} imageWidth={360} imageHeight={200} radius={24} />
+      <ImageWidget image={WIDGET_BACKGROUNDS.progress} imageWidth={380} imageHeight={220} radius={24} />
       <FlexWidget
         style={{
           height: 'match_parent',
@@ -108,32 +189,30 @@ export function LearningProgressWidget({ rows }: { rows: SubjectProgressRow[] })
         }}
       >
         <FlexWidget style={{ flexDirection: 'column', width: 205 }}>
-          <TextWidget text="LEARNING PROGRESS" style={{ fontSize: 10.5, fontWeight: 'bold', color: '#6D28D9' }} />
-          <TextWidget text={`${overallPct}%`} style={{ fontSize: 28, fontWeight: 'bold', color: '#1E1B4B', marginTop: 1 }} />
-          <TextWidget
-            text={
-              topSubject
-                ? `${completedTopics}/${totalTopics} topics · Top: ${topSubject.name}`
-                : 'Tap to start tracking your subjects'
-            }
-            maxLines={2}
-            style={{ fontSize: 11, color: '#475569', marginTop: 2 }}
-          />
+          <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <ImageWidget image={WIDGET_ICONS.barchart} imageWidth={24} imageHeight={24} />
+            <TextWidget text="Your Progress" style={{ fontSize: 15, fontWeight: 'bold', color: '#1E1B4B', marginLeft: 7 }} />
+          </FlexWidget>
+          <TextWidget text="Overall Progress" style={{ fontSize: 11.5, color: '#475569', marginTop: 4 }} />
+          <TextWidget text={`${overallPct}%`} style={{ fontSize: 28, fontWeight: 'bold', color: '#1E1B4B' }} />
         </FlexWidget>
 
-        {/* Bottom Green Progress Bar */}
-        <FlexWidget style={{ flexDirection: 'column', width: 205 }}>
-          <FlexWidget style={{ height: 8, width: 205, backgroundColor: '#E2E8F0', borderRadius: 4, flexDirection: 'row' }}>
+        {/* Bottom Green Progress Bar + Star Keep going! */}
+        <FlexWidget style={{ flexDirection: 'column', width: 190 }}>
+          <FlexWidget style={{ height: 9, width: 185, backgroundColor: '#E2E8F0', borderRadius: 5, flexDirection: 'row' }}>
             <FlexWidget
               style={{
-                height: 8,
-                width: Math.max(12, Math.round((overallPct / 100) * 205)),
+                height: 9,
+                width: Math.max(12, Math.round((overallPct / 100) * 185)),
                 backgroundColor: '#22C55E',
-                borderRadius: 4,
+                borderRadius: 5,
               }}
             />
           </FlexWidget>
-          <TextWidget text="Tap to continue your subjects" style={{ fontSize: 10, fontWeight: 'bold', color: '#6D28D9', marginTop: 5 }} />
+          <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}>
+            <ImageWidget image={WIDGET_ICONS.star} imageWidth={16} imageHeight={16} />
+            <TextWidget text="Keep going!" style={{ fontSize: 11.5, fontWeight: 'bold', color: '#1E1B4B', marginLeft: 5 }} />
+          </FlexWidget>
         </FlexWidget>
       </FlexWidget>
     </OverlapWidget>

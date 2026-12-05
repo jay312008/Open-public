@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CompanionId } from '@/constants/assets';
 import { pullProfileFromCloud, syncProfileToCloud } from '@/lib/cloudSync';
@@ -401,6 +402,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setCompanion = useCallback(
     (companionId: CompanionId) => {
       updateState((prev) => ({ ...prev, profile: { ...prev.profile, companionId } }));
+      if (Platform.OS === 'android') {
+        setTimeout(() => {
+          try {
+            const { refreshAllAndroidWidgets } = require('@/widgets/widget-task-handler');
+            refreshAllAndroidWidgets().catch(() => {});
+          } catch {}
+        }, 400);
+      }
     },
     [updateState]
   );

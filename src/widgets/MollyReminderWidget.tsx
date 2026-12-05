@@ -1,82 +1,120 @@
 /**
- * Native Android Home Screen Widget — Learn with Molly (AI Tutor)
+ * Native Android Home Screen Widget — Learn with Molly / Leo / Pip / Zuri
  * ------------------------------------------------------------
- * Dreamy lavender-purple wavy ribbon background, official Molly mascot,
- * contextual prompt, and 2 vibrant action pills: Ask Molly & Live Teaching.
+ * Dynamically adapts character artwork and name ("Learn with Leo", "Ask Leo")
+ * to whichever companion the student selected in the app.
+ * Small (2x2): Soft purple card with large companion portrait + 3D chat badge.
  */
 import React from 'react';
 import { FlexWidget, ImageWidget, OverlapWidget, TextWidget } from 'react-native-android-widget';
-import { MOLLY_WIDGET_POSES, WIDGET_BACKGROUNDS, WIDGET_COLORS } from './widgetTheme';
+import {
+  getCompanionWidgetAssets,
+  getSizeBucket,
+  WIDGET_BACKGROUNDS,
+  WIDGET_ICONS,
+} from './widgetTheme';
 
 interface Props {
   streakDays: number;
   xp: number;
   unfinishedTopic?: string;
+  companionId?: string;
+  width?: number;
+  height?: number;
 }
 
-export function MollyReminderWidget({ streakDays, xp, unfinishedTopic }: Props) {
+export function MollyReminderWidget({ unfinishedTopic, companionId, width, height }: Props) {
+  const size = getSizeBucket(width, height);
+  const companion = getCompanionWidgetAssets(companionId);
+
+  // SMALL (2x2) LAYOUT — matches Molly Chat Small in reference
+  if (size === 'compact') {
+    return (
+      <OverlapWidget
+        clickAction="OPEN_URI"
+        clickActionData={{ uri: 'learnymol://tools/ask-molly' }}
+        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
+      >
+        <ImageWidget image={WIDGET_BACKGROUNDS.smallMolly} imageWidth={220} imageHeight={220} radius={24} />
+        <FlexWidget
+          style={{
+            height: 'match_parent',
+            width: 'match_parent',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            paddingTop: 8,
+          }}
+        >
+          <ImageWidget image={companion.tutor} imageWidth={112} imageHeight={112} />
+        </FlexWidget>
+        <FlexWidget
+          style={{
+            height: 'match_parent',
+            width: 'match_parent',
+            alignItems: 'flex-end',
+            justifyContent: 'flex-end',
+            padding: 10,
+          }}
+        >
+          <ImageWidget image={WIDGET_ICONS.chat} imageWidth={34} imageHeight={34} />
+        </FlexWidget>
+      </OverlapWidget>
+    );
+  }
+
   const prompt = unfinishedTopic
-    ? `Continue "${unfinishedTopic}" or ask me anything!`
-    : "Stuck on something? Let's work through it together.";
+    ? `Stuck on ${unfinishedTopic}?\nI'm here to help!`
+    : "Stuck on a question?\nI'm here to help!";
 
   return (
     <OverlapWidget
       clickAction="OPEN_URI"
-      clickActionData={{ uri: 'learnymol://tools/live-teacher' }}
-      style={{
-        height: 'match_parent',
-        width: 'match_parent',
-        borderRadius: 24,
-      }}
+      clickActionData={{ uri: 'learnymol://tools/ask-molly' }}
+      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
     >
-      <ImageWidget image={WIDGET_BACKGROUNDS.molly} imageWidth={360} imageHeight={200} radius={24} />
+      <ImageWidget image={WIDGET_BACKGROUNDS.molly} imageWidth={380} imageHeight={220} radius={24} />
       <FlexWidget
         style={{
           height: 'match_parent',
           width: 'match_parent',
-          padding: 14,
-          flexDirection: 'column',
+          paddingLeft: 16,
+          paddingRight: 8,
+          paddingVertical: 14,
+          flexDirection: 'row',
+          alignItems: 'center',
           justifyContent: 'space-between',
         }}
       >
-        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
-          <FlexWidget style={{ flex: 1, flexDirection: 'column', marginRight: 8 }}>
-            <TextWidget text="LEARN WITH MOLLY" style={{ fontSize: 10.5, fontWeight: 'bold', color: '#6D28D9' }} />
-            <TextWidget text={prompt} maxLines={2} style={{ fontSize: 13, fontWeight: 'bold', color: '#1E1B4B', marginTop: 2 }} />
-            <TextWidget text={`${streakDays}d streak · ${xp} XP`} style={{ fontSize: 10.5, fontWeight: 'bold', color: '#5B21B6', marginTop: 3 }} />
+        <FlexWidget style={{ flex: 1, flexDirection: 'column', justifyContent: 'space-between', height: 'match_parent' }}>
+          <FlexWidget style={{ flexDirection: 'column' }}>
+            <TextWidget
+              text={`Learn with ${companion.name}`}
+              style={{ fontSize: 16.5, fontWeight: 'bold', color: '#1E1B4B' }}
+            />
+            <TextWidget
+              text={prompt}
+              maxLines={2}
+              style={{ fontSize: 12, color: '#475569', marginTop: 4 }}
+            />
           </FlexWidget>
-          <ImageWidget image={MOLLY_WIDGET_POSES.happy} imageWidth={54} imageHeight={54} />
-        </FlexWidget>
 
-        <FlexWidget style={{ flexDirection: 'row', width: 'match_parent', marginTop: 6 }}>
           <FlexWidget
             clickAction="OPEN_URI"
             clickActionData={{ uri: 'learnymol://tools/ask-molly' }}
             style={{
-              flex: 1,
               backgroundColor: '#6D28D9',
-              borderRadius: 14,
-              paddingVertical: 8,
+              borderRadius: 16,
+              paddingVertical: 9,
+              paddingHorizontal: 18,
               alignItems: 'center',
-              marginRight: 6,
+              width: 132,
             }}
           >
-            <TextWidget text="Ask Molly" style={{ fontSize: 11.5, fontWeight: 'bold', color: '#FFFFFF' }} />
-          </FlexWidget>
-          <FlexWidget
-            clickAction="OPEN_URI"
-            clickActionData={{ uri: 'learnymol://tools/live-teacher' }}
-            style={{
-              flex: 1,
-              backgroundColor: WIDGET_COLORS.coral,
-              borderRadius: 14,
-              paddingVertical: 8,
-              alignItems: 'center',
-            }}
-          >
-            <TextWidget text="Live Teaching" style={{ fontSize: 11.5, fontWeight: 'bold', color: '#FFFFFF' }} />
+            <TextWidget text={`Ask ${companion.name}`} style={{ fontSize: 12.5, fontWeight: 'bold', color: '#FFFFFF' }} />
           </FlexWidget>
         </FlexWidget>
+
+        <ImageWidget image={companion.tutor} imageWidth={112} imageHeight={112} />
       </FlexWidget>
     </OverlapWidget>
   );
