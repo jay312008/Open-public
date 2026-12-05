@@ -22,6 +22,15 @@ export default function ProfileScreen() {
   const router = useRouter();
 
   const [socialModal, setSocialModal] = useState<'followers' | 'following' | null>(null);
+  const [weeklyQuizRank, setWeeklyQuizRank] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    void getWeeklyOfficialLeaderboard().then(({ entries }) => {
+      const mine = entries.find((e) => e.userId === profile.id);
+      setWeeklyQuizRank(mine ? mine.rank : null);
+    });
+  }, [hydrated, profile.id]);
 
   // Smooth centered entrance animation for Profile avatar without top clipping
   const avatarTranslateY = useSharedValue(reducedMotion ? 0 : 8);
@@ -62,14 +71,6 @@ export default function ProfileScreen() {
   ).length;
 
   const firstName = profile.displayName.split(' ')[0];
-  const [weeklyQuizRank, setWeeklyQuizRank] = useState<number | null>(null);
-
-  useEffect(() => {
-    void getWeeklyOfficialLeaderboard().then(({ entries }) => {
-      const mine = entries.find((e) => e.userId === profile.id);
-      setWeeklyQuizRank(mine ? mine.rank : null);
-    });
-  }, [profile.id]);
 
   const socialList =
     socialModal === 'followers'
