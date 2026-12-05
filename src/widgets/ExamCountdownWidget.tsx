@@ -8,7 +8,7 @@
  */
 import React from 'react';
 import { FlexWidget, ImageWidget, OverlapWidget, TextWidget } from 'react-native-android-widget';
-import { getSizeBucket, WIDGET_BACKGROUNDS, WIDGET_ICONS } from './widgetTheme';
+import { getSizeBucket, safeWidgetDims, WIDGET_BACKGROUNDS, WIDGET_ICONS } from './widgetTheme';
 
 interface Props {
   examName?: string;
@@ -27,7 +27,8 @@ export function ExamCountdownWidget({
   width,
   height,
 }: Props) {
-  const size = getSizeBucket(width, height);
+  const { w, h } = safeWidgetDims(width, height, 340, 185);
+  const size = getSizeBucket(w, h);
   let daysLeft: number | null = null;
   if (examDateIso) {
     const target = new Date(examDateIso);
@@ -38,6 +39,7 @@ export function ExamCountdownWidget({
   }
 
   const pct = totalLessons > 0 ? Math.min(100, Math.round((completedLessons / totalLessons) * 100)) : 0;
+  const barTrackW = Math.max(120, Math.round(w * 0.54));
 
   // SMALL (2x2) LAYOUT — matches Exam Countdown Small in reference
   if (size === 'compact') {
@@ -45,9 +47,15 @@ export function ExamCountdownWidget({
       <OverlapWidget
         clickAction="OPEN_URI"
         clickActionData={{ uri: 'learnymol://timetable' }}
-        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
+        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#2563EB' }}
       >
-        <ImageWidget image={WIDGET_BACKGROUNDS.smallExam} imageWidth={220} imageHeight={220} radius={24} />
+        <ImageWidget
+          image={WIDGET_BACKGROUNDS.smallExam}
+          imageWidth={w}
+          imageHeight={h}
+          radius={24}
+          style={{ width: 'match_parent', height: 'match_parent' }}
+        />
         <FlexWidget
           style={{
             height: 'match_parent',
@@ -69,7 +77,7 @@ export function ExamCountdownWidget({
               text={daysLeft !== null ? 'Days' : 'Set Exam'}
               style={{ fontSize: 15, fontWeight: 'bold', color: '#E0F2FE' }}
             />
-            <ImageWidget image={WIDGET_ICONS.alarm} imageWidth={38} imageHeight={38} />
+            <ImageWidget image={WIDGET_ICONS.alarm} imageWidth={40} imageHeight={40} />
           </FlexWidget>
         </FlexWidget>
       </OverlapWidget>
@@ -82,9 +90,15 @@ export function ExamCountdownWidget({
       <OverlapWidget
         clickAction="OPEN_URI"
         clickActionData={{ uri: 'learnymol://timetable' }}
-        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
+        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#2563EB' }}
       >
-        <ImageWidget image={WIDGET_BACKGROUNDS.exam} imageWidth={380} imageHeight={220} radius={24} />
+        <ImageWidget
+          image={WIDGET_BACKGROUNDS.exam}
+          imageWidth={w}
+          imageHeight={h}
+          radius={24}
+          style={{ width: 'match_parent', height: 'match_parent' }}
+        />
         <FlexWidget
           style={{
             height: 'match_parent',
@@ -94,7 +108,7 @@ export function ExamCountdownWidget({
             justifyContent: 'space-between',
           }}
         >
-          <FlexWidget style={{ flexDirection: 'column', width: 210 }}>
+          <FlexWidget style={{ flexDirection: 'column', width: Math.round(w * 0.62) }}>
             <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
               <ImageWidget image={WIDGET_ICONS.calendar} imageWidth={20} imageHeight={20} />
               <TextWidget text="Exam Countdown" style={{ fontSize: 12.5, fontWeight: 'bold', color: '#E0F2FE', marginLeft: 6 }} />
@@ -121,9 +135,15 @@ export function ExamCountdownWidget({
     <OverlapWidget
       clickAction="OPEN_URI"
       clickActionData={{ uri: 'learnymol://timetable' }}
-      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
+      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#2563EB' }}
     >
-      <ImageWidget image={WIDGET_BACKGROUNDS.exam} imageWidth={380} imageHeight={220} radius={24} />
+      <ImageWidget
+        image={WIDGET_BACKGROUNDS.exam}
+        imageWidth={w}
+        imageHeight={h}
+        radius={24}
+        style={{ width: 'match_parent', height: 'match_parent' }}
+      />
       <FlexWidget
         style={{
           height: 'match_parent',
@@ -133,7 +153,7 @@ export function ExamCountdownWidget({
           justifyContent: 'space-between',
         }}
       >
-        <FlexWidget style={{ flexDirection: 'column', width: 205 }}>
+        <FlexWidget style={{ flexDirection: 'column', width: Math.round(w * 0.62) }}>
           <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
             <ImageWidget image={WIDGET_ICONS.calendar} imageWidth={20} imageHeight={20} />
             <TextWidget
@@ -155,11 +175,11 @@ export function ExamCountdownWidget({
 
         {/* Bottom Progress Bar + Ready % (cleanly aligned, zero overlap with trophy) */}
         <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
-          <FlexWidget style={{ height: 10, width: 185, backgroundColor: '#FFFFFF', borderRadius: 5, flexDirection: 'row' }}>
+          <FlexWidget style={{ height: 10, width: barTrackW, backgroundColor: '#FFFFFF', borderRadius: 5, flexDirection: 'row' }}>
             <FlexWidget
               style={{
                 height: 10,
-                width: Math.max(14, Math.round((pct / 100) * 185)),
+                width: Math.max(14, Math.round((pct / 100) * barTrackW)),
                 backgroundColor: '#22C55E',
                 borderRadius: 5,
               }}

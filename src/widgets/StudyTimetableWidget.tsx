@@ -11,6 +11,7 @@ import {
   getCompanionWidgetAssets,
   getSizeBucket,
   getSubjectCode,
+  safeWidgetDims,
   WIDGET_BACKGROUNDS,
   WIDGET_COLORS,
   WIDGET_ICONS,
@@ -48,13 +49,13 @@ export function StudyTimetableWidget({
   width,
   height,
 }: Props) {
-  const size = getSizeBucket(width, height);
+  const { w, h } = safeWidgetDims(width, height, 340, 280);
+  const size = getSizeBucket(w, h);
   const companion = getCompanionWidgetAssets(companionId);
   const hasActive = Boolean(activeSlotId);
   const activeDayUpper = dayLabel.slice(0, 3).toUpperCase();
   const nextSlot = slots.find((s) => s.id === activeSlotId) ?? slots.find((s) => !s.completed) ?? slots[0];
-  const bgW = Math.max(width ?? 360, 360);
-  const bgH = Math.max(height ?? 320, 320);
+  const bustSize = Math.round(Math.min(w * 0.25, 92));
 
   // SMALL (2x2) LAYOUT — matches Timetable Small in reference
   if (size === 'compact') {
@@ -63,9 +64,15 @@ export function StudyTimetableWidget({
       <OverlapWidget
         clickAction="OPEN_URI"
         clickActionData={{ uri: 'learnymol://timetable' }}
-        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
+        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#F8F7FF' }}
       >
-        <ImageWidget image={WIDGET_BACKGROUNDS.smallTimetable} imageWidth={220} imageHeight={220} radius={24} />
+        <ImageWidget
+          image={WIDGET_BACKGROUNDS.smallTimetable}
+          imageWidth={w}
+          imageHeight={h}
+          radius={24}
+          style={{ width: 'match_parent', height: 'match_parent' }}
+        />
         <FlexWidget
           style={{
             height: 'match_parent',
@@ -106,16 +113,22 @@ export function StudyTimetableWidget({
     <OverlapWidget
       clickAction="OPEN_URI"
       clickActionData={{ uri: 'learnymol://timetable' }}
-      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
+      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#EDE9FE' }}
     >
-      <ImageWidget image={WIDGET_BACKGROUNDS.timetable} imageWidth={bgW} imageHeight={bgH} radius={24} />
+      <ImageWidget
+        image={WIDGET_BACKGROUNDS.timetable}
+        imageWidth={w}
+        imageHeight={h}
+        radius={24}
+        style={{ width: 'match_parent', height: 'match_parent' }}
+      />
       <FlexWidget
         style={{
           height: 'match_parent',
           width: 'match_parent',
           padding: 14,
           flexDirection: 'column',
-          justifyContent: 'space-between',
+          justifyContent: 'flex-start',
         }}
       >
         {/* Top Brand + Date Pill */}
@@ -125,18 +138,18 @@ export function StudyTimetableWidget({
             <TextWidget text="LearnyMol" style={{ fontSize: 13, fontWeight: 'bold', color: '#4C1D95', marginLeft: 6 }} />
           </FlexWidget>
           <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }}>
-            <ImageWidget image={WIDGET_ICONS.calendar} imageWidth={13} imageHeight={13} />
+            <ImageWidget image={WIDGET_ICONS.calendarPurple} imageWidth={13} imageHeight={13} />
             <TextWidget text={fullDateLabel} style={{ fontSize: 10, fontWeight: 'bold', color: '#1E1B4B', marginLeft: 4 }} />
           </FlexWidget>
         </FlexWidget>
 
         {/* Hero Row: Title + Large Companion Bust */}
-        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent', marginTop: 2 }}>
+        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent', marginTop: 4 }}>
           <FlexWidget style={{ flexDirection: 'column', flex: 1 }}>
             <TextWidget text="My Study Plan" style={{ fontSize: 21, fontWeight: 'bold', color: '#1E1B4B' }} />
             <TextWidget text="Stay on track, you've got this!" style={{ fontSize: 11, color: '#475569', marginTop: 2 }} />
           </FlexWidget>
-          <ImageWidget image={companion.point} imageWidth={76} imageHeight={76} />
+          <ImageWidget image={companion.point} imageWidth={bustSize} imageHeight={bustSize} />
         </FlexWidget>
 
         {/* 7-Day Selector Strip with Date Numbers (Large Widget) */}

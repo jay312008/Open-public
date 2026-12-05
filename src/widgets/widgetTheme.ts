@@ -131,10 +131,19 @@ export function getSubjectCode(subjectName: string): { code: string; color: `#${
 
 export type WidgetSizeBucket = 'compact' | 'medium' | 'large';
 
+/**
+ * Clamp widget dimensions from Android (Samsung One UI can fire WIDGET_ADDED with 0x0).
+ * Ensures ImageWidget backgrounds always fill 100% of the widget without gaps or crashes.
+ */
+export function safeWidgetDims(width?: number, height?: number, defaultW = 340, defaultH = 190) {
+  const w = width && width > 40 ? Math.ceil(width) : defaultW;
+  const h = height && height > 40 ? Math.ceil(height) : defaultH;
+  return { w, h };
+}
+
 export function getSizeBucket(width?: number, height?: number): WidgetSizeBucket {
-  const w = width ?? 320;
-  const h = height ?? 180;
+  const { w, h } = safeWidgetDims(width, height);
   if (w < 210) return 'compact';
-  if (h >= 210 && w >= 250) return 'large';
+  if (h >= 210 && w >= 240) return 'large';
   return 'medium';
 }

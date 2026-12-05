@@ -10,6 +10,7 @@ import { FlexWidget, ImageWidget, OverlapWidget, TextWidget } from 'react-native
 import {
   getCompanionWidgetAssets,
   getSizeBucket,
+  safeWidgetDims,
   WIDGET_BACKGROUNDS,
   WIDGET_ICONS,
 } from './widgetTheme';
@@ -25,8 +26,10 @@ interface Props {
 const LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const;
 
 export function StudyStreakWidget({ streakDays, todayIndex, companionId, width, height }: Props) {
-  const size = getSizeBucket(width, height);
+  const { w, h } = safeWidgetDims(width, height, 340, 185);
+  const size = getSizeBucket(w, h);
   const companion = getCompanionWidgetAssets(companionId);
+  const bustSize = Math.round(Math.min(h * 0.52, w * 0.28, 96));
 
   // SMALL (2x2) LAYOUT — matches Study Streak Small in reference
   if (size === 'compact') {
@@ -34,25 +37,31 @@ export function StudyStreakWidget({ streakDays, todayIndex, companionId, width, 
       <OverlapWidget
         clickAction="OPEN_URI"
         clickActionData={{ uri: 'learnymol://leaderboard' }}
-        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
+        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#6D28D9' }}
       >
-        <ImageWidget image={WIDGET_BACKGROUNDS.smallStreak} imageWidth={220} imageHeight={220} radius={24} />
+        <ImageWidget
+          image={WIDGET_BACKGROUNDS.smallStreak}
+          imageWidth={w}
+          imageHeight={h}
+          radius={24}
+          style={{ width: 'match_parent', height: 'match_parent' }}
+        />
         <FlexWidget
           style={{
             height: 'match_parent',
             width: 'match_parent',
-            padding: 14,
+            padding: 12,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <ImageWidget image={WIDGET_ICONS.flame} imageWidth={58} imageHeight={58} />
+          <ImageWidget image={WIDGET_ICONS.flame} imageWidth={54} imageHeight={54} />
           <FlexWidget style={{ flexDirection: 'column', marginLeft: 8 }}>
-            <TextWidget text={String(streakDays)} style={{ fontSize: 38, fontWeight: 'bold', color: '#FFFFFF' }} />
+            <TextWidget text={String(streakDays)} style={{ fontSize: 36, fontWeight: 'bold', color: '#FFFFFF' }} />
             <TextWidget
               text={streakDays === 1 ? 'Day' : 'Days'}
-              style={{ fontSize: 17, fontWeight: 'bold', color: '#E9D5FF' }}
+              style={{ fontSize: 16, fontWeight: 'bold', color: '#E9D5FF' }}
             />
           </FlexWidget>
         </FlexWidget>
@@ -64,9 +73,15 @@ export function StudyStreakWidget({ streakDays, todayIndex, companionId, width, 
     <OverlapWidget
       clickAction="OPEN_URI"
       clickActionData={{ uri: 'learnymol://leaderboard' }}
-      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
+      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#FDBA74' }}
     >
-      <ImageWidget image={WIDGET_BACKGROUNDS.streak} imageWidth={380} imageHeight={220} radius={24} />
+      <ImageWidget
+        image={WIDGET_BACKGROUNDS.streak}
+        imageWidth={w}
+        imageHeight={h}
+        radius={24}
+        style={{ width: 'match_parent', height: 'match_parent' }}
+      />
       <FlexWidget
         style={{
           height: 'match_parent',
@@ -92,7 +107,7 @@ export function StudyStreakWidget({ streakDays, todayIndex, companionId, width, 
               style={{ fontSize: 12, color: '#78350F', fontWeight: 'bold', marginTop: 1 }}
             />
           </FlexWidget>
-          <ImageWidget image={companion.cheer} imageWidth={82} imageHeight={82} />
+          <ImageWidget image={companion.cheer} imageWidth={bustSize} imageHeight={bustSize} />
         </FlexWidget>
 
         {/* Thicker Frosted Cream Pill Bar with Bigger Circles & Crisp White ✓ Checkmarks */}
@@ -103,9 +118,8 @@ export function StudyStreakWidget({ streakDays, todayIndex, companionId, width, 
             width: 'match_parent',
             backgroundColor: '#FFFBEB',
             borderRadius: 20,
-            paddingHorizontal: 12,
-            paddingVertical: 10,
-            marginTop: 4,
+            paddingHorizontal: 10,
+            paddingVertical: 9,
           }}
         >
           {LETTERS.map((l, idx) => {

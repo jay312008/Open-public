@@ -56,8 +56,20 @@ async function loadState() {
 }
 
 export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
+  if (props.widgetAction === 'WIDGET_DELETED') return;
+
   const { widgetName, width, height } = props.widgetInfo;
-  const [state, daily] = await Promise.all([loadState(), loadDailyActivity()]);
+  const safeW = width && width > 40 ? Math.ceil(width) : widgetName === 'StudyTimetable' ? 340 : 340;
+  const safeH = height && height > 40 ? Math.ceil(height) : widgetName === 'StudyTimetable' ? 280 : 185;
+
+  let state: any = {};
+  let daily: any = { quizzesToday: 0 };
+  try {
+    [state, daily] = await Promise.all([
+      loadState().catch(() => ({})),
+      loadDailyActivity().catch(() => ({ quizzesToday: 0 })),
+    ]);
+  } catch {}
 
   const slots: WidgetTimetableSlot[] = Array.isArray(state?.timetableSlots) ? state.timetableSlots : [];
   const streakDays = Number(state?.profile?.streakDays ?? 0);
@@ -80,8 +92,8 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
         streakDays={streakDays}
         todayIndex={monBasedIdx}
         companionId={companionId}
-        width={width}
-        height={height}
+        width={safeW}
+        height={safeH}
       />
     );
     return;
@@ -101,8 +113,8 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
         examDateIso={journey?.examDate}
         completedLessons={doneLessons || completedIds.length}
         totalLessons={totalLessons}
-        width={width}
-        height={height}
+        width={safeW}
+        height={safeH}
       />
     );
     return;
@@ -116,8 +128,8 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
         xp={xp}
         unfinishedTopic={nextUnfinished}
         companionId={companionId}
-        width={width}
-        height={height}
+        width={safeW}
+        height={safeH}
       />
     );
     return;
@@ -130,8 +142,8 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
         subjectName={firstSlot?.subjectName || selectedSubjects[0] || 'Physics'}
         topicName={firstSlot?.topic || weakTopics[0] || 'Core Exam Concepts'}
         quizzesToday={daily.quizzesToday}
-        width={width}
-        height={height}
+        width={safeW}
+        height={safeH}
       />
     );
     return;
@@ -150,7 +162,7 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
         needsRevision: needsRev,
       };
     });
-    props.renderWidget(<LearningProgressWidget rows={rows} width={width} height={height} />);
+    props.renderWidget(<LearningProgressWidget rows={rows} width={safeW} height={safeH} />);
     return;
   }
 
@@ -175,8 +187,8 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
       slots={todaySlots}
       activeSlotId={activeSlotId}
       companionId={companionId}
-      width={width}
-      height={height}
+      width={safeW}
+      height={safeH}
     />
   );
 }

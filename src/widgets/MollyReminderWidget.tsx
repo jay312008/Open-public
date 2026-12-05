@@ -10,6 +10,7 @@ import { FlexWidget, ImageWidget, OverlapWidget, TextWidget } from 'react-native
 import {
   getCompanionWidgetAssets,
   getSizeBucket,
+  safeWidgetDims,
   WIDGET_BACKGROUNDS,
   WIDGET_ICONS,
 } from './widgetTheme';
@@ -24,8 +25,10 @@ interface Props {
 }
 
 export function MollyReminderWidget({ unfinishedTopic, companionId, width, height }: Props) {
-  const size = getSizeBucket(width, height);
+  const { w, h } = safeWidgetDims(width, height, 340, 185);
+  const size = getSizeBucket(w, h);
   const companion = getCompanionWidgetAssets(companionId);
+  const bustSize = Math.round(Math.min(h * 0.72, w * 0.36, 118));
 
   // SMALL (2x2) LAYOUT — matches Molly Chat Small in reference
   if (size === 'compact') {
@@ -33,9 +36,15 @@ export function MollyReminderWidget({ unfinishedTopic, companionId, width, heigh
       <OverlapWidget
         clickAction="OPEN_URI"
         clickActionData={{ uri: 'learnymol://tools/ask-molly' }}
-        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
+        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#DDD6FE' }}
       >
-        <ImageWidget image={WIDGET_BACKGROUNDS.smallMolly} imageWidth={220} imageHeight={220} radius={24} />
+        <ImageWidget
+          image={WIDGET_BACKGROUNDS.smallMolly}
+          imageWidth={w}
+          imageHeight={h}
+          radius={24}
+          style={{ width: 'match_parent', height: 'match_parent' }}
+        />
         <FlexWidget
           style={{
             height: 'match_parent',
@@ -45,7 +54,7 @@ export function MollyReminderWidget({ unfinishedTopic, companionId, width, heigh
             paddingTop: 8,
           }}
         >
-          <ImageWidget image={companion.tutor} imageWidth={112} imageHeight={112} />
+          <ImageWidget image={companion.tutor} imageWidth={Math.round(Math.min(w, h) * 0.78)} imageHeight={Math.round(Math.min(w, h) * 0.78)} />
         </FlexWidget>
         <FlexWidget
           style={{
@@ -70,9 +79,15 @@ export function MollyReminderWidget({ unfinishedTopic, companionId, width, heigh
     <OverlapWidget
       clickAction="OPEN_URI"
       clickActionData={{ uri: 'learnymol://tools/ask-molly' }}
-      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
+      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#EDE9FE' }}
     >
-      <ImageWidget image={WIDGET_BACKGROUNDS.molly} imageWidth={380} imageHeight={220} radius={24} />
+      <ImageWidget
+        image={WIDGET_BACKGROUNDS.molly}
+        imageWidth={w}
+        imageHeight={h}
+        radius={24}
+        style={{ width: 'match_parent', height: 'match_parent' }}
+      />
       <FlexWidget
         style={{
           height: 'match_parent',
@@ -114,7 +129,7 @@ export function MollyReminderWidget({ unfinishedTopic, companionId, width, heigh
           </FlexWidget>
         </FlexWidget>
 
-        <ImageWidget image={companion.tutor} imageWidth={112} imageHeight={112} />
+        <ImageWidget image={companion.tutor} imageWidth={bustSize} imageHeight={bustSize} />
       </FlexWidget>
     </OverlapWidget>
   );

@@ -9,7 +9,7 @@
  */
 import React from 'react';
 import { FlexWidget, ImageWidget, OverlapWidget, TextWidget } from 'react-native-android-widget';
-import { getSizeBucket, WIDGET_BACKGROUNDS, WIDGET_ICONS } from './widgetTheme';
+import { getSizeBucket, safeWidgetDims, WIDGET_BACKGROUNDS, WIDGET_ICONS } from './widgetTheme';
 
 export function DailyChallengeWidget({
   subjectName,
@@ -24,7 +24,8 @@ export function DailyChallengeWidget({
   width?: number;
   height?: number;
 }) {
-  const size = getSizeBucket(width, height);
+  const { w, h } = safeWidgetDims(width, height, 340, 185);
+  const size = getSizeBucket(w, h);
   const doneToday = quizzesToday > 0;
 
   // SMALL (2x2) LAYOUT — matches Daily Challenge Small in reference
@@ -33,9 +34,15 @@ export function DailyChallengeWidget({
       <OverlapWidget
         clickAction="OPEN_URI"
         clickActionData={{ uri: 'learnymol://tools/quiz-generator' }}
-        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
+        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#FFFBEB' }}
       >
-        <ImageWidget image={WIDGET_BACKGROUNDS.smallChallenge} imageWidth={220} imageHeight={220} radius={24} />
+        <ImageWidget
+          image={WIDGET_BACKGROUNDS.smallChallenge}
+          imageWidth={w}
+          imageHeight={h}
+          radius={24}
+          style={{ width: 'match_parent', height: 'match_parent' }}
+        />
         <FlexWidget
           style={{
             height: 'match_parent',
@@ -68,9 +75,15 @@ export function DailyChallengeWidget({
     <OverlapWidget
       clickAction="OPEN_URI"
       clickActionData={{ uri: 'learnymol://tools/quiz-generator' }}
-      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
+      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#FEF3C7' }}
     >
-      <ImageWidget image={WIDGET_BACKGROUNDS.challenge} imageWidth={380} imageHeight={220} radius={24} />
+      <ImageWidget
+        image={WIDGET_BACKGROUNDS.challenge}
+        imageWidth={w}
+        imageHeight={h}
+        radius={24}
+        style={{ width: 'match_parent', height: 'match_parent' }}
+      />
       <FlexWidget
         style={{
           height: 'match_parent',
@@ -80,7 +93,7 @@ export function DailyChallengeWidget({
           justifyContent: 'space-between',
         }}
       >
-        <FlexWidget style={{ flexDirection: 'column', width: 205 }}>
+        <FlexWidget style={{ flexDirection: 'column', width: Math.round(w * 0.62) }}>
           <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
             <ImageWidget image={WIDGET_ICONS.trophy} imageWidth={26} imageHeight={26} />
             <TextWidget text="Daily Challenge" style={{ fontSize: 15, fontWeight: 'bold', color: '#1E1B4B', marginLeft: 7 }} />
@@ -129,10 +142,12 @@ export function LearningProgressWidget({
   width?: number;
   height?: number;
 }) {
-  const size = getSizeBucket(width, height);
+  const { w, h } = safeWidgetDims(width, height, 340, 185);
+  const size = getSizeBucket(w, h);
   const totalTopics = rows.reduce((sum, r) => sum + (r.total || 0), 0);
   const completedTopics = rows.reduce((sum, r) => sum + (r.completed || 0), 0);
   const overallPct = totalTopics > 0 ? Math.min(100, Math.round((completedTopics / totalTopics) * 100)) : 0;
+  const barTrackW = Math.max(120, Math.round(w * 0.54));
 
   // SMALL (2x2) LAYOUT
   if (size === 'compact') {
@@ -140,9 +155,15 @@ export function LearningProgressWidget({
       <OverlapWidget
         clickAction="OPEN_URI"
         clickActionData={{ uri: 'learnymol://(tabs)/subjects' }}
-        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
+        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#F5F3FF' }}
       >
-        <ImageWidget image={WIDGET_BACKGROUNDS.timetable} imageWidth={220} imageHeight={220} radius={24} />
+        <ImageWidget
+          image={WIDGET_BACKGROUNDS.smallTimetable}
+          imageWidth={w}
+          imageHeight={h}
+          radius={24}
+          style={{ width: 'match_parent', height: 'match_parent' }}
+        />
         <FlexWidget
           style={{
             height: 'match_parent',
@@ -159,7 +180,7 @@ export function LearningProgressWidget({
               <FlexWidget
                 style={{
                   height: 7,
-                  width: Math.max(12, Math.round((overallPct / 100) * 110)),
+                  width: Math.max(12, Math.round((overallPct / 100) * Math.max(80, w - 36))),
                   backgroundColor: '#22C55E',
                   borderRadius: 4,
                 }}
@@ -175,9 +196,15 @@ export function LearningProgressWidget({
     <OverlapWidget
       clickAction="OPEN_URI"
       clickActionData={{ uri: 'learnymol://(tabs)/subjects' }}
-      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24 }}
+      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#F5F3FF' }}
     >
-      <ImageWidget image={WIDGET_BACKGROUNDS.progress} imageWidth={380} imageHeight={220} radius={24} />
+      <ImageWidget
+        image={WIDGET_BACKGROUNDS.progress}
+        imageWidth={w}
+        imageHeight={h}
+        radius={24}
+        style={{ width: 'match_parent', height: 'match_parent' }}
+      />
       <FlexWidget
         style={{
           height: 'match_parent',
@@ -187,7 +214,7 @@ export function LearningProgressWidget({
           justifyContent: 'space-between',
         }}
       >
-        <FlexWidget style={{ flexDirection: 'column', width: 205 }}>
+        <FlexWidget style={{ flexDirection: 'column', width: Math.round(w * 0.6) }}>
           <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
             <ImageWidget image={WIDGET_ICONS.barchart} imageWidth={24} imageHeight={24} />
             <TextWidget text="Your Progress" style={{ fontSize: 15, fontWeight: 'bold', color: '#1E1B4B', marginLeft: 7 }} />
@@ -197,12 +224,12 @@ export function LearningProgressWidget({
         </FlexWidget>
 
         {/* Bottom Green Progress Bar + Star Keep going! */}
-        <FlexWidget style={{ flexDirection: 'column', width: 190 }}>
-          <FlexWidget style={{ height: 9, width: 185, backgroundColor: '#E2E8F0', borderRadius: 5, flexDirection: 'row' }}>
+        <FlexWidget style={{ flexDirection: 'column', width: barTrackW }}>
+          <FlexWidget style={{ height: 9, width: barTrackW, backgroundColor: '#E2E8F0', borderRadius: 5, flexDirection: 'row' }}>
             <FlexWidget
               style={{
                 height: 9,
-                width: Math.max(12, Math.round((overallPct / 100) * 185)),
+                width: Math.max(12, Math.round((overallPct / 100) * barTrackW)),
                 backgroundColor: '#22C55E',
                 borderRadius: 5,
               }}
