@@ -11,7 +11,7 @@ const STARTER_TEACHERS: AITeacherItem[] = [
     subjectName: 'Physics (GCE 0580 / 0780)',
     educationLevel: 'O-Level',
     teachingStyle: 'Friendly Step-by-Step',
-    avatarEmoji: '⚡',
+    avatarEmoji: 'flash-outline',
     accentColor: '#2563EB',
     instructions:
       'Focus on Cameroon GCE Physics past-question marking schemes, SI units, free-body diagrams, and wave formulas.',
@@ -37,7 +37,7 @@ const STARTER_TEACHERS: AITeacherItem[] = [
     subjectName: 'Chemistry (GCE 0515 / 0715)',
     educationLevel: 'A-Level',
     teachingStyle: 'Strict Exam Coach',
-    avatarEmoji: '🧪',
+    avatarEmoji: 'flask-outline',
     accentColor: '#9333EA',
     instructions:
       'Drill balanced chemical equations, mole calculations, energetics, and organic reaction mechanisms with concise marking tips.',

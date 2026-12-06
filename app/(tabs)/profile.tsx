@@ -408,7 +408,7 @@ export default function ProfileScreen() {
                         style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}
                       >
                         <View style={[styles.miniAvatar, { backgroundColor: stu.avatarBg }]}>
-                          <Text style={{ fontSize: 18 }}>{stu.avatarEmoji}</Text>
+                          <StudentAvatar avatarId={stu.avatarEmoji} bgColor={stu.avatarBg} size={32} />
                         </View>
                         <View>
                           <Text style={[styles.menuTitle, { color: colors.text }]}>

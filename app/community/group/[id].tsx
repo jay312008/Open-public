@@ -378,7 +378,7 @@ export default function StudyGroupWorkspaceScreen() {
                               },
                             ]}
                           >
-                            <Text style={{ fontSize: 15 }}>{t.avatarEmoji}</Text>
+                            <Ionicons name={(t.avatarEmoji && /^[a-z0-9-]+$/.test(t.avatarEmoji) ? t.avatarEmoji : 'school-outline') as any} size={16} color={t.accentColor || colors.coral} />
                             <Text
                               style={{
                                 color: active ? '#FFFFFF' : colors.text,

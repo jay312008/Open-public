@@ -1194,7 +1194,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           {
             id: `gm-welcome-${Date.now()}`,
             senderName: 'LearnyMol',
-            senderAvatar: '🌿',
+            senderAvatar: 'avatar_scholar',
             text: input.isPrivate
               ? `Private study group created! Share invite code ${code} with classmates. Up to 5 AI Teachers can assist this room.`
               : 'Public study group created! Peer-to-peer discussion is open (Public AI is disabled by default to protect credit pools).',

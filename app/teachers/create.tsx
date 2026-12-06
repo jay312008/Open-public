@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
@@ -10,7 +11,16 @@ import { useAITeachers } from '@/store/useAITeachers';
 
 const LEVELS = ['O-Level', 'A-Level', 'University'] as const;
 const STYLES = ['Friendly Step-by-Step', 'Strict Exam Coach', 'Socratic Questioning'] as const;
-const EMOJIS = ['🎓', '⚡', '🧪', '📐', '🧬', '🌍', '💻', '📚'];
+const TEACHER_ICONS: (keyof typeof Ionicons.glyphMap)[] = [
+  'school-outline',
+  'flash-outline',
+  'flask-outline',
+  'calculator-outline',
+  'leaf-outline',
+  'earth-outline',
+  'code-slash-outline',
+  'book-outline',
+];
 
 export default function CreateAITeacherScreen() {
   const { colors } = useTheme();
@@ -21,7 +31,7 @@ export default function CreateAITeacherScreen() {
   const [subjectName, setSubjectName] = useState('');
   const [educationLevel, setEducationLevel] = useState<(typeof LEVELS)[number]>('O-Level');
   const [teachingStyle, setTeachingStyle] = useState<(typeof STYLES)[number]>('Friendly Step-by-Step');
-  const [avatarEmoji, setAvatarEmoji] = useState('🎓');
+  const [avatarEmoji, setAvatarEmoji] = useState<string>('school-outline');
   const [instructions, setInstructions] = useState('');
   const [notesTitle, setNotesTitle] = useState('');
   const [notesContent, setNotesContent] = useState('');
@@ -61,21 +71,25 @@ export default function CreateAITeacherScreen() {
         <BrandHeader showBack title="Create AI Teacher" />
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.label, { color: colors.text }]}>Choose Avatar</Text>
+            <Text style={[styles.label, { color: colors.text }]}>Choose Icon</Text>
             <View style={styles.emojiRow}>
-              {EMOJIS.map((em) => (
+              {TEACHER_ICONS.map((iconName) => (
                 <AnimatedPressable
-                  key={em}
-                  onPress={() => setAvatarEmoji(em)}
+                  key={iconName}
+                  onPress={() => setAvatarEmoji(iconName)}
                   style={[
                     styles.emojiBtn,
                     {
-                      backgroundColor: avatarEmoji === em ? colors.surfaceCoralSoft : colors.surfaceMuted,
-                      borderColor: avatarEmoji === em ? colors.coral : 'transparent',
+                      backgroundColor: avatarEmoji === iconName ? colors.surfaceCoralSoft : colors.surfaceMuted,
+                      borderColor: avatarEmoji === iconName ? colors.coral : 'transparent',
                     },
                   ]}
                 >
-                  <Text style={{ fontSize: 22 }}>{em}</Text>
+                  <Ionicons
+                    name={iconName}
+                    size={22}
+                    color={avatarEmoji === iconName ? colors.coral : colors.text}
+                  />
                 </AnimatedPressable>
               ))}
             </View>

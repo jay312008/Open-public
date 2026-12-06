@@ -48,7 +48,7 @@ export default function MyAITeachersScreen() {
                   ]}
                 >
                   <View style={[styles.avatarBox, { backgroundColor: `${t.accentColor}20` }]}>
-                    <Text style={{ fontSize: 28 }}>{t.avatarEmoji}</Text>
+                    <Ionicons name={(t.avatarEmoji && /^[a-z0-9-]+$/.test(t.avatarEmoji) ? t.avatarEmoji : 'school-outline') as any} size={26} color={t.accentColor || colors.coral} />
                   </View>
                   <View style={{ flex: 1, gap: 3 }}>
                     <Text style={[styles.teacherName, { color: colors.text }]} numberOfLines={1}>
