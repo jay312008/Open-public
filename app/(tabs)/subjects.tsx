@@ -23,6 +23,7 @@ import { SubjectsSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { SubjectCardAssets } from '@/constants/assets';
+import { TourTarget } from '@/tour/TourTarget';
 import {
   deleteDownloadedSubject,
   DownloadedSubjectRecord,
@@ -222,35 +223,37 @@ export default function SubjectsScreen() {
         {!activeSubject ? (
           <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
             {/* Level Filter Pills (matches Screenshot_20261127_124750_Chrome.jpg) */}
-            <View style={styles.levelRow}>
-              {LEVEL_FILTERS.map((lvl) => {
-                const active = levelFilter === lvl;
-                return (
-                  <AnimatedPressable
-                    key={lvl}
-                    onPress={() => setLevelFilter(lvl)}
-                    style={[
-                      styles.levelPill,
-                      {
-                        flex: lvl === 'My Subjects' ? 1.25 : 1,
-                        backgroundColor: active ? colors.coral : colors.surface,
-                        borderColor: active ? colors.coral : colors.border,
-                      },
-                    ]}
-                  >
-                    <Text
+            <TourTarget id="my_subjects_area">
+              <View style={styles.levelRow}>
+                {LEVEL_FILTERS.map((lvl) => {
+                  const active = levelFilter === lvl;
+                  return (
+                    <AnimatedPressable
+                      key={lvl}
+                      onPress={() => setLevelFilter(lvl)}
                       style={[
-                        styles.levelPillText,
-                        { color: active ? '#FFFFFF' : colors.text },
+                        styles.levelPill,
+                        {
+                          flex: lvl === 'My Subjects' ? 1.25 : 1,
+                          backgroundColor: active ? colors.coral : colors.surface,
+                          borderColor: active ? colors.coral : colors.border,
+                        },
                       ]}
-                      numberOfLines={1}
                     >
-                      {lvl}
-                    </Text>
-                  </AnimatedPressable>
-                );
-              })}
-            </View>
+                      <Text
+                        style={[
+                          styles.levelPillText,
+                          { color: active ? '#FFFFFF' : colors.text },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {lvl}
+                      </Text>
+                    </AnimatedPressable>
+                  );
+                })}
+              </View>
+            </TourTarget>
 
             {/* Quick Subject Search across all 40+ GCE O-Level, A-Level & University subjects */}
             <View

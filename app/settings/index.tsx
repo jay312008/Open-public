@@ -20,10 +20,12 @@ import {
   UpdateCheckResult,
 } from '@/services/updates/UpdateManager';
 import { isAdminAccount } from '@/services/challenge/OfficialChallengeService';
+import { useProductTour } from '@/tour/TourContext';
 
 export default function SettingsScreen() {
   const { colors, mode, setMode } = useTheme();
   const { profile, learningMemory, updateLearningMemory } = useApp();
+  const { replayTour } = useProductTour();
   const [soundSettings, updateSoundSettings] = useSoundSettings();
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [manualUpdate, setManualUpdate] = useState<UpdateCheckResult | null>(null);
@@ -256,8 +258,14 @@ export default function SettingsScreen() {
               {
                 icon: 'sparkles-outline' as const,
                 title: 'Replay Welcome Onboarding',
-                sub: 'Revisit the 4-step student setup wizard',
+                sub: 'Revisit the personalized student setup flow',
                 route: '/onboarding' as const,
+              },
+              {
+                icon: 'compass-outline' as const,
+                title: 'Replay Product Tour',
+                sub: 'Guided spotlight walkthrough of Learnly features',
+                onPress: () => replayTour(),
               },
               {
                 icon: 'happy-outline' as const,
@@ -302,7 +310,13 @@ export default function SettingsScreen() {
             ].map((item, idx) => (
               <AnimatedPressable
                 key={item.title}
-                onPress={() => router.push(item.route as never)}
+                onPress={() => {
+                  if ('onPress' in item && item.onPress) {
+                    item.onPress();
+                  } else if ('route' in item && item.route) {
+                    router.push(item.route as never);
+                  }
+                }}
                 style={[
                   styles.menuRow,
                   idx > 0 && { borderTopWidth: 1, borderTopColor: colors.borderSubtle },

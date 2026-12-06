@@ -12,6 +12,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme/ThemeContext';
 import { AnimatedPressable } from './AnimatedPressable';
+import { TourTarget } from '@/tour/TourTarget';
 
 const TAB_CONFIG: Record<
   string,
@@ -143,7 +144,7 @@ export function BlobTabBar({ state, navigateToTab }: BottomTabBarProps) {
             }
           };
 
-          return (
+          const tabEl = (
             <AnimatedPressable
               key={route.key}
               haptic={false}
@@ -184,6 +185,14 @@ export function BlobTabBar({ state, navigateToTab }: BottomTabBarProps) {
                 {cfg.label}
               </Text>
             </AnimatedPressable>
+          );
+
+          return route.name === 'subjects' ? (
+            <TourTarget key={route.key} id="tab_subjects" style={{ flex: 1 }}>
+              {tabEl}
+            </TourTarget>
+          ) : (
+            tabEl
           );
         })}
       </View>

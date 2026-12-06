@@ -48,6 +48,7 @@ export default function AuthScreen() {
       updateProfile({
         ...cloud,
         isSignedOut: false,
+        onboardingComplete: true,
         email: user.email || cloud.email || profile.email,
         displayName: cloud.displayName || user.displayName || profile.displayName,
       });
@@ -59,7 +60,12 @@ export default function AuthScreen() {
       }
     } else {
       const nextName = user.displayName || displayName.trim() || profile.displayName;
-      updateProfile({ email: user.email, displayName: nextName, isSignedOut: false });
+      updateProfile({
+        email: user.email,
+        displayName: nextName,
+        isSignedOut: false,
+        onboardingComplete: profile.onboardingComplete || Boolean(user.email),
+      });
       await syncProfileToCloud({ ...profile, email: user.email, displayName: nextName });
     }
   };

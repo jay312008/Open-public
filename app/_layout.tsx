@@ -11,6 +11,8 @@ import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { RouteTransitionSkeleton } from '@/components/SkeletonLoader';
 import { FloatingCalculator } from '@/components/FloatingCalculator';
 import { AppUpdateSheet } from '@/components/AppUpdateSheet';
+import { TourProvider } from '@/tour/TourContext';
+import { ProductTourOverlay } from '@/tour/ProductTourOverlay';
 import { initNotifications, requestNotificationPermissions } from '@/services/notifications/NotificationService';
 import { updateDailyActivity } from '@/services/challenge/OfficialChallengeService';
 
@@ -141,6 +143,7 @@ function RootNavigator() {
       </Suspense>
       <FloatingCalculator />
       <AppUpdateSheet />
+      <ProductTourOverlay />
     </View>
   );
 }
@@ -152,7 +155,9 @@ export default function RootLayout() {
         <ThemeProvider>
           <AppErrorBoundary>
             <AppProvider>
-              <RootNavigator />
+              <TourProvider>
+                <RootNavigator />
+              </TourProvider>
             </AppProvider>
           </AppErrorBoundary>
         </ThemeProvider>

@@ -12,6 +12,7 @@ import { JourneyRoad } from '@/components/journey/JourneyRoad';
 import { PlanBuilderModal } from '@/components/journey/PlanBuilderModal';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
+import { TourTarget } from '@/tour/TourTarget';
 import { BadgeItem, JourneyLevelNode, JourneyLessonNode } from '@/types/models';
 
 const SECTIONS = ['Journey', 'Plan', 'Progress', 'Achievements'] as const;
@@ -98,36 +99,38 @@ export default function JourneyScreen() {
         <BrandHeader />
 
         {/* 4 Rounded Connected-World Navigation Tabs */}
-        <View style={styles.tabsRow}>
-          {SECTIONS.map((label, idx) => {
-            const active = activeTab === idx;
-            const flexWeight = idx === 1 ? 0.78 : idx === 3 ? 1.35 : 1;
-            return (
-              <AnimatedPressable
-                key={label}
-                onPress={() => setActiveTab(idx)}
-                style={[
-                  styles.tabPill,
-                  {
-                    flex: flexWeight,
-                    backgroundColor: active ? colors.coral : colors.surface,
-                    borderColor: active ? colors.coral : colors.border,
-                  },
-                ]}
-              >
-                <Text
+        <TourTarget id="journey_roadmap_area">
+          <View style={styles.tabsRow}>
+            {SECTIONS.map((label, idx) => {
+              const active = activeTab === idx;
+              const flexWeight = idx === 1 ? 0.78 : idx === 3 ? 1.35 : 1;
+              return (
+                <AnimatedPressable
+                  key={label}
+                  onPress={() => setActiveTab(idx)}
                   style={[
-                    styles.tabText,
-                    { color: active ? '#FFFFFF' : colors.text },
+                    styles.tabPill,
+                    {
+                      flex: flexWeight,
+                      backgroundColor: active ? colors.coral : colors.surface,
+                      borderColor: active ? colors.coral : colors.border,
+                    },
                   ]}
-                  numberOfLines={1}
                 >
-                  {label}
-                </Text>
-              </AnimatedPressable>
-            );
-          })}
-        </View>
+                  <Text
+                    style={[
+                      styles.tabText,
+                      { color: active ? '#FFFFFF' : colors.text },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {label}
+                  </Text>
+                </AnimatedPressable>
+              );
+            })}
+          </View>
+        </TourTarget>
 
         {/* Horizontally Connected World Viewport */}
         <View

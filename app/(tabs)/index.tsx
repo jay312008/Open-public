@@ -14,6 +14,7 @@ import { useApp } from '@/store/AppContext';
 import { RankBadgeEmblem } from '@/components/RankBadgeEmblem';
 import { getRankProgress } from '@/data/rankSystem';
 import { CompanionAssets, getCompanionById, HomeCardAssets } from '@/constants/assets';
+import { TourTarget } from '@/tour/TourTarget';
 
 export default function HomeScreen() {
   const { colors, isDark } = useTheme();
@@ -224,53 +225,56 @@ export default function HomeScreen() {
           </AnimatedPressable>
 
           {/* 4 Glossy Circular Feature Shortcuts */}
-          <View style={styles.shortcutsRow}>
-            {quickShortcuts.map((item) => (
-              <AnimatedPressable
-                key={item.id}
-                onPress={() => router.push(item.route as never)}
-                scaleTo={0.94}
-                style={styles.shortcutItem}
-                accessibilityLabel={item.label}
-              >
-                <View
-                  style={[
-                    styles.shortcutCircleOuter,
-                    {
-                      backgroundColor: isDark
-                        ? 'rgba(39,56,47,0.92)'
-                        : 'rgba(255,255,255,0.9)',
-                      borderColor: isDark
-                        ? 'rgba(255,255,255,0.16)'
-                        : 'rgba(255,255,255,0.98)',
-                      shadowColor: colors.shadowColor,
-                    },
-                  ]}
+          <TourTarget id="home_quiz_challenge">
+            <View style={styles.shortcutsRow}>
+              {quickShortcuts.map((item) => (
+                <AnimatedPressable
+                  key={item.id}
+                  onPress={() => router.push(item.route as never)}
+                  scaleTo={0.94}
+                  style={styles.shortcutItem}
+                  accessibilityLabel={item.label}
                 >
-                  <View style={[styles.shortcutCircleInner, { backgroundColor: item.tint }]}>
-                    <Ionicons name={item.icon} size={23} color={item.color} />
+                  <View
+                    style={[
+                      styles.shortcutCircleOuter,
+                      {
+                        backgroundColor: isDark
+                          ? 'rgba(39,56,47,0.92)'
+                          : 'rgba(255,255,255,0.9)',
+                        borderColor: isDark
+                          ? 'rgba(255,255,255,0.16)'
+                          : 'rgba(255,255,255,0.98)',
+                        shadowColor: colors.shadowColor,
+                      },
+                    ]}
+                  >
+                    <View style={[styles.shortcutCircleInner, { backgroundColor: item.tint }]}>
+                      <Ionicons name={item.icon} size={23} color={item.color} />
+                    </View>
                   </View>
-                </View>
-                <Text
-                  style={[styles.shortcutLabel, { color: colors.text }]}
-                  numberOfLines={2}
-                >
-                  {item.label}
-                </Text>
-              </AnimatedPressable>
-            ))}
-          </View>
+                  <Text
+                    style={[styles.shortcutLabel, { color: colors.text }]}
+                    numberOfLines={2}
+                  >
+                    {item.label}
+                  </Text>
+                </AnimatedPressable>
+              ))}
+            </View>
+          </TourTarget>
 
           {/* Layered Card 1: Ask Molly Anything (separate pastel wave BG + transparent Molly teaching FG + interactive input) */}
-          <View
-            style={[
-              styles.mollyCardOuter,
-              {
-                borderColor: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.9)',
-                shadowColor: colors.shadowColor,
-              },
-            ]}
-          >
+          <TourTarget id="home_ask_molly">
+            <View
+              style={[
+                styles.mollyCardOuter,
+                {
+                  borderColor: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.9)',
+                  shadowColor: colors.shadowColor,
+                },
+              ]}
+            >
             <Image
               source={HomeCardAssets.askMollyBg}
               resizeMode="cover"
@@ -361,7 +365,8 @@ export default function HomeScreen() {
                 </AnimatedPressable>
               </View>
             </View>
-          </View>
+            </View>
+          </TourTarget>
 
           {/* Layered Card 2: My Subjects (mint/cream hills BG + transparent 3D schoolchildren FG) */}
           <LayeredFeatureCard
@@ -510,8 +515,9 @@ export default function HomeScreen() {
                 : timetableSlots.slice(0, 2);
 
             return (
-              <View
-                style={{
+              <TourTarget id="home_timetable_card">
+                <View
+                  style={{
                   backgroundColor: colors.surface,
                   borderColor: colors.border,
                   borderWidth: 1,
@@ -688,7 +694,8 @@ export default function HomeScreen() {
                     Customize AI Study Timetable
                   </Text>
                 </AnimatedPressable>
-              </View>
+                </View>
+              </TourTarget>
             );
           })()}
         </ScrollView>
