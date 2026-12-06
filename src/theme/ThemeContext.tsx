@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
-import { AccessibilityInfo, useColorScheme } from 'react-native';
+import { AccessibilityInfo, Platform, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSharedValue, withTiming, SharedValue, Easing } from 'react-native-reanimated';
 import { DARK_COLORS, LIGHT_COLORS, ThemeColors, ThemeMode } from './tokens';
@@ -50,7 +50,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const setMode = (next: ThemeMode) => {
     setModeState(next);
-    AsyncStorage.setItem(THEME_STORAGE_KEY, next).catch(() => {});
+    AsyncStorage.setItem(THEME_STORAGE_KEY, next)
+      .then(() => {
+        if (Platform.OS === 'android') {
+          try {
+            const { scheduleAndroidWidgetRefresh } = require('@/widgets/widget-task-handler');
+            scheduleAndroidWidgetRefresh();
+          } catch {}
+        }
+      })
+      .catch(() => {});
   };
 
   const toggleTheme = () => {

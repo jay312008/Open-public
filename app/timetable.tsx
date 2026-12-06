@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
@@ -103,12 +103,23 @@ export default function TimetableScreen() {
   const [pickerSearch, setPickerSearch] = useState('');
 
   // Day filter & Manual slot form
+  const params = useLocalSearchParams<{ day?: string; action?: string }>();
   const [selectedDay, setSelectedDay] = useState<TimetableSlot['day'] | 'All'>('All');
   const [showForm, setShowForm] = useState(false);
   const [day, setDay] = useState<TimetableSlot['day']>('Mon');
   const [timeRange, setTimeRange] = useState('18:00 – 19:30');
   const [subjectName, setSubjectName] = useState('Physics');
   const [topic, setTopic] = useState('');
+
+  useEffect(() => {
+    if (params.day && DAYS.includes(params.day as TimetableSlot['day'])) {
+      setSelectedDay(params.day as TimetableSlot['day']);
+      setDay(params.day as TimetableSlot['day']);
+    }
+    if (params.action === 'create') {
+      setShowForm(true);
+    }
+  }, [params.day, params.action]);
 
   const selectedSubjects = useMemo(
     () => subjects.filter((s) => selectedSubjectIds.includes(s.id)),

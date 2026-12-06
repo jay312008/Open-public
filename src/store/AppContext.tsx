@@ -43,6 +43,7 @@ import {
   DEFAULT_TEACHER_CONFIG,
   TeacherConfig,
 } from '@/services/teaching/TeacherPersonalityConfig';
+import { applyQualifyingStudyActivityToProfile } from '@/widgets/widgetDataService';
 
 const STORAGE_KEY = 'learnymol_app_state_v1';
 
@@ -82,7 +83,7 @@ const INITIAL_PROFILE: StudentProfile = {
   xp: 0,
   level: 1,
   levelTitle: 'Curious Explorer',
-  streakDays: 1,
+  streakDays: 0,
   credits: Number.isFinite(DEFAULT_CREDITS) ? DEFAULT_CREDITS : 250,
   followers: ['stu-amaka', 'stu-kevin'],
   following: ['stu-amaka'],
@@ -328,6 +329,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const persist = useCallback((next: PersistedState) => {
     AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
     syncProfileToCloud(next.profile).catch(() => {});
+    if (Platform.OS === 'android') {
+      try {
+        const { scheduleAndroidWidgetRefresh } = require('@/widgets/widget-task-handler');
+        scheduleAndroidWidgetRefresh();
+      } catch {}
+    }
   }, []);
 
   const updateState = useCallback(
@@ -617,12 +624,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const toggleTimetableSlot = useCallback(
     (slotId: string) => {
-      updateState((prev) => ({
-        ...prev,
-        timetableSlots: (prev.timetableSlots ?? []).map((s) =>
-          s.id === slotId ? { ...s, completed: !s.completed } : s
-        ),
-      }));
+      updateState((prev) => {
+        let markedDone = false;
+        const timetableSlots = (prev.timetableSlots ?? []).map((s) => {
+          if (s.id !== slotId) return s;
+          const nextCompleted = !s.completed;
+          if (nextCompleted) markedDone = true;
+          return { ...s, completed: nextCompleted };
+        });
+        return {
+          ...prev,
+          profile: markedDone
+            ? applyQualifyingStudyActivityToProfile(prev.profile)
+            : prev.profile,
+          timetableSlots,
+        };
+      });
     },
     [updateState]
   );
@@ -872,6 +889,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         const withCompletion: PersistedState = {
           ...prev,
+          profile: applyQualifyingStudyActivityToProfile(prev.profile),
           completedLessonIds,
           journeyPlan,
         };
@@ -902,7 +920,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             t.id === taskId ? { ...t, completed: nextCompleted } : t
           ),
         };
-        let nextState: PersistedState = { ...prev, journeyPlan: nextPlan };
+        let nextState: PersistedState = {
+          ...prev,
+          profile: nextCompleted
+            ? applyQualifyingStudyActivityToProfile(prev.profile)
+            : prev.profile,
+          journeyPlan: nextPlan,
+        };
         if (nextCompleted) {
           nextState = awardXPInState(
             nextState,
@@ -946,6 +970,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             : currentMem.weakTopics;
         return evaluateBadges({
           ...prev,
+          profile: applyQualifyingStudyActivityToProfile(prev.profile),
           quizzesCompleted: prev.quizzesCompleted + 1,
           quizHistory: [attempt, ...(prev.quizHistory ?? [])].slice(0, 40),
           learningMemory: { ...currentMem, weakTopics: nextWeak },

@@ -63,8 +63,8 @@
           "widgets": [
             {
               "name": "StudyTimetable",
-              "label": "LearnyMol · My Study Plan",
-              "description": "Primary weekly timetable showing today's subjects, topics & live study alerts",
+              "label": "My Study Plan",
+              "description": "Today's study schedule, upcoming sessions, and completion status (2x2 to 4x4)",
               "previewImage": "./assets/images/widgets/preview_timetable.png",
               "minWidth": "110dp",
               "minHeight": "110dp",
@@ -75,8 +75,8 @@
             },
             {
               "name": "StudyStreak",
-              "label": "LearnyMol · Study Streak",
-              "description": "Track your daily study streak and 7-day habit rings with your companion",
+              "label": "Study Streak",
+              "description": "Daily study streak, weekly M–S activity, and next milestone progress",
               "previewImage": "./assets/images/widgets/preview_streak.png",
               "minWidth": "110dp",
               "minHeight": "110dp",
@@ -87,8 +87,8 @@
             },
             {
               "name": "ExamCountdown",
-              "label": "LearnyMol · Exam Countdown",
-              "description": "Live countdown to your saved exam date with revision progress",
+              "label": "Exam Preparation",
+              "description": "Days remaining until your exam with real subject preparation readiness",
               "previewImage": "./assets/images/widgets/preview_exam.png",
               "minWidth": "110dp",
               "minHeight": "110dp",
@@ -98,21 +98,9 @@
               "updatePeriodMillis": 3600000
             },
             {
-              "name": "MollyReminder",
-              "label": "LearnyMol · AI Tutor",
-              "description": "Quick 1-tap shortcut to chat with Molly, Leo, Pip, or Zuri",
-              "previewImage": "./assets/images/widgets/preview_molly.png",
-              "minWidth": "110dp",
-              "minHeight": "110dp",
-              "targetCellWidth": 4,
-              "targetCellHeight": 2,
-              "resizeMode": "horizontal|vertical",
-              "updatePeriodMillis": 1800000
-            },
-            {
               "name": "DailyChallenge",
-              "label": "LearnyMol · Daily Challenge",
-              "description": "Daily subject challenge shortcut to test your exam readiness",
+              "label": "Daily Challenge",
+              "description": "5-question daily subject practice with live completion status",
               "previewImage": "./assets/images/widgets/preview_challenge.png",
               "minWidth": "110dp",
               "minHeight": "110dp",
@@ -122,9 +110,21 @@
               "updatePeriodMillis": 3600000
             },
             {
+              "name": "MollyReminder",
+              "label": "Learn with Molly",
+              "description": "Contextual 1-tap entry to your Molly AI tutor for current topics",
+              "previewImage": "./assets/images/widgets/preview_molly.png",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            },
+            {
               "name": "LearningProgress",
-              "label": "LearnyMol · Learning Progress",
-              "description": "Topic completion and revision focus across your subjects",
+              "label": "Your Progress",
+              "description": "Overall lesson completion, completed quizzes, and active subjects",
               "previewImage": "./assets/images/widgets/preview_progress.png",
               "minWidth": "110dp",
               "minHeight": "110dp",

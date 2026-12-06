@@ -1,149 +1,211 @@
 /**
- * Shared LearnyMol Native Android Widget Design System
+ * Learnly Native Android Widget Visual Design System
  * ------------------------------------------------------------
- * Consistent typography, color palette, subject tags, 3D icons,
- * illustrated backgrounds, and multi-companion bust portraits
- * (Molly, Leo, Pip, Zuri) for all 6 native Android widgets.
+ * Cohesive Warm Ivory, Refined Coral, and Soft Sage design tokens
+ * with full Light & Dark mode support, shared typography hierarchy,
+ * spacing scale, and 4 responsive launcher size classes:
+ *   - small    (~2x2)
+ *   - medium   (~4x2)
+ *   - large    (~4x3)
+ *   - expanded (~4x4+)
  */
 
-export type WidgetCompanionId = 'molly' | 'leo' | 'pip' | 'zuri';
+export type WidgetThemeMode = 'light' | 'dark';
+export type WidgetSizeClass = 'small' | 'medium' | 'large' | 'expanded';
 
-export const WIDGET_COLORS = {
-  bgCream: '#FFF9F5',
-  bgWarm: '#FFF6ED',
-  bgMint: '#F0FDF4',
-  bgPurple: '#F5F3FF',
-  bgSky: '#F0F9FF',
-  surface: '#FFFFFF',
-  surfaceMuted: '#F1F5F9',
-  border: '#E2E8F0',
-  text: '#1E1B4B',
-  textSecondary: '#475569',
-  textMuted: '#64748B',
-  coral: '#F16B51',
-  coralSoft: '#FFE8E2',
-  mint: '#22C55E',
-  mintSoft: '#DCFCE7',
-  amber: '#F59E0B',
-  amberSoft: '#FEF3C7',
-  purple: '#6D28D9',
-  purpleSoft: '#EDE9FE',
-  blue: '#2563EB',
-  blueSoft: '#E0F2FE',
-} as const;
-
-export const COMPANION_WIDGET_POSES = {
-  molly: {
-    name: 'Molly',
-    point: require('../../assets/images/widgets/companions/molly_point.png'),
-    cheer: require('../../assets/images/widgets/companions/molly_cheer.png'),
-    tutor: require('../../assets/images/widgets/companions/molly_tutor.png'),
-  },
-  leo: {
-    name: 'Leo',
-    point: require('../../assets/images/widgets/companions/leo_point.png'),
-    cheer: require('../../assets/images/widgets/companions/leo_cheer.png'),
-    tutor: require('../../assets/images/widgets/companions/leo_tutor.png'),
-  },
-  pip: {
-    name: 'Pip',
-    point: require('../../assets/images/widgets/companions/pip_point.png'),
-    cheer: require('../../assets/images/widgets/companions/pip_cheer.png'),
-    tutor: require('../../assets/images/widgets/companions/pip_tutor.png'),
-  },
-  zuri: {
-    name: 'Zuri',
-    point: require('../../assets/images/widgets/companions/zuri_point.png'),
-    cheer: require('../../assets/images/widgets/companions/zuri_cheer.png'),
-    tutor: require('../../assets/images/widgets/companions/zuri_tutor.png'),
-  },
-} as const;
-
-export function getCompanionWidgetAssets(companionId?: string) {
-  const key = (companionId || 'molly').toLowerCase() as WidgetCompanionId;
-  return COMPANION_WIDGET_POSES[key] ?? COMPANION_WIDGET_POSES.molly;
+export interface WidgetPalette {
+  mode: WidgetThemeMode;
+  bg: `#${string}`;
+  surface: `#${string}`;
+  surfaceNeutral: `#${string}`;
+  surfaceCoral: `#${string}`;
+  surfaceSage: `#${string}`;
+  coral: `#${string}`;
+  deepCoral: `#${string}`;
+  sage: `#${string}`;
+  amberWarm: `#${string}`;
+  text: `#${string}`;
+  textSecondary: `#${string}`;
+  textMuted: `#${string}`;
+  onAccent: `#${string}`;
+  border: `#${string}`;
+  track: `#${string}`;
 }
 
+export const LIGHT_WIDGET_PALETTE: WidgetPalette = {
+  mode: 'light',
+  bg: '#FFF9F5',
+  surface: '#FFFFFF',
+  surfaceNeutral: '#F4F0ED',
+  surfaceCoral: '#FFF0EC',
+  surfaceSage: '#E5F1E6',
+  coral: '#F07867',
+  deepCoral: '#E96355',
+  sage: '#579A70',
+  amberWarm: '#E5994B',
+  text: '#25242B',
+  textSecondary: '#77747B',
+  textMuted: '#9A969E',
+  onAccent: '#FFFFFF',
+  border: '#EEE8E3',
+  track: '#EBE4DE',
+};
+
+export const DARK_WIDGET_PALETTE: WidgetPalette = {
+  mode: 'dark',
+  bg: '#191A1F',
+  surface: '#22242B',
+  surfaceNeutral: '#2B2E37',
+  surfaceCoral: '#372423',
+  surfaceSage: '#213328',
+  coral: '#F07867',
+  deepCoral: '#E96355',
+  sage: '#6AB083',
+  amberWarm: '#ECA65C',
+  text: '#F5F2EE',
+  textSecondary: '#A8A5B0',
+  textMuted: '#7E7B87',
+  onAccent: '#FFFFFF',
+  border: '#30333D',
+  track: '#333642',
+};
+
+export function getWidgetPalette(mode: WidgetThemeMode = 'light'): WidgetPalette {
+  return mode === 'dark' ? DARK_WIDGET_PALETTE : LIGHT_WIDGET_PALETTE;
+}
+
+/** Backwards-compatible flat export for existing app screens referencing WIDGET_COLORS */
+export const WIDGET_COLORS = {
+  bgCream: LIGHT_WIDGET_PALETTE.bg,
+  bgWarm: LIGHT_WIDGET_PALETTE.bg,
+  bgMint: LIGHT_WIDGET_PALETTE.surfaceSage,
+  bgPurple: LIGHT_WIDGET_PALETTE.surfaceNeutral,
+  bgSky: LIGHT_WIDGET_PALETTE.surfaceNeutral,
+  surface: LIGHT_WIDGET_PALETTE.surface,
+  surfaceMuted: LIGHT_WIDGET_PALETTE.surfaceNeutral,
+  border: LIGHT_WIDGET_PALETTE.border,
+  text: LIGHT_WIDGET_PALETTE.text,
+  textSecondary: LIGHT_WIDGET_PALETTE.textSecondary,
+  textMuted: LIGHT_WIDGET_PALETTE.textMuted,
+  coral: LIGHT_WIDGET_PALETTE.coral,
+  coralSoft: LIGHT_WIDGET_PALETTE.surfaceCoral,
+  deepCoral: LIGHT_WIDGET_PALETTE.deepCoral,
+  mint: LIGHT_WIDGET_PALETTE.sage,
+  mintSoft: LIGHT_WIDGET_PALETTE.surfaceSage,
+  sage: LIGHT_WIDGET_PALETTE.sage,
+  sageSoft: LIGHT_WIDGET_PALETTE.surfaceSage,
+  amber: LIGHT_WIDGET_PALETTE.amberWarm,
+  amberSoft: LIGHT_WIDGET_PALETTE.surfaceCoral,
+  purple: LIGHT_WIDGET_PALETTE.deepCoral,
+  purpleSoft: LIGHT_WIDGET_PALETTE.surfaceCoral,
+  blue: LIGHT_WIDGET_PALETTE.sage,
+  blueSoft: LIGHT_WIDGET_PALETTE.surfaceSage,
+} as const;
+
+export const WIDGET_SPACING = {
+  cardPadSmall: 12,
+  cardPadMedium: 14,
+  cardPadLarge: 16,
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+} as const;
+
+export const WIDGET_RADII = {
+  card: 22,
+  row: 12,
+  badge: 8,
+  pill: 999,
+} as const;
+
+export const WIDGET_TYPE = {
+  eyebrow: 10,
+  caption: 10.5,
+  body: 12,
+  bodyStrong: 12.5,
+  subhead: 14,
+  title: 15.5,
+  statMedium: 22,
+  statLarge: 28,
+  statSmallHero: 24,
+} as const;
+
+/** Static established Molly illustration assets (used sparingly in Learn with Molly only). */
 export const MOLLY_WIDGET_POSES = {
-  happy: COMPANION_WIDGET_POSES.molly.tutor,
-  studying: COMPANION_WIDGET_POSES.molly.point,
-  celebrating: COMPANION_WIDGET_POSES.molly.cheer,
-  thinking: COMPANION_WIDGET_POSES.molly.tutor,
-  encouraging: COMPANION_WIDGET_POSES.molly.point,
+  happy: require('../../assets/images/companions/molly_happy.png'),
+  studying: require('../../assets/images/logo-mascot-transparent.png'),
+  celebrating: require('../../assets/images/companions/molly_celebrate.png'),
+  thinking: require('../../assets/images/companions/molly_thinking.png'),
+  encouraging: require('../../assets/images/companions/molly_encourage.png'),
 } as const;
 
-export const WIDGET_BACKGROUNDS = {
-  timetable: require('../../assets/images/widgets/bg_timetable.jpg'),
-  streak: require('../../assets/images/widgets/bg_streak.jpg'),
-  exam: require('../../assets/images/widgets/bg_exam.jpg'),
-  challenge: require('../../assets/images/widgets/bg_challenge.jpg'),
-  progress: require('../../assets/images/widgets/bg_progress.jpg'),
-  molly: require('../../assets/images/widgets/bg_molly.jpg'),
-  smallStreak: require('../../assets/images/widgets/bg_small_streak.jpg'),
-  smallExam: require('../../assets/images/widgets/bg_small_exam.jpg'),
-  smallMolly: require('../../assets/images/widgets/bg_small_molly.jpg'),
-  smallTimetable: require('../../assets/images/widgets/bg_small_timetable.jpg'),
-  smallChallenge: require('../../assets/images/widgets/bg_small_challenge.jpg'),
-} as const;
-
-export const WIDGET_ICONS = {
-  appLogo: require('../../assets/images/logo-mascot-transparent.png'),
-  flame: require('../../assets/images/widgets/icon_flame.png'),
-  trophy: require('../../assets/images/widgets/icon_trophy.png'),
-  gradcap: require('../../assets/images/widgets/icon_gradcap.png'),
-  calendar: require('../../assets/images/widgets/icon_calendar.png'),
-  calendarPurple: require('../../assets/images/widgets/icon_calendar_purple.png'),
-  barchart: require('../../assets/images/widgets/icon_barchart.png'),
-  star: require('../../assets/images/widgets/icon_star.png'),
-  alarm: require('../../assets/images/widgets/icon_alarm.png'),
-  chat: require('../../assets/images/widgets/icon_chat.png'),
-} as const;
-
-/** Clean 2-3 letter academic badge code for each subject (no random emojis). */
-export function getSubjectCode(subjectName: string): { code: string; color: `#${string}`; bg: `#${string}` } {
+/** Subtle subject accent chips aligned with the warm academic palette (no neon colors). */
+export function getSubjectAccent(
+  subjectName: string,
+  mode: WidgetThemeMode = 'light'
+): { code: string; fg: `#${string}`; bg: `#${string}` } {
   const n = String(subjectName || '').toLowerCase();
-  if (n.includes('math') || n.includes('calc') || n.includes('alg')) {
-    return { code: 'MTH', color: '#FFFFFF', bg: '#7C3AED' };
+  const dark = mode === 'dark';
+  if (n.includes('math') || n.includes('calc') || n.includes('alg') || n.includes('mech')) {
+    return {
+      code: 'MTH',
+      fg: dark ? '#F5A296' : '#C94E3E',
+      bg: dark ? '#3A2524' : '#FDECE8',
+    };
   }
-  if (n.includes('phys')) {
-    return { code: 'PHY', color: '#FFFFFF', bg: '#0EA5E9' };
+  if (n.includes('chem') || n.includes('bio') || n.includes('human')) {
+    return {
+      code: n.includes('bio') ? 'BIO' : 'CHM',
+      fg: dark ? '#82C79A' : '#3E7E57',
+      bg: dark ? '#213529' : '#E5F1E6',
+    };
   }
-  if (n.includes('chem')) {
-    return { code: 'CHM', color: '#FFFFFF', bg: '#22C55E' };
-  }
-  if (n.includes('bio')) {
-    return { code: 'BIO', color: '#FFFFFF', bg: '#16A34A' };
-  }
-  if (n.includes('comp') || n.includes('ict') || n.includes('data')) {
-    return { code: 'CS', color: '#FFFFFF', bg: '#2563EB' };
+  if (n.includes('phys') || n.includes('comp') || n.includes('ict') || n.includes('data')) {
+    return {
+      code: n.includes('phys') ? 'PHY' : 'CSC',
+      fg: dark ? '#92B8D8' : '#3B6588',
+      bg: dark ? '#22303D' : '#E9F0F6',
+    };
   }
   if (n.includes('econ') || n.includes('acct') || n.includes('comm')) {
-    return { code: 'ECN', color: '#FFFFFF', bg: '#D97706' };
+    return {
+      code: n.includes('acct') ? 'ACC' : 'ECN',
+      fg: dark ? '#E7B97E' : '#946224',
+      bg: dark ? '#362D21' : '#F8EFE2',
+    };
   }
-  if (n.includes('eng') || n.includes('lit') || n.includes('fren')) {
-    return { code: 'ENG', color: '#FFFFFF', bg: '#DB2777' };
-  }
-  if (n.includes('hist') || n.includes('geo')) {
-    return { code: 'HUM', color: '#FFFFFF', bg: '#4F46E5' };
-  }
-  return { code: subjectName.slice(0, 3).toUpperCase() || 'STD', color: '#FFFFFF', bg: '#64748B' };
+  const raw = String(subjectName || '').replace(/[^a-zA-Z]/g, '').slice(0, 3).toUpperCase() || 'STD';
+  return {
+    code: raw,
+    fg: dark ? '#D4D0DA' : '#535059',
+    bg: dark ? '#2E313B' : '#EFEBE7',
+  };
 }
-
-export type WidgetSizeBucket = 'compact' | 'medium' | 'large';
 
 /**
- * Clamp widget dimensions from Android (Samsung One UI can fire WIDGET_ADDED with 0x0).
- * Ensures ImageWidget backgrounds always fill 100% of the widget without gaps or crashes.
+ * Clamp Android widget dimensions (protects against initial 0x0 launcher passes)
+ * and classify into Small (~2x2), Medium (~4x2), Large (~4x3), or Expanded (~4x4+).
  */
-export function safeWidgetDims(width?: number, height?: number, defaultW = 340, defaultH = 190) {
-  const w = width && width > 40 ? Math.ceil(width) : defaultW;
-  const h = height && height > 40 ? Math.ceil(height) : defaultH;
-  return { w, h };
-}
+export function resolveWidgetDimensions(
+  width?: number,
+  height?: number,
+  fallbackW = 320,
+  fallbackH = 165
+): { w: number; h: number; sizeClass: WidgetSizeClass } {
+  const w = width && width > 48 ? Math.round(width) : fallbackW;
+  const h = height && height > 48 ? Math.round(height) : fallbackH;
 
-export function getSizeBucket(width?: number, height?: number): WidgetSizeBucket {
-  const { w, h } = safeWidgetDims(width, height);
-  if (w < 210) return 'compact';
-  if (h >= 210 && w >= 240) return 'large';
-  return 'medium';
+  let sizeClass: WidgetSizeClass;
+  if (w < 205 || h < 126) {
+    sizeClass = 'small';
+  } else if (h >= 295 && w >= 230) {
+    sizeClass = 'expanded';
+  } else if (h >= 205 && w >= 220) {
+    sizeClass = 'large';
+  } else {
+    sizeClass = 'medium';
+  }
+
+  return { w, h, sizeClass };
 }

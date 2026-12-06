@@ -1,225 +1,267 @@
 /**
- * Android Home Screen Widget Task Handler (All 6 Native Widgets)
+ * Native Android Home-Screen Widget Task Handler
  * ------------------------------------------------------------
- * Reads live student timetable, streak, exam date, quiz activity,
- * active companion (Molly/Leo/Pip/Zuri), and subject progress from
- * AsyncStorage and renders the requested widget in Large, Medium, or Small size.
+ * Orchestrates all 6 Learnly Android Home-Screen Widgets:
+ *   1. StudyTimetable   (My Study Plan)
+ *   2. ExamCountdown    (Exam Preparation)
+ *   3. DailyChallenge   (Daily Challenge)
+ *   4. MollyReminder    (Learn with Molly)
+ *   5. StudyStreak      (Study Streak)
+ *   6. LearningProgress (Your Progress)
+ *
+ * Supports:
+ *   - Small (~2x2), Medium (~4x2), Large (~4x3), and Expanded (~4x4+) sizes
+ *   - Automatic OS Light & Dark mode (`{ light, dark }` RemoteViews)
+ *   - Interactive background actions (session completion toggle, day switching, reload)
+ *   - Unavailable (signed-out / pre-onboarding), Error, Empty, Completed & Offline states
  */
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { WidgetTaskHandlerProps } from 'react-native-android-widget';
-import { StudyTimetableWidget, WidgetTimetableSlot } from './StudyTimetableWidget';
+import type { WidgetRepresentation, WidgetTaskHandlerProps } from 'react-native-android-widget';
+import { StudyTimetableWidget } from './StudyTimetableWidget';
+import { ExamCountdownWidget } from './ExamCountdownWidget';
+import { DailyChallengeWidget } from './DailyChallengeWidget';
 import { MollyReminderWidget } from './MollyReminderWidget';
 import { StudyStreakWidget } from './StudyStreakWidget';
-import { ExamCountdownWidget } from './ExamCountdownWidget';
-import { DailyChallengeWidget, LearningProgressWidget, SubjectProgressRow } from './ChallengeAndProgressWidgets';
-import { loadDailyActivity } from '@/services/challenge/OfficialChallengeService';
+import { LearningProgressWidget } from './LearningProgressWidget';
+import {
+  DayShort,
+  loadWidgetEcosystemSnapshot,
+  saveWidgetUiRuntimeState,
+  THEME_MODE_STORAGE_KEY,
+  toggleTimetableSlotFromWidget,
+  WidgetEcosystemSnapshot,
+} from './widgetDataService';
+import {
+  getWidgetPalette,
+  resolveWidgetDimensions,
+  WidgetThemeMode,
+} from './widgetTheme';
+import { WidgetErrorCard, WidgetUnavailableCard } from './WidgetPrimitives';
 
-const STORAGE_KEY = 'learnymol_app_state_v1';
-const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
-const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+export const ALL_WIDGET_NAMES = [
+  'StudyTimetable',
+  'StudyStreak',
+  'ExamCountdown',
+  'MollyReminder',
+  'DailyChallenge',
+  'LearningProgress',
+] as const;
 
-function parseTimeWindow(range: string): [number, number] | null {
-  const matches = [...String(range || '').matchAll(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/gi)];
-  if (matches.length === 0) return null;
-  const toMin = (m: RegExpMatchArray) => {
-    let h = Number(m[1]) || 0;
-    const min = Number(m[2]) || 0;
-    const mer = (m[3] || '').toLowerCase();
-    if (mer === 'pm' && h < 12) h += 12;
-    if (mer === 'am' && h === 12) h = 0;
-    return h * 60 + min;
-  };
-  const start = toMin(matches[0]);
-  const end = matches[1] ? toMin(matches[1]) : start + 60;
-  return [start, Math.max(start + 15, end)];
-}
+export type LearnlyWidgetName = (typeof ALL_WIDGET_NAMES)[number];
 
-function getWeekDayNumbers(now: Date): number[] {
-  const jsDay = now.getDay(); // 0=Sun..6=Sat
-  const offsetToMon = jsDay === 0 ? -6 : 1 - jsDay;
-  const nums: number[] = [];
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(now);
-    d.setDate(now.getDate() + offsetToMon + i);
-    nums.push(d.getDate());
+const WIDGET_LABELS: Record<string, string> = {
+  StudyTimetable: 'My Study Plan',
+  ExamCountdown: 'Exam Preparation',
+  DailyChallenge: 'Daily Challenge',
+  MollyReminder: 'Learn with Molly',
+  StudyStreak: 'Study Streak',
+  LearningProgress: 'Your Progress',
+};
+
+function renderSingleModeWidget(
+  widgetName: string,
+  snapshot: WidgetEcosystemSnapshot,
+  mode: WidgetThemeMode,
+  width?: number,
+  height?: number
+): React.JSX.Element {
+  const palette = getWidgetPalette(mode);
+  const defaultH = widgetName === 'StudyTimetable' ? 220 : 165;
+  const { w, h, sizeClass } = resolveWidgetDimensions(width, height, 320, defaultH);
+  const label = WIDGET_LABELS[widgetName] || 'Learnly';
+
+  if (snapshot.lifecycleState === 'error') {
+    return <WidgetErrorCard palette={palette} sizeClass={sizeClass} widgetLabel={label} />;
   }
-  return nums;
+
+  if (snapshot.lifecycleState === 'unavailable') {
+    return (
+      <WidgetUnavailableCard
+        palette={palette}
+        sizeClass={sizeClass}
+        reason={snapshot.unavailableReason}
+        widgetLabel={label}
+      />
+    );
+  }
+
+  switch (widgetName) {
+    case 'ExamCountdown':
+      return (
+        <ExamCountdownWidget
+          data={snapshot.examPrep}
+          mode={mode}
+          width={w}
+          height={h}
+          isOffline={snapshot.isOffline}
+          lastUpdatedLabel={snapshot.lastUpdatedLabel}
+        />
+      );
+    case 'DailyChallenge':
+      return (
+        <DailyChallengeWidget
+          data={snapshot.dailyChallenge}
+          mode={mode}
+          width={w}
+          height={h}
+          isOffline={snapshot.isOffline}
+          lastUpdatedLabel={snapshot.lastUpdatedLabel}
+        />
+      );
+    case 'MollyReminder':
+      return (
+        <MollyReminderWidget
+          data={snapshot.molly}
+          mode={mode}
+          width={w}
+          height={h}
+          isOffline={snapshot.isOffline}
+          lastUpdatedLabel={snapshot.lastUpdatedLabel}
+        />
+      );
+    case 'StudyStreak':
+      return (
+        <StudyStreakWidget
+          data={snapshot.streak}
+          mode={mode}
+          width={w}
+          height={h}
+          isOffline={snapshot.isOffline}
+          lastUpdatedLabel={snapshot.lastUpdatedLabel}
+        />
+      );
+    case 'LearningProgress':
+      return (
+        <LearningProgressWidget
+          data={snapshot.progress}
+          mode={mode}
+          width={w}
+          height={h}
+          isOffline={snapshot.isOffline}
+          lastUpdatedLabel={snapshot.lastUpdatedLabel}
+        />
+      );
+    case 'StudyTimetable':
+    default:
+      return (
+        <StudyTimetableWidget
+          data={snapshot.studyPlan}
+          mode={mode}
+          width={w}
+          height={h}
+          isOffline={snapshot.isOffline}
+          lastUpdatedLabel={snapshot.lastUpdatedLabel}
+        />
+      );
+  }
 }
 
-async function loadState() {
+async function resolveSavedThemePreference(): Promise<'light' | 'dark' | 'system'> {
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    const saved = await AsyncStorage.getItem(THEME_MODE_STORAGE_KEY);
+    if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
   } catch {}
-  return {};
+  return 'system';
 }
 
-export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
+function buildWidgetRepresentation(
+  widgetName: string,
+  snapshot: WidgetEcosystemSnapshot,
+  themePref: 'light' | 'dark' | 'system',
+  width?: number,
+  height?: number
+): WidgetRepresentation {
+  if (themePref === 'light') {
+    return renderSingleModeWidget(widgetName, snapshot, 'light', width, height);
+  }
+  if (themePref === 'dark') {
+    return renderSingleModeWidget(widgetName, snapshot, 'dark', width, height);
+  }
+  return {
+    light: renderSingleModeWidget(widgetName, snapshot, 'light', width, height),
+    dark: renderSingleModeWidget(widgetName, snapshot, 'dark', width, height),
+  };
+}
+
+export async function widgetTaskHandler(props: WidgetTaskHandlerProps): Promise<void> {
   if (props.widgetAction === 'WIDGET_DELETED') return;
 
   const { widgetName, width, height } = props.widgetInfo;
-  const safeW = width && width > 40 ? Math.ceil(width) : widgetName === 'StudyTimetable' ? 340 : 340;
-  const safeH = height && height > 40 ? Math.ceil(height) : widgetName === 'StudyTimetable' ? 280 : 185;
 
-  let state: any = {};
-  let daily: any = { quizzesToday: 0 };
-  try {
-    [state, daily] = await Promise.all([
-      loadState().catch(() => ({})),
-      loadDailyActivity().catch(() => ({ quizzesToday: 0 })),
-    ]);
-  } catch {}
+  // Handle interactive Home Screen clicks without opening the app
+  if (props.widgetAction === 'WIDGET_CLICK') {
+    const action = props.clickAction;
+    const data = props.clickActionData ?? {};
 
-  const slots: WidgetTimetableSlot[] = Array.isArray(state?.timetableSlots) ? state.timetableSlots : [];
-  const streakDays = Number(state?.profile?.streakDays ?? 0);
-  const xp = Number(state?.profile?.xp ?? 0);
-  const companionId: string = state?.profile?.companionId || 'molly';
-  const completedIds: string[] = Array.isArray(state?.completedLessonIds) ? state.completedLessonIds : [];
-  const weakTopics: string[] = Array.isArray(state?.learningMemory?.weakTopics) ? state.learningMemory.weakTopics : [];
-  const selectedSubjects: string[] = Array.isArray(state?.profile?.selectedSubjects) ? state.profile.selectedSubjects : [];
-
-  const now = new Date();
-  const jsDay = now.getDay(); // 0=Sun..6=Sat
-  const dayLabel = DAY_SHORT[jsDay] ?? 'Mon';
-  const fullDateLabel = `${dayLabel}, ${now.getDate()} ${MONTH_SHORT[now.getMonth()]}`;
-  const monBasedIdx = jsDay === 0 ? 6 : jsDay - 1;
-  const weekDayNumbers = getWeekDayNumbers(now);
-
-  if (widgetName === 'StudyStreak') {
-    props.renderWidget(
-      <StudyStreakWidget
-        streakDays={streakDays}
-        todayIndex={monBasedIdx}
-        companionId={companionId}
-        width={safeW}
-        height={safeH}
-      />
-    );
-    return;
-  }
-
-  if (widgetName === 'ExamCountdown') {
-    const journey = state?.journeyPlan;
-    const levels = Array.isArray(journey?.levels) ? journey.levels : [];
-    const totalLessons = levels.reduce((a: number, l: any) => a + (l?.lessons?.length ?? 0), 0);
-    const doneLessons = levels.reduce(
-      (a: number, l: any) => a + (l?.lessons?.filter((x: any) => x?.completed).length ?? 0),
-      0
-    );
-    props.renderWidget(
-      <ExamCountdownWidget
-        examName={journey?.goalName}
-        examDateIso={journey?.examDate}
-        completedLessons={doneLessons || completedIds.length}
-        totalLessons={totalLessons}
-        width={safeW}
-        height={safeH}
-      />
-    );
-    return;
-  }
-
-  if (widgetName === 'MollyReminder') {
-    const nextUnfinished = slots.find((s) => !s.completed)?.topic;
-    props.renderWidget(
-      <MollyReminderWidget
-        streakDays={streakDays}
-        xp={xp}
-        unfinishedTopic={nextUnfinished}
-        companionId={companionId}
-        width={safeW}
-        height={safeH}
-      />
-    );
-    return;
-  }
-
-  if (widgetName === 'DailyChallenge') {
-    const firstSlot = slots.find((s) => !s.completed) ?? slots[0];
-    props.renderWidget(
-      <DailyChallengeWidget
-        subjectName={firstSlot?.subjectName || selectedSubjects[0] || 'Physics'}
-        topicName={firstSlot?.topic || weakTopics[0] || 'Core Exam Concepts'}
-        quizzesToday={daily.quizzesToday}
-        width={safeW}
-        height={safeH}
-      />
-    );
-    return;
-  }
-
-  if (widgetName === 'LearningProgress') {
-    const subs = selectedSubjects.length > 0 ? selectedSubjects.slice(0, 3) : ['Mathematics', 'Physics', 'Chemistry'];
-    const rows: SubjectProgressRow[] = subs.map((name) => {
-      const subSlots = slots.filter((s) => s.subjectName.toLowerCase() === name.toLowerCase());
-      const done = subSlots.filter((s) => s.completed).length;
-      const needsRev = weakTopics.some((w) => w.toLowerCase().includes(name.toLowerCase()));
-      return {
-        name,
-        completed: done,
-        total: Math.max(subSlots.length, 5),
-        needsRevision: needsRev,
-      };
-    });
-    props.renderWidget(<LearningProgressWidget rows={rows} width={safeW} height={safeH} />);
-    return;
-  }
-
-  // Primary Default: StudyTimetable
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-  const todaySlots = slots.filter((s) => s.day === dayLabel);
-  let activeSlotId: string | null = null;
-  for (const s of todaySlots) {
-    if (s.completed) continue;
-    const win = parseTimeWindow(s.timeRange);
-    if (win && nowMin >= win[0] - 10 && nowMin <= win[1]) {
-      activeSlotId = s.id;
-      break;
+    if (action === 'SELECT_TIMETABLE_DAY' && typeof data.day === 'string') {
+      await saveWidgetUiRuntimeState({ selectedTimetableDay: data.day as DayShort });
+    } else if (action === 'TOGGLE_TIMETABLE_SLOT' && typeof data.slotId === 'string') {
+      await toggleTimetableSlotFromWidget(data.slotId);
+      await saveWidgetUiRuntimeState({ lastSyncedAtMs: Date.now() });
+      // Also update Streak & Progress widgets if placed on Home Screen
+      setTimeout(() => {
+        void refreshSpecificAndroidWidgets(['StudyStreak', 'LearningProgress']);
+      }, 150);
+    } else if (action === 'REFRESH_WIDGET') {
+      await saveWidgetUiRuntimeState({ lastSyncedAtMs: Date.now() });
     }
   }
 
-  props.renderWidget(
-    <StudyTimetableWidget
-      dayLabel={dayLabel}
-      fullDateLabel={fullDateLabel}
-      weekDayNumbers={weekDayNumbers}
-      slots={todaySlots}
-      activeSlotId={activeSlotId}
-      companionId={companionId}
-      width={safeW}
-      height={safeH}
-    />
-  );
+  const [snapshot, themePref] = await Promise.all([
+    loadWidgetEcosystemSnapshot(),
+    resolveSavedThemePreference(),
+  ]);
+
+  props.renderWidget(buildWidgetRepresentation(widgetName, snapshot, themePref, width, height));
 }
 
-export async function refreshAllAndroidWidgets(): Promise<void> {
+export async function refreshSpecificAndroidWidgets(
+  names: readonly LearnlyWidgetName[]
+): Promise<void> {
   try {
     const { requestWidgetUpdate } = require('react-native-android-widget');
-    const names = [
-      'StudyTimetable',
-      'StudyStreak',
-      'ExamCountdown',
-      'MollyReminder',
-      'DailyChallenge',
-      'LearningProgress',
-    ];
+    const [snapshot, themePref] = await Promise.all([
+      loadWidgetEcosystemSnapshot(),
+      resolveSavedThemePreference(),
+    ]);
     for (const widgetName of names) {
       await requestWidgetUpdate({
         widgetName,
-        renderWidget: async (widgetInfo: any) => {
-          let rendered: any = null;
-          await widgetTaskHandler({
-            widgetInfo,
-            widgetAction: 'WIDGET_UPDATE',
-            renderWidget: (el) => {
-              rendered = el;
-            },
-          } as WidgetTaskHandlerProps);
-          return rendered;
-        },
+        renderWidget: (widgetInfo: { width: number; height: number }) =>
+          buildWidgetRepresentation(
+            widgetName,
+            snapshot,
+            themePref,
+            widgetInfo?.width,
+            widgetInfo?.height
+          ),
         widgetNotFound: () => {},
       }).catch(() => {});
     }
+  } catch {}
+}
+
+let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Debounced push update to all active Android Home-Screen widgets whenever
+ * timetable, streak, exam plan, quiz activity, theme, or auth state changes.
+ */
+export function scheduleAndroidWidgetRefresh(options?: { isOffline?: boolean }): void {
+  if (refreshTimer) clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null;
+    void refreshAllAndroidWidgets(options);
+  }, 450);
+}
+
+export async function refreshAllAndroidWidgets(options?: { isOffline?: boolean }): Promise<void> {
+  try {
+    await saveWidgetUiRuntimeState({
+      lastSyncedAtMs: Date.now(),
+      ...(options?.isOffline !== undefined ? { isOffline: options.isOffline } : {}),
+    });
+    await refreshSpecificAndroidWidgets(ALL_WIDGET_NAMES);
   } catch {}
 }

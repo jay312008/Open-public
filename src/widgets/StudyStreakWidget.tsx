@@ -1,155 +1,295 @@
 /**
- * Native Android Widget — Study Streak
+ * Widget 5 — Study Streak
  * ------------------------------------------------------------
- * Large/Medium: Golden-amber glow, 3D flame, bold Days, large cheering
- * companion bust (Molly/Leo/Pip/Zuri), and 7-day M-S row with crisp WHITE ✓ TICKS!
- * Small (2x2): Vibrant purple gradient card with 3D flame + bold white Days.
+ * Clean, warm, restrained academic design where the multi-state
+ * vector flame (`WidgetFlameSvg`) is the recognizable visual element.
+ * Reflects strictly real qualifying study activity across Small,
+ * Medium, Large, and Expanded layouts.
  */
 import React from 'react';
-import { FlexWidget, ImageWidget, OverlapWidget, TextWidget } from 'react-native-android-widget';
+import { FlexWidget, TextWidget } from 'react-native-android-widget';
+import { StreakWidgetData } from './widgetDataService';
 import {
-  getCompanionWidgetAssets,
-  getSizeBucket,
-  safeWidgetDims,
-  WIDGET_BACKGROUNDS,
-  WIDGET_ICONS,
+  getWidgetPalette,
+  resolveWidgetDimensions,
+  WidgetThemeMode,
+  WIDGET_RADII,
+  WIDGET_TYPE,
 } from './widgetTheme';
+import {
+  WidgetFlameSvg,
+  WidgetLinearProgress,
+  WidgetOfflineCaption,
+  WidgetShell,
+  WidgetVectorIcon,
+} from './WidgetPrimitives';
 
-interface Props {
-  streakDays: number;
-  todayIndex: number; // 0=Mon .. 6=Sun
-  companionId?: string;
+export interface StudyStreakWidgetProps {
+  data: StreakWidgetData;
+  mode?: WidgetThemeMode;
   width?: number;
   height?: number;
+  isOffline?: boolean;
+  lastUpdatedLabel?: string;
 }
 
-const LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const;
+export function StudyStreakWidget({
+  data,
+  mode = 'light',
+  width,
+  height,
+  isOffline = false,
+  lastUpdatedLabel = '',
+}: StudyStreakWidgetProps) {
+  const palette = getWidgetPalette(mode);
+  const { w, sizeClass } = resolveWidgetDimensions(width, height, 320, 165);
+  const streakUri = 'learnymol://leaderboard';
 
-export function StudyStreakWidget({ streakDays, todayIndex, companionId, width, height }: Props) {
-  const { w, h } = safeWidgetDims(width, height, 340, 185);
-  const size = getSizeBucket(w, h);
-  const companion = getCompanionWidgetAssets(companionId);
-  const bustSize = Math.round(Math.min(h * 0.52, w * 0.28, 96));
-
-  // SMALL (2x2) LAYOUT — matches Study Streak Small in reference
-  if (size === 'compact') {
+  // 1. SMALL LAYOUT (~2x2): Flame + Current Streak + Compact Today Status
+  if (sizeClass === 'small') {
     return (
-      <OverlapWidget
-        clickAction="OPEN_URI"
-        clickActionData={{ uri: 'learnymol://leaderboard' }}
-        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#6D28D9' }}
+      <WidgetShell
+        palette={palette}
+        sizePad="small"
+        clickUri={streakUri}
+        accessibilityLabel={`Study Streak: ${data.currentStreak} days`}
       >
-        <ImageWidget
-          image={WIDGET_BACKGROUNDS.smallStreak}
-          imageWidth={w}
-          imageHeight={h}
-          radius={24}
-          style={{ width: 'match_parent', height: 'match_parent' }}
-        />
-        <FlexWidget
-          style={{
-            height: 'match_parent',
-            width: 'match_parent',
-            padding: 12,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ImageWidget image={WIDGET_ICONS.flame} imageWidth={54} imageHeight={54} />
-          <FlexWidget style={{ flexDirection: 'column', marginLeft: 8 }}>
-            <TextWidget text={String(streakDays)} style={{ fontSize: 36, fontWeight: 'bold', color: '#FFFFFF' }} />
+        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
+          <WidgetFlameSvg variant={data.flameVariant} size={26} />
+          <FlexWidget
+            style={{
+              backgroundColor: data.maintainedToday ? palette.surfaceSage : palette.surfaceNeutral,
+              borderRadius: WIDGET_RADII.pill,
+              paddingHorizontal: 6,
+              paddingVertical: 2,
+            }}
+          >
             <TextWidget
-              text={streakDays === 1 ? 'Day' : 'Days'}
-              style={{ fontSize: 16, fontWeight: 'bold', color: '#E9D5FF' }}
+              text={data.maintainedToday ? 'Done' : `${data.daysStudiedThisWeek}/7`}
+              style={{
+                fontSize: 9.5,
+                fontWeight: '700',
+                color: data.maintainedToday ? palette.sage : palette.textSecondary,
+              }}
             />
           </FlexWidget>
         </FlexWidget>
-      </OverlapWidget>
+
+        <FlexWidget style={{ flexDirection: 'column' }}>
+          <TextWidget
+            text={String(data.currentStreak)}
+            style={{ fontSize: WIDGET_TYPE.statSmallHero, fontWeight: '700', color: palette.text }}
+          />
+          <TextWidget
+            text={data.currentStreak === 1 ? 'day streak' : 'day streak'}
+            style={{ fontSize: 11, fontWeight: '600', color: palette.textSecondary }}
+          />
+        </FlexWidget>
+      </WidgetShell>
     );
   }
 
-  return (
-    <OverlapWidget
-      clickAction="OPEN_URI"
-      clickActionData={{ uri: 'learnymol://leaderboard' }}
-      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#FDBA74' }}
+  // Shared 7-Day Weekly Activity Strip (Completed, Today Pending, Missed, Upcoming)
+  const renderWeekStrip = (circleSize: number) => (
+    <FlexWidget
+      style={{
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        width: 'match_parent',
+        backgroundColor: palette.surface,
+        borderRadius: WIDGET_RADII.row,
+        borderWidth: 1,
+        borderColor: palette.border,
+        paddingHorizontal: 10,
+        paddingVertical: 8,
+      }}
     >
-      <ImageWidget
-        image={WIDGET_BACKGROUNDS.streak}
-        imageWidth={w}
-        imageHeight={h}
-        radius={24}
-        style={{ width: 'match_parent', height: 'match_parent' }}
-      />
-      <FlexWidget
-        style={{
-          height: 'match_parent',
-          width: 'match_parent',
-          padding: 14,
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-        }}
+      {data.weekCells.map((cell) => {
+        const isDone = cell.status === 'completed';
+        const isToday = cell.status === 'today_pending';
+        const isMissed = cell.status === 'missed';
+
+        return (
+          <FlexWidget key={cell.dateKey} style={{ flexDirection: 'column', alignItems: 'center' }}>
+            <TextWidget
+              text={cell.letter}
+              style={{
+                fontSize: 9.5,
+                fontWeight: isToday || isDone ? '700' : '600',
+                color: isToday ? palette.coral : palette.textSecondary,
+                marginBottom: 4,
+              }}
+            />
+            {isDone ? (
+              <WidgetVectorIcon name="checkDone" size={circleSize} color={palette.coral} />
+            ) : (
+              <FlexWidget
+                style={{
+                  width: circleSize,
+                  height: circleSize,
+                  borderRadius: circleSize / 2,
+                  backgroundColor: isMissed ? palette.surfaceNeutral : undefined,
+                  borderWidth: isToday ? 1.8 : 1.2,
+                  borderColor: isToday ? palette.coral : palette.border,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {isToday ? (
+                  <FlexWidget
+                    style={{
+                      width: 5,
+                      height: 5,
+                      borderRadius: 2.5,
+                      backgroundColor: palette.coral,
+                    }}
+                  />
+                ) : null}
+              </FlexWidget>
+            )}
+          </FlexWidget>
+        );
+      })}
+    </FlexWidget>
+  );
+
+  // 2. MEDIUM LAYOUT (~4x2): Current streak + weekly activity strip
+  if (sizeClass === 'medium') {
+    return (
+      <WidgetShell
+        palette={palette}
+        clickUri={streakUri}
+        accessibilityLabel={`Study Streak: ${data.currentStreak} days, ${data.daysStudiedThisWeek} days studied this week`}
       >
         <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
-          <FlexWidget style={{ flexDirection: 'column', flex: 1 }}>
-            <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <ImageWidget image={WIDGET_ICONS.flame} imageWidth={22} imageHeight={22} />
-              <TextWidget text="Study Streak" style={{ fontSize: 13.5, fontWeight: 'bold', color: '#451A03', marginLeft: 6 }} />
+          <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+            <WidgetFlameSvg variant={data.flameVariant} size={30} />
+            <FlexWidget style={{ flexDirection: 'column', marginLeft: 9, flex: 1 }}>
+              <TextWidget
+                text={`${data.currentStreak} ${data.currentStreak === 1 ? 'day' : 'days'}`}
+                style={{ fontSize: 20, fontWeight: '700', color: palette.text }}
+              />
+              <TextWidget
+                text={data.motivationalMessage}
+                maxLines={1}
+                style={{ fontSize: 11, color: palette.textSecondary }}
+              />
             </FlexWidget>
+          </FlexWidget>
+
+          <FlexWidget
+            style={{
+              backgroundColor: data.maintainedToday ? palette.surfaceSage : palette.surfaceNeutral,
+              borderRadius: WIDGET_RADII.pill,
+              paddingHorizontal: 8,
+              paddingVertical: 3,
+              marginLeft: 6,
+            }}
+          >
             <TextWidget
-              text={`${streakDays} ${streakDays === 1 ? 'Day' : 'Days'}`}
-              style={{ fontSize: 28, fontWeight: 'bold', color: '#1E1B4B', marginTop: 2 }}
-            />
-            <TextWidget
-              text={streakDays >= 1 ? 'Keep going!' : 'Start your streak today!'}
-              maxLines={1}
-              style={{ fontSize: 12, color: '#78350F', fontWeight: 'bold', marginTop: 1 }}
+              text={`${data.daysStudiedThisWeek}/7 wk`}
+              style={{
+                fontSize: 10,
+                fontWeight: '700',
+                color: data.maintainedToday ? palette.sage : palette.textSecondary,
+              }}
             />
           </FlexWidget>
-          <ImageWidget image={companion.cheer} imageWidth={bustSize} imageHeight={bustSize} />
         </FlexWidget>
 
-        {/* Thicker Frosted Cream Pill Bar with Bigger Circles & Crisp White ✓ Checkmarks */}
-        <FlexWidget
+        {renderWeekStrip(20)}
+      </WidgetShell>
+    );
+  }
+
+  // 3. LARGE (~4x3) & EXPANDED (~4x4+) LAYOUTS
+  const milestonePct =
+    data.nextMilestone > 0
+      ? Math.min(100, Math.round((data.currentStreak / data.nextMilestone) * 100))
+      : 0;
+  const barW = Math.max(130, w - 56);
+
+  return (
+    <WidgetShell
+      palette={palette}
+      sizePad="large"
+      justify="space-between"
+      clickUri={streakUri}
+      accessibilityLabel={`Your Study Streak: ${data.currentStreak} days`}
+    >
+      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
+        <TextWidget
+          text="YOUR STUDY STREAK"
           style={{
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-            width: 'match_parent',
-            backgroundColor: '#FFFBEB',
-            borderRadius: 20,
-            paddingHorizontal: 10,
-            paddingVertical: 9,
+            fontSize: WIDGET_TYPE.eyebrow,
+            fontWeight: '700',
+            letterSpacing: 0.6,
+            color: palette.textSecondary,
           }}
-        >
-          {LETTERS.map((l, idx) => {
-            const isToday = idx === todayIndex;
-            const isCompleted = idx <= todayIndex && todayIndex - idx < streakDays;
-            return (
-              <FlexWidget key={`${l}-${idx}`} style={{ flexDirection: 'column', alignItems: 'center' }}>
-                <TextWidget text={l} style={{ fontSize: 10.5, fontWeight: 'bold', color: '#92400E', marginBottom: 4 }} />
-                <FlexWidget
-                  style={{
-                    width: 26,
-                    height: 26,
-                    borderRadius: 13,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: isCompleted ? '#F59E0B' : '#E7E5E4',
-                    borderWidth: isToday ? 2 : 0,
-                    borderColor: isToday ? '#EA580C' : '#E7E5E4',
-                  }}
-                >
-                  <TextWidget
-                    text={isCompleted ? '✓' : ''}
-                    style={{ fontSize: 14, fontWeight: 'bold', color: '#FFFFFF' }}
-                  />
-                </FlexWidget>
-              </FlexWidget>
-            );
-          })}
-        </FlexWidget>
+        />
+        <TextWidget
+          text={`${data.daysStudiedThisWeek} of 7 days this week`}
+          style={{ fontSize: 10.5, fontWeight: '600', color: palette.textMuted }}
+        />
       </FlexWidget>
-    </OverlapWidget>
+
+      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
+        <FlexWidget style={{ flexDirection: 'column', flex: 1, marginRight: 10 }}>
+          <TextWidget
+            text={`${data.currentStreak} ${data.currentStreak === 1 ? 'day' : 'days'}`}
+            style={{ fontSize: WIDGET_TYPE.statLarge, fontWeight: '700', color: palette.text }}
+          />
+          <TextWidget
+            text={data.motivationalMessage}
+            maxLines={2}
+            style={{ fontSize: 12, color: palette.textSecondary, marginTop: 2 }}
+          />
+        </FlexWidget>
+        <WidgetFlameSvg variant={data.flameVariant} size={42} />
+      </FlexWidget>
+
+      {renderWeekStrip(22)}
+
+      {/* Next Milestone Progress */}
+      <FlexWidget
+        style={{
+          flexDirection: 'column',
+          backgroundColor: palette.surface,
+          borderRadius: WIDGET_RADII.row,
+          borderWidth: 1,
+          borderColor: palette.border,
+          paddingHorizontal: 12,
+          paddingVertical: 9,
+          width: 'match_parent',
+        }}
+      >
+        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent', marginBottom: 6 }}>
+          <TextWidget
+            text={data.isMilestoneDay ? 'Milestone reached!' : `Next milestone: ${data.nextMilestone} days`}
+            style={{ fontSize: 11, fontWeight: '700', color: palette.text }}
+          />
+          <TextWidget
+            text={`${data.currentStreak}/${data.nextMilestone}d`}
+            style={{ fontSize: 11, fontWeight: '700', color: palette.coral }}
+          />
+        </FlexWidget>
+        <WidgetLinearProgress
+          percent={milestonePct}
+          width={barW}
+          height={6}
+          trackColor={palette.track}
+          fillColor={palette.coral}
+        />
+        {sizeClass === 'expanded' && (
+          <TextWidget
+            text="Streaks grow when you complete a lesson, quiz, or scheduled study session."
+            maxLines={1}
+            style={{ fontSize: 10, color: palette.textMuted, marginTop: 6 }}
+          />
+        )}
+      </FlexWidget>
+
+      <WidgetOfflineCaption isOffline={isOffline} lastUpdatedLabel={lastUpdatedLabel} palette={palette} />
+    </WidgetShell>
   );
 }

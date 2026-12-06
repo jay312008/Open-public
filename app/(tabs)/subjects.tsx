@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
@@ -107,12 +107,24 @@ export default function SubjectsScreen() {
   const { colors, isDark } = useTheme();
   const { hydrated, profile, subjects, completedLessonIds, addCustomTopic, logStudyActivity } = useApp();
   const router = useRouter();
+  const params = useLocalSearchParams<{ subject?: string }>();
 
   const [levelFilter, setLevelFilter] = useState<(typeof LEVEL_FILTERS)[number]>('My Subjects');
   const [subjectSearch, setSubjectSearch] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [customModalOpen, setCustomModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!params.subject || subjects.length === 0) return;
+    const key = params.subject.toLowerCase();
+    const matched =
+      subjects.find((s) => s.id.toLowerCase() === key) ??
+      subjects.find((s) => s.name.toLowerCase() === key || s.name.toLowerCase().includes(key));
+    if (matched) {
+      setSelectedSubjectId(matched.id);
+    }
+  }, [params.subject, subjects]);
   const [savedNoteIds, setSavedNoteIds] = useState<string[]>([]);
   const [downloadedSubjects, setDownloadedSubjects] = useState<Record<string, DownloadedSubjectRecord>>({});
   const [downloadingId, setDownloadingId] = useState<string | null>(null);

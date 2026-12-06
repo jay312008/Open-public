@@ -1,136 +1,224 @@
 /**
- * Native Android Home Screen Widget — Learn with Molly / Leo / Pip / Zuri
+ * Widget 4 — Learn with Molly
  * ------------------------------------------------------------
- * Dynamically adapts character artwork and name ("Learn with Leo", "Ask Leo")
- * to whichever companion the student selected in the app.
- * Small (2x2): Soft purple card with large companion portrait + 3D chat badge.
+ * Quick contextual entry point into the existing Molly AI assistant.
+ * Uses established static Molly artwork sparingly (omitted in Small
+ * 2x2 layout so information and touch targets remain crisp).
  */
 import React from 'react';
-import { FlexWidget, ImageWidget, OverlapWidget, TextWidget } from 'react-native-android-widget';
+import { FlexWidget, ImageWidget, TextWidget } from 'react-native-android-widget';
+import { MollyWidgetData } from './widgetDataService';
 import {
-  getCompanionWidgetAssets,
-  getSizeBucket,
-  safeWidgetDims,
-  WIDGET_BACKGROUNDS,
-  WIDGET_ICONS,
+  getWidgetPalette,
+  MOLLY_WIDGET_POSES,
+  resolveWidgetDimensions,
+  WidgetThemeMode,
+  WIDGET_RADII,
+  WIDGET_TYPE,
 } from './widgetTheme';
+import {
+  WidgetHeaderRow,
+  WidgetOfflineCaption,
+  WidgetShell,
+  WidgetVectorIcon,
+} from './WidgetPrimitives';
 
-interface Props {
-  streakDays: number;
-  xp: number;
-  unfinishedTopic?: string;
-  companionId?: string;
+export interface MollyReminderWidgetProps {
+  data: MollyWidgetData;
+  mode?: WidgetThemeMode;
   width?: number;
   height?: number;
+  isOffline?: boolean;
+  lastUpdatedLabel?: string;
 }
 
-export function MollyReminderWidget({ unfinishedTopic, companionId, width, height }: Props) {
-  const { w, h } = safeWidgetDims(width, height, 340, 185);
-  const size = getSizeBucket(w, h);
-  const companion = getCompanionWidgetAssets(companionId);
-  const bustSize = Math.round(Math.min(h * 0.72, w * 0.36, 118));
+export function MollyReminderWidget({
+  data,
+  mode = 'light',
+  width,
+  height,
+  isOffline = false,
+  lastUpdatedLabel = '',
+}: MollyReminderWidgetProps) {
+  const palette = getWidgetPalette(mode);
+  const { sizeClass } = resolveWidgetDimensions(width, height, 320, 165);
 
-  // SMALL (2x2) LAYOUT — matches Molly Chat Small in reference
-  if (size === 'compact') {
+  // 1. SMALL LAYOUT (~2x2): Compact Molly identity indicator + Ask Molly action (no squeezed full character)
+  if (sizeClass === 'small') {
     return (
-      <OverlapWidget
-        clickAction="OPEN_URI"
-        clickActionData={{ uri: 'learnymol://tools/ask-molly' }}
-        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#DDD6FE' }}
+      <WidgetShell
+        palette={palette}
+        sizePad="small"
+        clickUri={data.deepLinkUri}
+        accessibilityLabel="Learn with Molly: Ask Molly"
       >
-        <ImageWidget
-          image={WIDGET_BACKGROUNDS.smallMolly}
-          imageWidth={w}
-          imageHeight={h}
-          radius={24}
-          style={{ width: 'match_parent', height: 'match_parent' }}
-        />
-        <FlexWidget
-          style={{
-            height: 'match_parent',
-            width: 'match_parent',
-            alignItems: 'center',
-            justifyContent: 'flex-end',
-            paddingTop: 8,
-          }}
-        >
-          <ImageWidget image={companion.tutor} imageWidth={Math.round(Math.min(w, h) * 0.78)} imageHeight={Math.round(Math.min(w, h) * 0.78)} />
+        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
+          <FlexWidget
+            style={{
+              backgroundColor: palette.surfaceCoral,
+              borderRadius: 8,
+              paddingHorizontal: 7,
+              paddingVertical: 4,
+              flexDirection: 'row',
+              alignItems: 'center',
+            }}
+          >
+            <WidgetVectorIcon name="molly" size={12} color={palette.coral} />
+            <TextWidget
+              text="Molly"
+              style={{ fontSize: 10.5, fontWeight: '700', color: palette.deepCoral, marginLeft: 4 }}
+            />
+          </FlexWidget>
         </FlexWidget>
-        <FlexWidget
-          style={{
-            height: 'match_parent',
-            width: 'match_parent',
-            alignItems: 'flex-end',
-            justifyContent: 'flex-end',
-            padding: 10,
-          }}
-        >
-          <ImageWidget image={WIDGET_ICONS.chat} imageWidth={34} imageHeight={34} />
+
+        <FlexWidget style={{ flexDirection: 'column' }}>
+          <TextWidget
+            text={data.topicTitle || 'AI Study Tutor'}
+            maxLines={1}
+            style={{ fontSize: 13, fontWeight: '700', color: palette.text }}
+          />
+          <TextWidget
+            text="Ask Molly →"
+            style={{ fontSize: 11.5, fontWeight: '700', color: palette.coral, marginTop: 2 }}
+          />
         </FlexWidget>
-      </OverlapWidget>
+      </WidgetShell>
     );
   }
 
-  const prompt = unfinishedTopic
-    ? `Stuck on ${unfinishedTopic}?\nI'm here to help!`
-    : "Stuck on a question?\nI'm here to help!";
-
-  return (
-    <OverlapWidget
-      clickAction="OPEN_URI"
-      clickActionData={{ uri: 'learnymol://tools/ask-molly' }}
-      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#EDE9FE' }}
-    >
-      <ImageWidget
-        image={WIDGET_BACKGROUNDS.molly}
-        imageWidth={w}
-        imageHeight={h}
-        radius={24}
-        style={{ width: 'match_parent', height: 'match_parent' }}
-      />
-      <FlexWidget
-        style={{
-          height: 'match_parent',
-          width: 'match_parent',
-          paddingLeft: 16,
-          paddingRight: 8,
-          paddingVertical: 14,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
+  // 2. MEDIUM LAYOUT (~4x2): Molly's name, contextual message, small static illustration, Ask Molly action
+  if (sizeClass === 'medium') {
+    return (
+      <WidgetShell
+        palette={palette}
+        clickUri={data.deepLinkUri}
+        accessibilityLabel={`Learn with Molly: ${data.headline}`}
       >
-        <FlexWidget style={{ flex: 1, flexDirection: 'column', justifyContent: 'space-between', height: 'match_parent' }}>
-          <FlexWidget style={{ flexDirection: 'column' }}>
-            <TextWidget
-              text={`Learn with ${companion.name}`}
-              style={{ fontSize: 16.5, fontWeight: 'bold', color: '#1E1B4B' }}
-            />
-            <TextWidget
-              text={prompt}
-              maxLines={2}
-              style={{ fontSize: 12, color: '#475569', marginTop: 4 }}
-            />
-          </FlexWidget>
+        <WidgetHeaderRow
+          icon="molly"
+          label="Learn with Molly"
+          rightText={data.subjectName ?? undefined}
+          palette={palette}
+        />
 
-          <FlexWidget
-            clickAction="OPEN_URI"
-            clickActionData={{ uri: 'learnymol://tools/ask-molly' }}
-            style={{
-              backgroundColor: '#6D28D9',
-              borderRadius: 16,
-              paddingVertical: 9,
-              paddingHorizontal: 18,
-              alignItems: 'center',
-              width: 132,
-            }}
-          >
-            <TextWidget text={`Ask ${companion.name}`} style={{ fontSize: 12.5, fontWeight: 'bold', color: '#FFFFFF' }} />
+        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
+          <FlexWidget style={{ flex: 1, flexDirection: 'column', marginRight: 10 }}>
+            <TextWidget
+              text={data.headline}
+              maxLines={1}
+              style={{ fontSize: 14.5, fontWeight: '700', color: palette.text }}
+            />
+            <TextWidget
+              text={data.supportingText}
+              maxLines={1}
+              style={{ fontSize: 11.5, color: palette.textSecondary, marginTop: 2 }}
+            />
           </FlexWidget>
+          <ImageWidget image={MOLLY_WIDGET_POSES.happy} imageWidth={40} imageHeight={40} />
         </FlexWidget>
 
-        <ImageWidget image={companion.tutor} imageWidth={bustSize} imageHeight={bustSize} />
+        <FlexWidget
+          style={{
+            backgroundColor: palette.coral,
+            borderRadius: WIDGET_RADII.pill,
+            paddingHorizontal: 14,
+            paddingVertical: 6,
+            width: 'wrap_content',
+          }}
+        >
+          <TextWidget text="Ask Molly →" style={{ fontSize: 11.5, fontWeight: '700', color: palette.onAccent }} />
+        </FlexWidget>
+      </WidgetShell>
+    );
+  }
+
+  // 3. LARGE (~4x3) & EXPANDED (~4x4+) LAYOUTS
+  return (
+    <WidgetShell
+      palette={palette}
+      sizePad="large"
+      justify="space-between"
+      clickUri={data.deepLinkUri}
+      accessibilityLabel="Learn with Molly AI Assistant"
+    >
+      <WidgetHeaderRow
+        icon="molly"
+        label="Learn with Molly"
+        rightText={data.continuationLabel ?? undefined}
+        palette={palette}
+      />
+
+      <FlexWidget
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          backgroundColor: palette.surface,
+          borderRadius: WIDGET_RADII.row,
+          borderWidth: 1,
+          borderColor: palette.border,
+          padding: 12,
+          width: 'match_parent',
+        }}
+      >
+        <FlexWidget style={{ flex: 1, flexDirection: 'column', marginRight: 12 }}>
+          {data.topicTitle ? (
+            <TextWidget
+              text={data.subjectName ? `${data.subjectName} · Current focus` : 'Current focus'}
+              maxLines={1}
+              style={{ fontSize: 10.5, fontWeight: '700', color: palette.sage, marginBottom: 3 }}
+            />
+          ) : null}
+          <TextWidget
+            text={data.headline}
+            maxLines={2}
+            style={{ fontSize: WIDGET_TYPE.title, fontWeight: '700', color: palette.text }}
+          />
+          <TextWidget
+            text={data.supportingText}
+            maxLines={2}
+            style={{ fontSize: 11.5, color: palette.textSecondary, marginTop: 3 }}
+          />
+        </FlexWidget>
+
+        <ImageWidget image={MOLLY_WIDGET_POSES.happy} imageWidth={48} imageHeight={48} />
       </FlexWidget>
-    </OverlapWidget>
+
+      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
+        <FlexWidget
+          clickAction="OPEN_URI"
+          clickActionData={{ uri: data.deepLinkUri }}
+          style={{
+            backgroundColor: palette.coral,
+            borderRadius: WIDGET_RADII.pill,
+            paddingHorizontal: 16,
+            paddingVertical: 8,
+          }}
+        >
+          <TextWidget text="Ask Molly →" style={{ fontSize: 12, fontWeight: '700', color: palette.onAccent }} />
+        </FlexWidget>
+
+        {sizeClass === 'expanded' ? (
+          <FlexWidget
+            clickAction="OPEN_URI"
+            clickActionData={{ uri: 'learnymol://tools/live-teacher' }}
+            style={{
+              backgroundColor: palette.surfaceNeutral,
+              borderRadius: WIDGET_RADII.pill,
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+            }}
+          >
+            <TextWidget text="Live Whiteboard" style={{ fontSize: 11.5, fontWeight: '700', color: palette.text }} />
+          </FlexWidget>
+        ) : (
+          <TextWidget
+            text="1-on-1 explanations"
+            style={{ fontSize: 11, color: palette.textMuted }}
+          />
+        )}
+      </FlexWidget>
+
+      <WidgetOfflineCaption isOffline={isOffline} lastUpdatedLabel={lastUpdatedLabel} palette={palette} />
+    </WidgetShell>
   );
 }

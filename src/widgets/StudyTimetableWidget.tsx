@@ -1,299 +1,575 @@
 /**
- * Primary Native Android Widget — My Study Plan (Timetable)
+ * Widget 1 — My Study Plan (Timetable)
  * ------------------------------------------------------------
- * Supports Large (date badge, large companion pointing bust, MON 28..SUN 4 strip,
- * crisp white session cards with green ✓ checkmarks / purple Now pill / clock icon,
- * and View full timetable ->), Medium, and Small (2x2) compact card.
+ * Intentionally designed Small, Medium, Large, and Expanded layouts.
+ * Answers at a glance:
+ *   - What subjects & topics am I studying today?
+ *   - When is my next study session?
+ *   - Have I completed today's scheduled activities?
  */
 import React from 'react';
-import { FlexWidget, ImageWidget, OverlapWidget, TextWidget } from 'react-native-android-widget';
+import { FlexWidget, TextWidget } from 'react-native-android-widget';
 import {
-  getCompanionWidgetAssets,
-  getSizeBucket,
-  getSubjectCode,
-  safeWidgetDims,
-  WIDGET_BACKGROUNDS,
-  WIDGET_COLORS,
-  WIDGET_ICONS,
+  DayShort,
+  ORDERED_DAYS,
+  StudyPlanWidgetData,
+  TimetableSessionItem,
+} from './widgetDataService';
+import {
+  getSubjectAccent,
+  getWidgetPalette,
+   resolveWidgetDimensions,
+  WidgetThemeMode,
+  WIDGET_RADII,
+  WIDGET_TYPE,
 } from './widgetTheme';
+import {
+  WidgetHeaderRow,
+  WidgetLinearProgress,
+  WidgetOfflineCaption,
+  WidgetShell,
+  WidgetVectorIcon,
+} from './WidgetPrimitives';
 
-export interface WidgetTimetableSlot {
-  id: string;
-  day: string;
-  timeRange: string;
-  subjectName: string;
-  topic: string;
-  completed?: boolean;
-}
-
-interface Props {
-  dayLabel: string; // 'Mon'..'Sun'
-  fullDateLabel: string; // e.g. 'Mon, 28 Apr'
-  weekDayNumbers?: number[]; // [28, 29, 30, 1, 2, 3, 4]
-  slots: WidgetTimetableSlot[];
-  activeSlotId?: string | null;
-  companionId?: string;
+export interface StudyTimetableWidgetProps {
+  data: StudyPlanWidgetData;
+  mode?: WidgetThemeMode;
   width?: number;
   height?: number;
+  isOffline?: boolean;
+  lastUpdatedLabel?: string;
 }
 
-const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
+function buildSessionDeepLink(session: TimetableSessionItem): string {
+  if (session.lessonId && !session.completed) {
+    return `learnymol://lesson/${encodeURIComponent(session.lessonId)}`;
+  }
+  if (session.subjectId) {
+    return `learnymol://(tabs)/subjects?subject=${encodeURIComponent(session.subjectId)}`;
+  }
+  return `learnymol://timetable?day=${encodeURIComponent(session.day)}`;
+}
 
 export function StudyTimetableWidget({
-  dayLabel,
-  fullDateLabel,
-  weekDayNumbers,
-  slots,
-  activeSlotId,
-  companionId,
+  data,
+  mode = 'light',
   width,
   height,
-}: Props) {
-  const { w, h } = safeWidgetDims(width, height, 340, 280);
-  const size = getSizeBucket(w, h);
-  const companion = getCompanionWidgetAssets(companionId);
-  const hasActive = Boolean(activeSlotId);
-  const activeDayUpper = dayLabel.slice(0, 3).toUpperCase();
-  const nextSlot = slots.find((s) => s.id === activeSlotId) ?? slots.find((s) => !s.completed) ?? slots[0];
-  const bustSize = Math.round(Math.min(w * 0.25, 92));
+  isOffline = false,
+  lastUpdatedLabel = '',
+}: StudyTimetableWidgetProps) {
+  const palette = getWidgetPalette(mode);
+  const { w, h, sizeClass } = resolveWidgetDimensions(width, height, 320, 220);
+  const primarySlot = data.nextSession ?? data.sessions[0] ?? null;
 
-  // SMALL (2x2) LAYOUT — matches Timetable Small in reference
-  if (size === 'compact') {
-    const shortTime = nextSlot?.timeRange ? nextSlot.timeRange.split('-')[0].trim() : 'Today';
-    return (
-      <OverlapWidget
-        clickAction="OPEN_URI"
-        clickActionData={{ uri: 'learnymol://timetable' }}
-        style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#F8F7FF' }}
-      >
-        <ImageWidget
-          image={WIDGET_BACKGROUNDS.smallTimetable}
-          imageWidth={w}
-          imageHeight={h}
-          radius={24}
-          style={{ width: 'match_parent', height: 'match_parent' }}
-        />
-        <FlexWidget
-          style={{
-            height: 'match_parent',
-            width: 'match_parent',
-            padding: 13,
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-          }}
+  // 1. SMALL LAYOUT (~2x2): Date + Next Subject + Time + Subject Indicator
+  if (sizeClass === 'small') {
+    if (!primarySlot) {
+      return (
+        <WidgetShell
+          palette={palette}
+          sizePad="small"
+          clickUri="learnymol://timetable?action=create"
+          accessibilityLabel="My Study Plan: Your day is clear. Tap to create a study plan."
         >
-          <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <ImageWidget image={WIDGET_ICONS.calendarPurple} imageWidth={26} imageHeight={26} />
-            <TextWidget text={dayLabel} style={{ fontSize: 16, fontWeight: 'bold', color: '#1E1B4B', marginLeft: 7 }} />
+          <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
+            <TextWidget
+              text={data.dateHeader}
+              maxLines={1}
+              style={{ fontSize: 10.5, fontWeight: '700', color: palette.textSecondary }}
+            />
+            <WidgetVectorIcon name="calendar" size={14} color={palette.coral} />
           </FlexWidget>
           <FlexWidget style={{ flexDirection: 'column' }}>
             <TextWidget
-              text={nextSlot ? nextSlot.subjectName : 'Study Plan'}
+              text="Day is clear"
               maxLines={1}
-              style={{ fontSize: 13, fontWeight: 'bold', color: '#334155' }}
+              style={{ fontSize: 14, fontWeight: '700', color: palette.text }}
             />
-            <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent', marginTop: 3 }}>
-              <TextWidget
-                text={shortTime}
-                maxLines={1}
-                style={{ fontSize: 12.5, fontWeight: 'bold', color: '#1E1B4B' }}
-              />
-              <TextWidget text="›" style={{ fontSize: 18, fontWeight: 'bold', color: '#6D28D9' }} />
-            </FlexWidget>
+            <TextWidget
+              text="Plan session →"
+              maxLines={1}
+              style={{ fontSize: 11, fontWeight: '700', color: palette.coral, marginTop: 2 }}
+            />
+          </FlexWidget>
+        </WidgetShell>
+      );
+    }
+
+    const chip = getSubjectAccent(primarySlot.subjectName, mode);
+    const shortTime = primarySlot.timeRange.split(/[–-]/)[0]?.trim() || primarySlot.timeRange;
+
+    return (
+      <WidgetShell
+        palette={palette}
+        sizePad="small"
+        clickUri={buildSessionDeepLink(primarySlot)}
+        accessibilityLabel={`Next session: ${primarySlot.subjectName} at ${primarySlot.timeRange}`}
+      >
+        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
+          <TextWidget
+            text={data.dateHeader}
+            maxLines={1}
+            style={{ fontSize: 10, fontWeight: '700', color: palette.textSecondary }}
+          />
+          <FlexWidget
+            style={{
+              backgroundColor: chip.bg,
+              borderRadius: 6,
+              paddingHorizontal: 5,
+              paddingVertical: 2,
+            }}
+          >
+            <TextWidget text={chip.code} style={{ fontSize: 9, fontWeight: '700', color: chip.fg }} />
           </FlexWidget>
         </FlexWidget>
-      </OverlapWidget>
+
+        <FlexWidget style={{ flexDirection: 'column' }}>
+          <TextWidget
+            text={primarySlot.subjectName}
+            maxLines={1}
+            style={{ fontSize: 14, fontWeight: '700', color: palette.text }}
+          />
+          <TextWidget
+            text={primarySlot.isNow ? `Now · ${shortTime}` : shortTime}
+            maxLines={1}
+            style={{
+              fontSize: 11.5,
+              fontWeight: '700',
+              color: primarySlot.isNow ? palette.coral : palette.sage,
+              marginTop: 2,
+            }}
+          />
+        </FlexWidget>
+      </WidgetShell>
     );
   }
 
-  // MEDIUM & LARGE LAYOUTS
-  const visibleSlots = size === 'large' ? slots.slice(0, 3) : slots.slice(0, 2);
-
-  return (
-    <OverlapWidget
-      clickAction="OPEN_URI"
-      clickActionData={{ uri: 'learnymol://timetable' }}
-      style={{ height: 'match_parent', width: 'match_parent', borderRadius: 24, backgroundColor: '#EDE9FE' }}
-    >
-      <ImageWidget
-        image={WIDGET_BACKGROUNDS.timetable}
-        imageWidth={w}
-        imageHeight={h}
-        radius={24}
-        style={{ width: 'match_parent', height: 'match_parent' }}
-      />
-      <FlexWidget
-        style={{
-          height: 'match_parent',
-          width: 'match_parent',
-          padding: 14,
-          flexDirection: 'column',
-          justifyContent: 'flex-start',
-        }}
-      >
-        {/* Top Brand + Date Pill */}
-        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
-          <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <ImageWidget image={WIDGET_ICONS.appLogo} imageWidth={26} imageHeight={26} />
-            <TextWidget text="LearnyMol" style={{ fontSize: 13, fontWeight: 'bold', color: '#4C1D95', marginLeft: 6 }} />
+  // 2. MEDIUM LAYOUT (~4x2): Date, session count, next subject & time, compact schedule summary
+  if (sizeClass === 'medium') {
+    if (data.sessions.length === 0) {
+      return (
+        <WidgetShell
+          palette={palette}
+          clickUri="learnymol://timetable?action=create"
+          accessibilityLabel="My Study Plan: Your day is clear"
+        >
+          <WidgetHeaderRow icon="calendar" label="My Study Plan" rightText={data.dateHeader} palette={palette} />
+          <FlexWidget style={{ flexDirection: 'column' }}>
+            <TextWidget
+              text="Your day is clear."
+              style={{ fontSize: WIDGET_TYPE.title, fontWeight: '700', color: palette.text }}
+            />
+            <TextWidget
+              text="Create a study plan and organize your next learning session."
+              maxLines={2}
+              style={{ fontSize: 11.5, color: palette.textSecondary, marginTop: 2 }}
+            />
           </FlexWidget>
-          <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }}>
-            <ImageWidget image={WIDGET_ICONS.calendarPurple} imageWidth={13} imageHeight={13} />
-            <TextWidget text={fullDateLabel} style={{ fontSize: 10, fontWeight: 'bold', color: '#1E1B4B', marginLeft: 4 }} />
-          </FlexWidget>
-        </FlexWidget>
-
-        {/* Hero Row: Title + Large Companion Bust */}
-        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent', marginTop: 4 }}>
-          <FlexWidget style={{ flexDirection: 'column', flex: 1 }}>
-            <TextWidget text="My Study Plan" style={{ fontSize: 21, fontWeight: 'bold', color: '#1E1B4B' }} />
-            <TextWidget text="Stay on track, you've got this!" style={{ fontSize: 11, color: '#475569', marginTop: 2 }} />
-          </FlexWidget>
-          <ImageWidget image={companion.point} imageWidth={bustSize} imageHeight={bustSize} />
-        </FlexWidget>
-
-        {/* 7-Day Selector Strip with Date Numbers (Large Widget) */}
-        {size === 'large' && (
           <FlexWidget
             style={{
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              width: 'match_parent',
-              marginTop: 4,
-              marginBottom: 4,
+              backgroundColor: palette.surfaceCoral,
+              borderRadius: WIDGET_RADII.pill,
+              paddingHorizontal: 12,
+              paddingVertical: 5,
+              width: 'wrap_content',
             }}
           >
-            {DAYS.map((d, idx) => {
-              const isToday = d === activeDayUpper;
-              const dateNum = weekDayNumbers?.[idx];
-              return (
-                <FlexWidget
-                  key={d}
-                  style={{
-                    backgroundColor: isToday ? '#6D28D9' : '#FFFFFF',
-                    borderRadius: 12,
-                    paddingHorizontal: 6,
-                    paddingVertical: 5,
-                    alignItems: 'center',
-                    flexDirection: 'column',
-                  }}
-                >
-                  <TextWidget
-                    text={d}
-                    style={{ fontSize: 8.5, fontWeight: 'bold', color: isToday ? '#E9D5FF' : '#64748B' }}
-                  />
-                  {dateNum !== undefined && (
-                    <TextWidget
-                      text={String(dateNum)}
-                      style={{ fontSize: 11, fontWeight: 'bold', color: isToday ? '#FFFFFF' : '#1E1B4B', marginTop: 1 }}
-                    />
-                  )}
-                </FlexWidget>
-              );
-            })}
+            <TextWidget
+              text="Create study plan →"
+              style={{ fontSize: 11.5, fontWeight: '700', color: palette.deepCoral }}
+            />
           </FlexWidget>
-        )}
+        </WidgetShell>
+      );
+    }
 
-        {/* Scheduled Subjects & Topics */}
-        <FlexWidget style={{ flexDirection: 'column', width: 'match_parent', marginTop: 4 }}>
-          {visibleSlots.length === 0 ? (
-            <FlexWidget style={{ backgroundColor: '#FFFFFF', borderRadius: 14, padding: 11, width: 'match_parent' }}>
+    const chip = primarySlot ? getSubjectAccent(primarySlot.subjectName, mode) : null;
+    const allDone = data.totalToday > 0 && data.completedToday === data.totalToday;
+    const summaryLabel = allDone
+      ? `All ${data.totalToday} completed`
+      : `${data.completedToday} of ${data.totalToday} completed`;
+
+    return (
+      <WidgetShell
+        palette={palette}
+        clickUri={`learnymol://timetable?day=${encodeURIComponent(data.selectedDay)}`}
+        accessibilityLabel="My Study Plan"
+      >
+        <WidgetHeaderRow icon="calendar" label="My Study Plan" rightText={`${data.dateHeader} · ${summaryLabel}`} palette={palette} />
+
+        {primarySlot && chip ? (
+          <FlexWidget
+            clickAction="OPEN_URI"
+            clickActionData={{ uri: buildSessionDeepLink(primarySlot) }}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              backgroundColor: palette.surface,
+              borderRadius: WIDGET_RADII.row,
+              borderWidth: 1,
+              borderColor: primarySlot.isNow ? palette.coral : palette.border,
+              paddingHorizontal: 11,
+              paddingVertical: 9,
+              width: 'match_parent',
+            }}
+          >
+            <FlexWidget
+              style={{
+                backgroundColor: chip.bg,
+                borderRadius: WIDGET_RADII.badge,
+                paddingHorizontal: 7,
+                paddingVertical: 4,
+                marginRight: 10,
+              }}
+            >
+              <TextWidget text={chip.code} style={{ fontSize: 10, fontWeight: '700', color: chip.fg }} />
+            </FlexWidget>
+
+            <FlexWidget style={{ flex: 1, flexDirection: 'column' }}>
               <TextWidget
-                text={`No topics scheduled for ${dayLabel}. Tap to generate your AI Study Timetable.`}
-                style={{ fontSize: 11.5, color: WIDGET_COLORS.textSecondary }}
+                text={primarySlot.subjectName}
+                maxLines={1}
+                style={{ fontSize: 13.5, fontWeight: '700', color: palette.text }}
+              />
+              <TextWidget
+                text={primarySlot.topic}
+                maxLines={1}
+                style={{ fontSize: 11, color: palette.textSecondary, marginTop: 1 }}
               />
             </FlexWidget>
-          ) : (
-            visibleSlots.map((slot) => {
-              const isNow = slot.id === activeSlotId;
-              const badge = getSubjectCode(slot.subjectName);
-              return (
+
+            <FlexWidget style={{ flexDirection: 'column', alignItems: 'flex-end', marginLeft: 8 }}>
+              <TextWidget
+                text={primarySlot.isNow ? 'NOW' : allDone ? 'DONE' : 'NEXT'}
+                style={{
+                  fontSize: 9.5,
+                  fontWeight: '700',
+                  color: primarySlot.isNow ? palette.coral : palette.sage,
+                }}
+              />
+              <TextWidget
+                text={primarySlot.timeRange}
+                style={{ fontSize: 10.5, fontWeight: '600', color: palette.textSecondary, marginTop: 1 }}
+              />
+            </FlexWidget>
+          </FlexWidget>
+        ) : null}
+
+        <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
+          <TextWidget
+            text={
+              data.totalToday > 1
+                ? `+${data.totalToday - 1} more scheduled today`
+                : allDone
+                  ? "Today's sessions complete"
+                  : 'Tap session to start studying'
+            }
+            maxLines={1}
+            style={{ fontSize: 10.5, color: palette.textSecondary }}
+          />
+          <TextWidget
+            text="Full timetable →"
+            style={{ fontSize: 11, fontWeight: '700', color: palette.coral }}
+          />
+        </FlexWidget>
+      </WidgetShell>
+    );
+  }
+
+  // 3. LARGE (~4x3) & EXPANDED (~4x4+) LAYOUTS
+  const maxRows = sizeClass === 'expanded' ? 5 : 3;
+  const visibleRows = data.sessions.slice(0, maxRows);
+  const dayPct = data.totalToday > 0 ? Math.round((data.completedToday / data.totalToday) * 100) : 0;
+
+  return (
+    <WidgetShell
+      palette={palette}
+      sizePad="large"
+      justify="flex-start"
+      clickUri={`learnymol://timetable?day=${encodeURIComponent(data.selectedDay)}`}
+      accessibilityLabel="My Study Plan Timetable"
+    >
+      {/* Top Header */}
+      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
+        <FlexWidget style={{ flexDirection: 'column' }}>
+          <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <WidgetVectorIcon name="calendar" size={13} color={palette.coral} />
+            <TextWidget
+              text="MY STUDY PLAN"
+              style={{
+                fontSize: WIDGET_TYPE.eyebrow,
+                fontWeight: '700',
+                letterSpacing: 0.6,
+                color: palette.textSecondary,
+                marginLeft: 5,
+              }}
+            />
+          </FlexWidget>
+          <TextWidget
+            text={
+              data.selectedDay === data.todayShort
+                ? `Today · ${data.fullDayName}`
+                : `${data.fullDayName}'s Schedule`
+            }
+            style={{ fontSize: WIDGET_TYPE.title, fontWeight: '700', color: palette.text, marginTop: 2 }}
+          />
+        </FlexWidget>
+
+        <FlexWidget
+          style={{
+            backgroundColor:
+              data.totalToday > 0 && data.completedToday === data.totalToday
+                ? palette.surfaceSage
+                : palette.surfaceNeutral,
+            borderRadius: WIDGET_RADII.pill,
+            paddingHorizontal: 10,
+            paddingVertical: 4,
+          }}
+        >
+          <TextWidget
+            text={
+              data.totalToday === 0
+                ? data.dateHeader
+                : `${data.completedToday}/${data.totalToday} done`
+            }
+            style={{
+              fontSize: 10.5,
+              fontWeight: '700',
+              color:
+                data.totalToday > 0 && data.completedToday === data.totalToday
+                  ? palette.sage
+                  : palette.textSecondary,
+            }}
+          />
+        </FlexWidget>
+      </FlexWidget>
+
+      {/* Compact, functional 7-day selector strip (not oversized date boxes) */}
+      <FlexWidget
+        style={{
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          width: 'match_parent',
+          backgroundColor: palette.surfaceNeutral,
+          borderRadius: 10,
+          padding: 3,
+          marginTop: 8,
+          marginBottom: 8,
+        }}
+      >
+        {ORDERED_DAYS.map((d: DayShort) => {
+          const isSelected = d === data.selectedDay;
+          const hasAny = data.weekHasAnySessions[d];
+          return (
+            <FlexWidget
+              key={d}
+              clickAction="SELECT_TIMETABLE_DAY"
+              clickActionData={{ day: d }}
+              accessibilityLabel={`View ${d} schedule`}
+              style={{
+                flex: 1,
+                backgroundColor: isSelected ? palette.surface : undefined,
+                borderRadius: 7,
+                paddingVertical: 4,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <TextWidget
+                text={d.slice(0, 3)}
+                style={{
+                  fontSize: 10,
+                  fontWeight: isSelected ? '700' : '600',
+                  color: isSelected
+                    ? palette.coral
+                    : hasAny
+                      ? palette.text
+                      : palette.textMuted,
+                }}
+              />
+            </FlexWidget>
+          );
+        })}
+      </FlexWidget>
+
+      {/* Expanded progress strip */}
+      {sizeClass === 'expanded' && data.totalToday > 0 && (
+        <FlexWidget style={{ flexDirection: 'column', width: 'match_parent', marginBottom: 8 }}>
+          <WidgetLinearProgress
+            percent={dayPct}
+            width={w - 32}
+            height={6}
+            trackColor={palette.track}
+            fillColor={dayPct === 100 ? palette.sage : palette.coral}
+          />
+        </FlexWidget>
+      )}
+
+      {/* Session List or Meaningful Empty State */}
+      {visibleRows.length === 0 ? (
+        <FlexWidget
+          clickAction="OPEN_URI"
+          clickActionData={{ uri: 'learnymol://timetable?action=create' }}
+          style={{
+            flex: 1,
+            width: 'match_parent',
+            backgroundColor: palette.surface,
+            borderRadius: WIDGET_RADII.row,
+            borderWidth: 1,
+            borderColor: palette.border,
+            padding: 14,
+            flexDirection: 'column',
+            justifyContent: 'center',
+          }}
+        >
+          <TextWidget
+            text="Your day is clear."
+            style={{ fontSize: 14, fontWeight: '700', color: palette.text }}
+          />
+          <TextWidget
+            text="Create a study plan and organize your next learning session."
+            maxLines={2}
+            style={{ fontSize: 11.5, color: palette.textSecondary, marginTop: 3 }}
+          />
+          <FlexWidget
+            style={{
+              backgroundColor: palette.coral,
+              borderRadius: WIDGET_RADII.pill,
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              marginTop: 10,
+              width: 'wrap_content',
+            }}
+          >
+            <TextWidget
+              text="Create study plan →"
+              style={{ fontSize: 11, fontWeight: '700', color: palette.onAccent }}
+            />
+          </FlexWidget>
+        </FlexWidget>
+      ) : (
+        <FlexWidget style={{ flex: 1, flexDirection: 'column', width: 'match_parent' }}>
+          {visibleRows.map((slot) => {
+            const chip = getSubjectAccent(slot.subjectName, mode);
+            const highlight = slot.isNow || slot.isNext;
+            return (
+              <FlexWidget
+                key={slot.id}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  backgroundColor: slot.isNow ? palette.surfaceCoral : palette.surface,
+                  borderRadius: WIDGET_RADII.row,
+                  borderWidth: 1,
+                  borderColor: highlight ? palette.coral : palette.border,
+                  paddingHorizontal: 10,
+                  paddingVertical: 7,
+                  marginBottom: 6,
+                  width: 'match_parent',
+                }}
+              >
+                {/* Interactive completion toggle */}
                 <FlexWidget
-                  key={slot.id}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    backgroundColor: '#FFFFFF',
-                    borderRadius: 14,
-                    paddingHorizontal: 10,
-                    paddingVertical: 7,
-                    marginBottom: 5,
-                    width: 'match_parent',
-                    borderWidth: isNow ? 1.5 : 0,
-                    borderColor: isNow ? '#6D28D9' : '#E2E8F0',
-                  }}
+                  clickAction="TOGGLE_TIMETABLE_SLOT"
+                  clickActionData={{ slotId: slot.id }}
+                  accessibilityLabel={
+                    slot.completed
+                      ? `Mark ${slot.subjectName} incomplete`
+                      : `Mark ${slot.subjectName} complete`
+                  }
+                  style={{ paddingRight: 8, paddingVertical: 2 }}
+                >
+                  <WidgetVectorIcon
+                    name={slot.completed ? 'checkDone' : 'checkOpen'}
+                    size={19}
+                    color={slot.completed ? palette.sage : palette.textMuted}
+                  />
+                </FlexWidget>
+
+                {/* Tapping subject/topic opens lesson or subject page */}
+                <FlexWidget
+                  clickAction="OPEN_URI"
+                  clickActionData={{ uri: buildSessionDeepLink(slot) }}
+                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}
                 >
                   <FlexWidget
                     style={{
-                      backgroundColor: badge.bg,
-                      borderRadius: 9,
-                      width: 30,
-                      height: 30,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      marginRight: 9,
+                      backgroundColor: chip.bg,
+                      borderRadius: 6,
+                      paddingHorizontal: 6,
+                      paddingVertical: 3,
+                      marginRight: 8,
                     }}
                   >
-                    <TextWidget text={badge.code} style={{ fontSize: 9, fontWeight: 'bold', color: badge.color }} />
+                    <TextWidget text={chip.code} style={{ fontSize: 9.5, fontWeight: '700', color: chip.fg }} />
                   </FlexWidget>
+
                   <FlexWidget style={{ flex: 1, flexDirection: 'column' }}>
                     <TextWidget
                       text={slot.subjectName}
                       maxLines={1}
-                      style={{ fontSize: 12, fontWeight: 'bold', color: '#1E1B4B' }}
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: '700',
+                        color: slot.completed ? palette.textSecondary : palette.text,
+                      }}
                     />
                     <TextWidget
                       text={slot.topic}
                       maxLines={1}
-                      style={{ fontSize: 10, color: '#64748B' }}
+                      style={{ fontSize: 10.5, color: palette.textSecondary }}
                     />
                   </FlexWidget>
-                  <TextWidget
-                    text={slot.timeRange}
-                    style={{ fontSize: 9.5, fontWeight: 'bold', color: '#334155', marginRight: 7 }}
-                  />
-                  {slot.completed ? (
+                </FlexWidget>
+
+                <FlexWidget style={{ flexDirection: 'column', alignItems: 'flex-end', marginLeft: 6 }}>
+                  {slot.isNow ? (
                     <FlexWidget
                       style={{
-                        width: 22,
-                        height: 22,
-                        borderRadius: 11,
-                        backgroundColor: '#22C55E',
-                        alignItems: 'center',
-                        justifyContent: 'center',
+                        backgroundColor: palette.coral,
+                        borderRadius: WIDGET_RADII.pill,
+                        paddingHorizontal: 7,
+                        paddingVertical: 2,
                       }}
                     >
-                      <TextWidget text="✓" style={{ fontSize: 12, fontWeight: 'bold', color: '#FFFFFF' }} />
-                    </FlexWidget>
-                  ) : isNow ? (
-                    <FlexWidget style={{ backgroundColor: '#6D28D9', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 }}>
-                      <TextWidget text="Now" style={{ fontSize: 9.5, fontWeight: 'bold', color: '#FFFFFF' }} />
+                      <TextWidget text="Now" style={{ fontSize: 9.5, fontWeight: '700', color: palette.onAccent }} />
                     </FlexWidget>
                   ) : (
-                    <FlexWidget
+                    <TextWidget
+                      text={slot.timeRange}
                       style={{
-                        width: 22,
-                        height: 22,
-                        borderRadius: 11,
-                        backgroundColor: '#EDE9FE',
-                        alignItems: 'center',
-                        justifyContent: 'center',
+                        fontSize: 10,
+                        fontWeight: slot.isNext ? '700' : '600',
+                        color: slot.isNext ? palette.coral : palette.textMuted,
                       }}
-                    >
-                      <TextWidget text="◷" style={{ fontSize: 11, fontWeight: 'bold', color: '#6D28D9' }} />
-                    </FlexWidget>
+                    />
                   )}
                 </FlexWidget>
-              );
-            })
-          )}
+              </FlexWidget>
+            );
+          })}
         </FlexWidget>
+      )}
 
-        <TextWidget
-          text={hasActive ? 'Study time now · View full timetable →' : 'View full timetable →'}
-          style={{ fontSize: 10.5, fontWeight: 'bold', color: '#6D28D9' }}
-        />
+      {/* Footer */}
+      <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent', marginTop: 2 }}>
+        <FlexWidget style={{ flex: 1, marginRight: 8 }}>
+          <TextWidget
+            text={
+              data.sessions.length > visibleRows.length
+                ? `+${data.sessions.length - visibleRows.length} more · Open timetable`
+                : data.nextSession
+                  ? `Next: ${data.nextSession.subjectName} (${data.nextSession.timeRange})`
+                  : 'Open full timetable'
+            }
+            maxLines={1}
+            style={{ fontSize: 10.5, fontWeight: '600', color: palette.textSecondary }}
+          />
+        </FlexWidget>
+        <TextWidget text="Timetable →" style={{ fontSize: 11, fontWeight: '700', color: palette.coral }} />
       </FlexWidget>
-    </OverlapWidget>
+      <WidgetOfflineCaption isOffline={isOffline} lastUpdatedLabel={lastUpdatedLabel} palette={palette} />
+    </WidgetShell>
   );
 }

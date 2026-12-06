@@ -47,6 +47,7 @@ export default function AuthScreen() {
     if (cloud) {
       updateProfile({
         ...cloud,
+        isSignedOut: false,
         email: user.email || cloud.email || profile.email,
         displayName: cloud.displayName || user.displayName || profile.displayName,
       });
@@ -58,7 +59,7 @@ export default function AuthScreen() {
       }
     } else {
       const nextName = user.displayName || displayName.trim() || profile.displayName;
-      updateProfile({ email: user.email, displayName: nextName });
+      updateProfile({ email: user.email, displayName: nextName, isSignedOut: false });
       await syncProfileToCloud({ ...profile, email: user.email, displayName: nextName });
     }
   };
@@ -171,6 +172,7 @@ export default function AuthScreen() {
   const handleSignOut = async () => {
     await signOutAccount();
     setAuthUser(null);
+    updateProfile({ isSignedOut: true });
     setStatusMsg({ text: 'Signed out. You can continue as a Guest anytime.', type: 'info' });
   };
 
@@ -441,7 +443,10 @@ export default function AuthScreen() {
 
               {/* Continue as Guest */}
               <AnimatedPressable
-                onPress={() => router.replace('/(tabs)' as never)}
+                onPress={() => {
+                  updateProfile({ isSignedOut: false });
+                  router.replace('/(tabs)' as never);
+                }}
                 style={[styles.guestBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
               >
                 <Text style={{ fontSize: 14, fontWeight: '800', color: colors.textSecondary }}>

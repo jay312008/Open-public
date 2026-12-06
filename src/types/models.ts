@@ -35,6 +35,9 @@ export interface StudentProfile {
     activeTeacherId: string;
     acknowledgedWarnings: string[];
   };
+  studiedDates?: string[]; // Local YYYY-MM-DD dates with qualifying study activity
+  lastStudiedDate?: string; // Most recent local YYYY-MM-DD qualifying study date
+  isSignedOut?: boolean;
   onboardingComplete: boolean;
 }
 

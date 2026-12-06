@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
@@ -15,6 +15,10 @@ import { EssayGradeResult, generateQuizQuestions, gradeEssayAnswerAPI } from '@/
 import { buildQuizResultFeedback, getAnswerReaction } from '@/services/quiz/QuizReactionEngine';
 import { playSound } from '@/services/sound/SoundManager';
 import { OfficialWeeklyQuizCard } from '@/components/quiz/OfficialWeeklyQuizCard';
+import {
+  getOrAssignDailyChallenge,
+  updateDailyChallengeState,
+} from '@/widgets/widgetDataService';
 
 const SAVED_QUIZZES_KEY = 'learnymol_saved_quizzes_v1';
 
@@ -48,8 +52,20 @@ interface SavedQuizPack {
 export default function QuizGeneratorScreen() {
   const { colors } = useTheme();
   const router = useRouter();
-  const { profile, learningMemory, updateLearningMemory, recordQuizCompletion, logStudyActivity, createPost } = useApp();
+  const params = useLocalSearchParams<{ dailyChallenge?: string; review?: string }>();
+  const {
+    profile,
+    subjects,
+    timetableSlots,
+    learningMemory,
+    updateLearningMemory,
+    recordQuizCompletion,
+    logStudyActivity,
+    createPost,
+  } = useApp();
   const companion = getCompanionById(profile.companionId);
+  const dailyHandledRef = useRef(false);
+  const activeDailyPackIdRef = useRef<string | null>(null);
 
   const [quizCategory, setQuizCategory] = useState<QuizCategory>('private');
   const [viewMode, setViewMode] = useState<QuizViewMode>('setup');
@@ -79,10 +95,102 @@ export default function QuizGeneratorScreen() {
   useEffect(() => {
     AsyncStorage.getItem(SAVED_QUIZZES_KEY)
       .then((raw) => {
-        if (raw) setSavedQuizzes(JSON.parse(raw));
+        const parsedList: SavedQuizPack[] = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(parsedList)) setSavedQuizzes(parsedList);
+
+        if (params.dailyChallenge === '1' && !dailyHandledRef.current) {
+          dailyHandledRef.current = true;
+          void (async () => {
+            const dc = await getOrAssignDailyChallenge({
+              profile,
+              timetableSlots,
+              subjects,
+              weakTopics: learningMemory.weakTopics,
+            });
+            setSubject(dc.subjectName);
+            setTopic(dc.topicName);
+            setLevel(dc.academicLevel);
+            setDifficulty(dc.difficulty);
+            setFormat('MCQ');
+            setCount(dc.questionCount);
+
+            const existingPack = dc.quizPackId
+              ? parsedList.find((p) => p.id === dc.quizPackId)
+              : undefined;
+
+            // Already completed today -> show completed results & review answers (never generate duplicate!)
+            if (dc.status === 'completed' && existingPack) {
+              activeDailyPackIdRef.current = existingPack.id;
+              setActiveQuiz(existingPack);
+              const pct = dc.scorePct ?? existingPack.lastScore ?? 0;
+              setFinalScorePct(pct);
+              setCorrectCount(Math.round((pct / 100) * existingPack.questions.length));
+              const reviewMap: Record<string, number> = {};
+              existingPack.questions.forEach((q) => {
+                reviewMap[q.id] = q.correctIndex;
+              });
+              setMcqAnswers(reviewMap);
+              setViewMode('results');
+              return;
+            }
+
+            // Already assigned & generated today -> resume existing pack
+            if (existingPack) {
+              activeDailyPackIdRef.current = existingPack.id;
+              setActiveQuiz(existingPack);
+              setMcqAnswers({});
+              setViewMode('taking');
+              return;
+            }
+
+            // Generate today's assigned Daily Challenge once
+            setLoading(true);
+            try {
+              const res = await generateQuizQuestions({
+                subject: `${dc.academicLevel} ${dc.subjectName}`,
+                topic: dc.topicName,
+                count: dc.questionCount,
+                difficulty: dc.difficulty,
+              });
+              const packId = `daily-${dc.dateKey}`;
+              const pack: SavedQuizPack = {
+                id: packId,
+                subject: dc.subjectName,
+                topic: dc.topicName,
+                level: dc.academicLevel,
+                format: 'MCQ',
+                difficulty: dc.difficulty,
+                count: res.data.length,
+                createdAt: new Date().toLocaleDateString(),
+                questions: res.data,
+              };
+              activeDailyPackIdRef.current = packId;
+              const nextSaved = [pack, ...parsedList.filter((p) => p.id !== packId)].slice(0, 30);
+              setSavedQuizzes(nextSaved);
+              await AsyncStorage.setItem(SAVED_QUIZZES_KEY, JSON.stringify(nextSaved));
+              await updateDailyChallengeState({ status: 'in_progress', quizPackId: packId });
+              if (Platform.OS === 'android') {
+                try {
+                  const { scheduleAndroidWidgetRefresh } = require('@/widgets/widget-task-handler');
+                  scheduleAndroidWidgetRefresh();
+                } catch {}
+              }
+              setActiveQuiz(pack);
+              setSecondsLeft(dc.estimatedMinutes * 60);
+              setTimedExam(true);
+              playSound('quiz_start');
+              setViewMode('taking');
+            } catch {
+              // Fall back cleanly to prefilled setup screen if offline
+            } finally {
+              setLoading(false);
+            }
+          })();
+        }
       })
       .catch(() => {});
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.dailyChallenge]);
 
   const persistQuizzes = (next: SavedQuizPack[]) => {
     setSavedQuizzes(next);
@@ -175,6 +283,24 @@ export default function QuizGeneratorScreen() {
     flagWeakTopicIfNeeded(pct, `${activeQuiz.subject}: ${activeQuiz.topic}`);
     recordQuizCompletion(`${activeQuiz.topic}-${Date.now()}`, pct, `${activeQuiz.subject}: ${activeQuiz.topic}`);
     persistQuizzes(savedQuizzes.map((sq) => (sq.id === activeQuiz.id ? { ...sq, lastScore: pct } : sq)));
+
+    if (activeQuiz.id.startsWith('daily-') || activeDailyPackIdRef.current === activeQuiz.id) {
+      const finishedTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      void updateDailyChallengeState({
+        status: 'completed',
+        scorePct: pct,
+        completedAtLabel: finishedTime,
+        quizPackId: activeQuiz.id,
+      }).then(() => {
+        if (Platform.OS === 'android') {
+          try {
+            const { scheduleAndroidWidgetRefresh } = require('@/widgets/widget-task-handler');
+            scheduleAndroidWidgetRefresh();
+          } catch {}
+        }
+      });
+    }
+
     setViewMode('results');
   };
 

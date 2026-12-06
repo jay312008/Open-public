@@ -1,11 +1,12 @@
 /**
- * Native Android Widget Gallery & Setup Guide
+ * Learnly Home-Screen Widgets Gallery & Live Preview
  * ------------------------------------------------------------
- * Introduces all 6 native Android Home Screen Widgets with
- * Compact / Medium / Large size previews, Study Timetable preselected
- * as the Primary widget, and honest Android widget pinning instructions.
+ * Synchronized in-app showcase of all 6 redesigned Android Home-Screen
+ * widgets across Small (2x2), Medium (4x2), Large (4x3), and Expanded
+ * (4x4) sizes, using the exact same shared data calculations, design
+ * tokens, Light/Dark palettes, and lightweight animations.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Image, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,133 +16,171 @@ import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
-import { MOLLY_WIDGET_POSES, WIDGET_COLORS } from '@/widgets/widgetTheme';
+import {
+  computeExamPrepWidgetData,
+  computeMollyWidgetData,
+  computeProgressWidgetData,
+  computeStreakWidgetData,
+  computeStudyPlanWidgetData,
+  DayShort,
+  getOrAssignDailyChallenge,
+  ORDERED_DAYS,
+  StoredDailyChallenge,
+} from '@/widgets/widgetDataService';
+import {
+  getSubjectAccent,
+  getWidgetPalette,
+  MOLLY_WIDGET_POSES,
+  WidgetSizeClass,
+  WidgetThemeMode,
+} from '@/widgets/widgetTheme';
+import {
+  AnimatedStreakFlame,
+  AnimatedTabularStat,
+  AnimatedWidgetProgressBar,
+} from '@/widgets/animations/WidgetMotion';
+import type { LearnlyWidgetName } from '@/widgets/widget-task-handler';
 
-type PreviewSize = 'Compact' | 'Medium' | 'Large';
-
-interface WidgetMeta {
-  id: string;
-  title: string;
-  desc: string;
-  recommendedSize: PreviewSize;
-  primary?: boolean;
-  accent: string;
-  bg: string;
-  pose: number;
-}
-
-const WIDGET_CATALOG: WidgetMeta[] = [
-  {
-    id: 'StudyTimetable',
-    title: 'My Study Plan (Timetable)',
-    desc: "Primary widget: 7-day weekly planner showing today's subjects, topics & live STUDY NOW highlights.",
-    recommendedSize: 'Large',
-    primary: true,
-    accent: WIDGET_COLORS.coral,
-    bg: WIDGET_COLORS.bgCream,
-    pose: MOLLY_WIDGET_POSES.studying,
-  },
-  {
-    id: 'StudyStreak',
-    title: 'Study Streak',
-    desc: 'Warm streak counter with 7-day M-T-W-T-F-S-S activity rings and Molly celebrations.',
-    recommendedSize: 'Medium',
-    accent: WIDGET_COLORS.amber,
-    bg: WIDGET_COLORS.bgWarm,
-    pose: MOLLY_WIDGET_POSES.celebrating,
-  },
-  {
-    id: 'ExamCountdown',
-    title: 'Exam Countdown',
-    desc: 'Stage-aware countdown to your saved exam date with real revision progress.',
-    recommendedSize: 'Medium',
-    accent: WIDGET_COLORS.blue,
-    bg: WIDGET_COLORS.bgSky,
-    pose: MOLLY_WIDGET_POSES.encouraging,
-  },
-  {
-    id: 'MollyReminder',
-    title: 'Learn with Molly',
-    desc: '1-tap Home Screen shortcuts to Ask Molly AI and Molly Live Teaching.',
-    recommendedSize: 'Medium',
-    accent: WIDGET_COLORS.purple,
-    bg: WIDGET_COLORS.bgPurple,
-    pose: MOLLY_WIDGET_POSES.happy,
-  },
-  {
-    id: 'DailyChallenge',
-    title: 'Daily Challenge',
-    desc: 'Daily subject challenge card to test exam readiness without spoiling answers.',
-    recommendedSize: 'Medium',
-    accent: WIDGET_COLORS.mint,
-    bg: WIDGET_COLORS.bgMint,
-    pose: MOLLY_WIDGET_POSES.thinking,
-  },
-  {
-    id: 'LearningProgress',
-    title: 'Learning Progress',
-    desc: 'Topic completion counts and revision alerts across your active subjects.',
-    recommendedSize: 'Medium',
-    accent: WIDGET_COLORS.purple,
-    bg: WIDGET_COLORS.surface,
-    pose: MOLLY_WIDGET_POSES.studying,
-  },
+const SIZE_TABS: { id: WidgetSizeClass; label: string; grid: string }[] = [
+  { id: 'small', label: 'Small', grid: '2×2' },
+  { id: 'medium', label: 'Medium', grid: '4×2' },
+  { id: 'large', label: 'Large', grid: '4×3' },
+  { id: 'expanded', label: 'Expanded', grid: '4×4' },
 ];
 
 export default function WidgetsGalleryScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const router = useRouter();
-  const { profile, timetableSlots } = useApp();
+  const {
+    profile,
+    subjects,
+    timetableSlots,
+    journeyPlan,
+    completedLessonIds,
+    quizzesCompleted,
+    quizHistory,
+    activityLog,
+    learningMemory,
+    conversations,
+    toggleTimetableSlot,
+  } = useApp();
 
-  const [sizeMode, setSizeMode] = useState<PreviewSize>('Large');
-  const [selected, setSelected] = useState<string[]>(['StudyTimetable', 'StudyStreak', 'MollyReminder']);
+  const [sizeClass, setSizeClass] = useState<WidgetSizeClass>('large');
+  const [previewTheme, setPreviewTheme] = useState<WidgetThemeMode>(isDark ? 'dark' : 'light');
+  const [selectedDay, setSelectedDay] = useState<DayShort | undefined>(undefined);
+  const [dailyChallenge, setDailyChallenge] = useState<StoredDailyChallenge | null>(null);
 
-  const toggleWidget = (id: string) => {
-    if (id === 'StudyTimetable') return; // Primary widget stays preselected
-    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  };
+  useEffect(() => {
+    setPreviewTheme(isDark ? 'dark' : 'light');
+  }, [isDark]);
 
-  const handleAddSelected = () => {
-    const names = WIDGET_CATALOG.filter((w) => selected.includes(w.id))
-      .map((w) => `• ${w.title}`)
-      .join('\n');
+  useEffect(() => {
+    void getOrAssignDailyChallenge({
+      profile,
+      timetableSlots,
+      subjects,
+      weakTopics: learningMemory.weakTopics,
+    }).then(setDailyChallenge);
+  }, [profile, timetableSlots, subjects, learningMemory.weakTopics]);
 
-    if (Platform.OS === 'web') {
-      Alert.alert(
-        'Android Home Screen Widgets',
-        `Install the LearnyMol Android APK, then long-press your phone's Home Screen → Widgets → LearnyMol to place:\n\n${names}`
-      );
-      return;
+  const pal = getWidgetPalette(previewTheme);
+
+  const studyPlan = useMemo(
+    () => computeStudyPlanWidgetData(timetableSlots, subjects, new Date(), selectedDay),
+    [timetableSlots, subjects, selectedDay]
+  );
+  const examPrep = useMemo(
+    () => computeExamPrepWidgetData(journeyPlan, subjects, completedLessonIds, quizHistory),
+    [journeyPlan, subjects, completedLessonIds, quizHistory]
+  );
+  const streak = useMemo(() => computeStreakWidgetData(profile), [profile]);
+  const progress = useMemo(
+    () =>
+      computeProgressWidgetData({
+        profile,
+        subjects,
+        completedLessonIds,
+        quizzesCompleted,
+        quizHistory,
+        activityLog,
+      }),
+    [profile, subjects, completedLessonIds, quizzesCompleted, quizHistory, activityLog]
+  );
+  const molly = useMemo(
+    () =>
+      computeMollyWidgetData({
+        studyPlan,
+        weakTopics: learningMemory.weakTopics,
+        conversations,
+        subjects,
+        selectedSubjects: profile.selectedSubjects ?? [],
+      }),
+    [studyPlan, learningMemory.weakTopics, conversations, subjects, profile.selectedSubjects]
+  );
+
+  const handlePinWidget = async (widgetName: LearnlyWidgetName, title: string) => {
+    if (Platform.OS === 'android') {
+      try {
+        const { requestPinWidget, refreshAllAndroidWidgets } = require('react-native-android-widget');
+        void refreshAllAndroidWidgets;
+        const { scheduleAndroidWidgetRefresh } = require('@/widgets/widget-task-handler');
+        scheduleAndroidWidgetRefresh();
+        const accepted = await requestPinWidget({ widgetName });
+        if (accepted) return;
+      } catch {}
     }
 
     Alert.alert(
-      'Place Widgets on Your Home Screen',
-      `Your ${selected.length} selected LearnyMol widget(s) are ready in Android's Widget Picker:\n\n${names}\n\nTo pin them:\n1. Go to your phone's Home Screen\n2. Long-press an empty space → tap Widgets\n3. Scroll to LearnyMol and drag your widgets onto your Home Screen!`,
-      [{ text: 'Got It', onPress: () => router.back() }]
+      `Add "${title}" Widget`,
+      Platform.OS === 'android'
+        ? 'Long-press an empty area on your Android Home Screen → tap Widgets → select Learnly / LearnyMol → drag your preferred widget onto your Home Screen and resize freely.'
+        : 'Android Home-Screen Widgets are available in the Android app. Long-press your Android Home Screen → Widgets → Learnly to place and resize.',
+      [{ text: 'Got it' }]
     );
   };
+
+  const isSmall = sizeClass === 'small';
+  const cardWidthStyle = isSmall ? { width: '48.5%' as const } : { width: '100%' as const };
 
   return (
     <AppBackground>
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <BrandHeader showBack title="Home Screen Widgets" />
+        <BrandHeader showBack title="Home-Screen Widgets" />
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-          {/* Hero Header */}
-          <View style={styles.hero}>
-            <Text style={[styles.heading, { color: colors.text }]}>Learning goes wherever you go.</Text>
-            <Text style={[styles.sub, { color: colors.textSecondary }]}>
-              Add LearnyMol native widgets to your Android Home Screen and stay connected to your study plan.
-            </Text>
+          {/* Intro + Theme Switcher */}
+          <View style={styles.topBar}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.heading, { color: colors.text }]}>Android Widget System</Text>
+              <Text style={[styles.sub, { color: colors.textSecondary }]}>
+                Live, resizable widgets connected directly to your study schedule, exams, streak, and progress.
+              </Text>
+            </View>
+            <AnimatedPressable
+              onPress={() => setPreviewTheme((m) => (m === 'light' ? 'dark' : 'light'))}
+              style={[
+                styles.themeBtn,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Ionicons
+                name={previewTheme === 'dark' ? 'moon' : 'sunny-outline'}
+                size={16}
+                color={colors.coral}
+              />
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>
+                {previewTheme === 'dark' ? 'Dark' : 'Light'}
+              </Text>
+            </AnimatedPressable>
           </View>
 
-          {/* Size Preview Selector */}
-          <View style={styles.sizeRow}>
-            {(['Compact', 'Medium', 'Large'] as const).map((sz) => {
-              const active = sizeMode === sz;
+          {/* 4 Size Class Tabs */}
+          <View style={styles.sizeTabs}>
+            {SIZE_TABS.map((t) => {
+              const active = sizeClass === t.id;
               return (
                 <AnimatedPressable
-                  key={sz}
-                  onPress={() => setSizeMode(sz)}
+                  key={t.id}
+                  onPress={() => setSizeClass(t.id)}
                   style={[
                     styles.sizePill,
                     {
@@ -150,144 +189,751 @@ export default function WidgetsGalleryScreen() {
                     },
                   ]}
                 >
-                  <Text style={{ color: active ? '#FFFFFF' : colors.text, fontWeight: '800', fontSize: 12.5 }}>
-                    {sz}
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: active ? '#FFF' : colors.text }}>
+                    {t.label}
+                  </Text>
+                  <Text
+                    style={{
+                      fontSize: 10,
+                      fontWeight: '600',
+                      color: active ? 'rgba(255,255,255,0.85)' : colors.textMuted,
+                    }}
+                  >
+                    {t.grid}
                   </Text>
                 </AnimatedPressable>
               );
             })}
           </View>
 
-          {/* Live Widget Cards */}
-          {WIDGET_CATALOG.map((w) => {
-            const isPicked = selected.includes(w.id);
-            return (
-              <AnimatedPressable
-                key={w.id}
-                onPress={() => toggleWidget(w.id)}
-                style={[
-                  styles.widgetCard,
-                  {
-                    backgroundColor: w.bg,
-                    borderColor: isPicked ? w.accent : colors.border,
-                    borderWidth: isPicked ? 2 : 1,
-                  },
-                ]}
-              >
-                <View style={styles.cardTop}>
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <Text style={{ color: w.accent, fontSize: 11, fontWeight: '900' }}>
-                        {w.primary ? 'PRIMARY · RECOMMENDED' : `RECOMMENDED: ${w.recommendedSize.toUpperCase()}`}
+          {/* Synchronized Widget Previews */}
+          <View style={[styles.gridWrap, isSmall && styles.gridWrapSmall]}>
+            {/* 1. MY STUDY PLAN */}
+            <View style={[styles.previewBlock, cardWidthStyle]}>
+              <View style={[styles.wCard, { backgroundColor: pal.bg, borderColor: pal.border }]}>
+                {isSmall ? (
+                  <AnimatedPressable onPress={() => router.push('/timetable' as never)} style={{ gap: 8 }}>
+                    <View style={styles.rowBetween}>
+                      <Text style={{ fontSize: 10.5, fontWeight: '700', color: pal.textSecondary }}>
+                        {studyPlan.dateHeader}
                       </Text>
+                      <Ionicons name="calendar-outline" size={14} color={pal.coral} />
                     </View>
-                    <Text style={{ color: '#0F172A', fontSize: 16, fontWeight: '900', marginTop: 2 }}>{w.title}</Text>
-                  </View>
-                  <Image source={w.pose} style={{ width: 44, height: 44 }} resizeMode="contain" />
-                </View>
-
-                <Text style={{ color: '#475569', fontSize: 12.5, lineHeight: 18 }}>{w.desc}</Text>
-
-                {/* Size-aware Mini Preview Strip */}
-                {w.id === 'StudyTimetable' && sizeMode === 'Large' && (
-                  <View style={styles.dayStrip}>
-                    {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map((d, i) => (
-                      <View
-                        key={d}
-                        style={[
-                          styles.dayPill,
-                          { backgroundColor: i === 0 ? WIDGET_COLORS.coral : '#F1F5F9' },
-                        ]}
-                      >
-                        <Text style={{ color: i === 0 ? '#FFFFFF' : '#475569', fontSize: 9.5, fontWeight: '900' }}>
-                          {d}
+                    {studyPlan.nextSession ? (
+                      <View>
+                        <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: '700', color: pal.text }}>
+                          {studyPlan.nextSession.subjectName}
+                        </Text>
+                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: pal.sage, marginTop: 2 }}>
+                          {studyPlan.nextSession.timeRange}
                         </Text>
                       </View>
-                    ))}
+                    ) : (
+                      <View>
+                        <Text style={{ fontSize: 14, fontWeight: '700', color: pal.text }}>Day is clear</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: pal.coral, marginTop: 2 }}>
+                          Plan session →
+                        </Text>
+                      </View>
+                    )}
+                  </AnimatedPressable>
+                ) : (
+                  <View style={{ gap: 10 }}>
+                    <View style={styles.rowBetween}>
+                      <Text style={[styles.eyebrow, { color: pal.textSecondary }]}>MY STUDY PLAN</Text>
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: pal.textMuted }}>
+                        {studyPlan.totalToday > 0
+                          ? `${studyPlan.completedToday}/${studyPlan.totalToday} done`
+                          : studyPlan.dateHeader}
+                      </Text>
+                    </View>
+
+                    {(sizeClass === 'large' || sizeClass === 'expanded') && (
+                      <View style={[styles.daySelector, { backgroundColor: pal.surfaceNeutral }]}>
+                        {ORDERED_DAYS.map((d) => {
+                          const sel = d === studyPlan.selectedDay;
+                          return (
+                            <AnimatedPressable
+                              key={d}
+                              onPress={() => setSelectedDay(d)}
+                              style={[
+                                styles.dayChip,
+                                sel && { backgroundColor: pal.surface },
+                              ]}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: sel ? '800' : '600',
+                                  color: sel ? pal.coral : pal.textSecondary,
+                                }}
+                              >
+                                {d}
+                              </Text>
+                            </AnimatedPressable>
+                          );
+                        })}
+                      </View>
+                    )}
+
+                    {studyPlan.sessions.length === 0 ? (
+                      <AnimatedPressable
+                        onPress={() => router.push('/timetable?action=create' as never)}
+                        style={[styles.innerSurface, { backgroundColor: pal.surface, borderColor: pal.border }]}
+                      >
+                        <Text style={{ fontSize: 14, fontWeight: '700', color: pal.text }}>
+                          Your day is clear.
+                        </Text>
+                        <Text style={{ fontSize: 12, color: pal.textSecondary, marginTop: 2 }}>
+                          Create a study plan and organize your next learning session.
+                        </Text>
+                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: pal.coral, marginTop: 8 }}>
+                          Create study plan →
+                        </Text>
+                      </AnimatedPressable>
+                    ) : (
+                      studyPlan.sessions
+                        .slice(0, sizeClass === 'medium' ? 1 : sizeClass === 'large' ? 3 : 5)
+                        .map((slot) => {
+                          const chip = getSubjectAccent(slot.subjectName, previewTheme);
+                          return (
+                            <View
+                              key={slot.id}
+                              style={[
+                                styles.sessionRow,
+                                {
+                                  backgroundColor: slot.isNow ? pal.surfaceCoral : pal.surface,
+                                  borderColor: slot.isNow || slot.isNext ? pal.coral : pal.border,
+                                },
+                              ]}
+                            >
+                              <AnimatedPressable onPress={() => toggleTimetableSlot(slot.id)}>
+                                <Ionicons
+                                  name={slot.completed ? 'checkmark-circle' : 'ellipse-outline'}
+                                  size={20}
+                                  color={slot.completed ? pal.sage : pal.textMuted}
+                                />
+                              </AnimatedPressable>
+                              <View style={[styles.codeBadge, { backgroundColor: chip.bg }]}>
+                                <Text style={{ fontSize: 9.5, fontWeight: '800', color: chip.fg }}>
+                                  {chip.code}
+                                </Text>
+                              </View>
+                              <AnimatedPressable
+                                onPress={() =>
+                                  router.push(
+                                    (slot.lessonId
+                                      ? `/lesson/${slot.lessonId}`
+                                      : `/timetable?day=${slot.day}`) as never
+                                  )
+                                }
+                                style={{ flex: 1 }}
+                              >
+                                <Text numberOfLines={1} style={{ fontSize: 12.5, fontWeight: '700', color: pal.text }}>
+                                  {slot.subjectName}
+                                </Text>
+                                <Text numberOfLines={1} style={{ fontSize: 10.5, color: pal.textSecondary }}>
+                                  {slot.topic}
+                                </Text>
+                              </AnimatedPressable>
+                              <Text style={{ fontSize: 10.5, fontWeight: '600', color: pal.textMuted }}>
+                                {slot.timeRange}
+                              </Text>
+                            </View>
+                          );
+                        })
+                    )}
                   </View>
                 )}
+              </View>
+              <WidgetInstallCaption
+                title="My Study Plan"
+                onPin={() => handlePinWidget('StudyTimetable', 'My Study Plan')}
+                colors={colors}
+              />
+            </View>
 
-                {w.id === 'StudyTimetable' && (
-                  <View style={styles.previewSlot}>
-                    <Text style={{ color: '#0F172A', fontSize: 12, fontWeight: '800' }}>
-                      {timetableSlots[0]
-                        ? `${timetableSlots[0].subjectName}: ${timetableSlots[0].topic}`
-                        : 'Mathematics: Matrices & Determinants'}
-                    </Text>
-                    <Text style={{ color: WIDGET_COLORS.coral, fontSize: 11, fontWeight: '800' }}>
-                      {timetableSlots[0]?.timeRange || '18:00 – 19:30'}
-                    </Text>
-                  </View>
-                )}
+            {/* 2. STUDY STREAK */}
+            <View style={[styles.previewBlock, cardWidthStyle]}>
+              <View style={[styles.wCard, { backgroundColor: pal.bg, borderColor: pal.border }]}>
+                <AnimatedPressable onPress={() => router.push('/leaderboard')} style={{ gap: 10 }}>
+                  {isSmall ? (
+                    <View style={{ gap: 8 }}>
+                      <View style={styles.rowBetween}>
+                        <AnimatedStreakFlame
+                          streakDays={streak.currentStreak}
+                          maintainedToday={streak.maintainedToday}
+                          isMilestone={streak.isMilestoneDay}
+                          size={28}
+                        />
+                        <Text style={{ fontSize: 10, fontWeight: '700', color: pal.sage }}>
+                          {streak.daysStudiedThisWeek}/7
+                        </Text>
+                      </View>
+                      <View>
+                        <AnimatedTabularStat
+                          value={streak.currentStreak}
+                          style={{ fontSize: 24, fontWeight: '800', color: pal.text }}
+                        />
+                        <Text style={{ fontSize: 11, color: pal.textSecondary }}>day streak</Text>
+                      </View>
+                    </View>
+                  ) : (
+                    <>
+                      <View style={styles.rowBetween}>
+                        <Text style={[styles.eyebrow, { color: pal.textSecondary }]}>YOUR STUDY STREAK</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '600', color: pal.textMuted }}>
+                          {streak.daysStudiedThisWeek} of 7 days this week
+                        </Text>
+                      </View>
+                      <View style={styles.rowBetween}>
+                        <View style={{ flex: 1, paddingRight: 10 }}>
+                          <AnimatedTabularStat
+                            value={streak.currentStreak}
+                            suffix={streak.currentStreak === 1 ? ' day' : ' days'}
+                            style={{ fontSize: 24, fontWeight: '800', color: pal.text }}
+                          />
+                          <Text numberOfLines={2} style={{ fontSize: 11.5, color: pal.textSecondary, marginTop: 2 }}>
+                            {streak.motivationalMessage}
+                          </Text>
+                        </View>
+                        <AnimatedStreakFlame
+                          streakDays={streak.currentStreak}
+                          maintainedToday={streak.maintainedToday}
+                          isMilestone={streak.isMilestoneDay}
+                          size={40}
+                        />
+                      </View>
+                      <View style={[styles.weekRow, { backgroundColor: pal.surface, borderColor: pal.border }]}>
+                        {streak.weekCells.map((c) => {
+                          const done = c.status === 'completed';
+                          const today = c.status === 'today_pending';
+                          return (
+                            <View key={c.dateKey} style={{ alignItems: 'center', gap: 4 }}>
+                              <Text
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: today || done ? '800' : '600',
+                                  color: today ? pal.coral : pal.textSecondary,
+                                }}
+                              >
+                                {c.letter}
+                              </Text>
+                              <View
+                                style={[
+                                  styles.dayDot,
+                                  {
+                                    backgroundColor: done ? pal.coral : 'transparent',
+                                    borderColor: done || today ? pal.coral : pal.border,
+                                  },
+                                ]}
+                              >
+                                {done && <Ionicons name="checkmark" size={12} color="#FFF" />}
+                              </View>
+                            </View>
+                          );
+                        })}
+                      </View>
+                      {(sizeClass === 'large' || sizeClass === 'expanded') && (
+                        <View style={{ gap: 5 }}>
+                          <View style={styles.rowBetween}>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: pal.text }}>
+                              Next milestone: {streak.nextMilestone} days
+                            </Text>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: pal.coral }}>
+                              {streak.currentStreak}/{streak.nextMilestone}d
+                            </Text>
+                          </View>
+                          <AnimatedWidgetProgressBar
+                            percent={
+                              streak.nextMilestone > 0
+                                ? (streak.currentStreak / streak.nextMilestone) * 100
+                                : 0
+                            }
+                            height={6}
+                            trackColor={pal.track}
+                            fillColor={pal.coral}
+                          />
+                        </View>
+                      )}
+                    </>
+                  )}
+                </AnimatedPressable>
+              </View>
+              <WidgetInstallCaption
+                title="Study Streak"
+                onPin={() => handlePinWidget('StudyStreak', 'Study Streak')}
+                colors={colors}
+              />
+            </View>
 
-                {w.id === 'StudyStreak' && (
-                  <Text style={{ color: WIDGET_COLORS.amber, fontSize: 13, fontWeight: '900' }}>
-                    {profile.streakDays} DAYS · M T W T F S S
-                  </Text>
-                )}
+            {/* 3. EXAM PREPARATION */}
+            <View style={[styles.previewBlock, cardWidthStyle]}>
+              <View style={[styles.wCard, { backgroundColor: pal.bg, borderColor: pal.border }]}>
+                <AnimatedPressable
+                  onPress={() =>
+                    router.push(
+                      (examPrep.configured
+                        ? '/(tabs)/journey?tab=plan'
+                        : '/(tabs)/journey?openPlanBuilder=1') as never
+                    )
+                  }
+                  style={{ gap: 10 }}
+                >
+                  {!examPrep.configured ? (
+                    isSmall ? (
+                      <View style={{ gap: 8 }}>
+                        <Ionicons name="school-outline" size={18} color={pal.coral} />
+                        <View>
+                          <Text style={{ fontSize: 13.5, fontWeight: '700', color: pal.text }}>No exam set</Text>
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: pal.coral, marginTop: 2 }}>
+                            Add exam →
+                          </Text>
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={{ gap: 6 }}>
+                        <Text style={[styles.eyebrow, { color: pal.textSecondary }]}>EXAM PREPARATION</Text>
+                        <Text style={{ fontSize: 14.5, fontWeight: '700', color: pal.text }}>
+                          Set up your examination goal
+                        </Text>
+                        <Text style={{ fontSize: 12, color: pal.textSecondary }}>
+                          Your exam countdown will appear here once you add an examination.
+                        </Text>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: pal.coral, marginTop: 4 }}>
+                          Add examination →
+                        </Text>
+                      </View>
+                    )
+                  ) : isSmall ? (
+                    <View style={{ gap: 8 }}>
+                      <View style={styles.rowBetween}>
+                        <Ionicons name="school-outline" size={16} color={pal.coral} />
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: pal.sage }}>
+                          {examPrep.overallPreparationPct}%
+                        </Text>
+                      </View>
+                      <View>
+                        <AnimatedTabularStat
+                          value={examPrep.daysRemaining ?? 0}
+                          style={{ fontSize: 24, fontWeight: '800', color: pal.text }}
+                        />
+                        <Text style={{ fontSize: 11, color: pal.textSecondary }}>days left</Text>
+                      </View>
+                    </View>
+                  ) : (
+                    <>
+                      <View style={styles.rowBetween}>
+                        <Text style={[styles.eyebrow, { color: pal.textSecondary }]}>{examPrep.examName}</Text>
+                        <Text style={{ fontSize: 11, color: pal.textMuted }}>{examPrep.examDateFormatted}</Text>
+                      </View>
+                      <View style={styles.rowBetween}>
+                        <AnimatedTabularStat
+                          value={examPrep.daysRemaining ?? 0}
+                          suffix=" days remaining"
+                          style={{ fontSize: 21, fontWeight: '800', color: pal.text }}
+                        />
+                        <Text style={{ fontSize: 15, fontWeight: '800', color: pal.sage }}>
+                          {examPrep.overallPreparationPct}%
+                        </Text>
+                      </View>
+                      <AnimatedWidgetProgressBar
+                        percent={examPrep.overallPreparationPct}
+                        height={8}
+                        trackColor={pal.track}
+                        fillColor={pal.sage}
+                      />
+                      {(sizeClass === 'large' || sizeClass === 'expanded') && (
+                        <Text style={{ fontSize: 11.5, color: pal.textSecondary }}>
+                          {examPrep.preparedSubjectsCount} of {examPrep.totalSubjectsCount} subjects have recorded preparation progress.
+                        </Text>
+                      )}
+                    </>
+                  )}
+                </AnimatedPressable>
+              </View>
+              <WidgetInstallCaption
+                title="Exam Preparation"
+                onPin={() => handlePinWidget('ExamCountdown', 'Exam Preparation')}
+                colors={colors}
+              />
+            </View>
 
-                <View style={styles.selectRow}>
-                  <Ionicons
-                    name={isPicked ? 'checkbox' : 'square-outline'}
-                    size={20}
-                    color={isPicked ? w.accent : '#94A3B8'}
-                  />
-                  <Text style={{ color: isPicked ? w.accent : '#64748B', fontSize: 12.5, fontWeight: '800' }}>
-                    {w.primary ? 'Always Included (Primary)' : isPicked ? 'Selected' : 'Tap to Select'}
-                  </Text>
+            {/* 4. DAILY CHALLENGE */}
+            {dailyChallenge && (
+              <View style={[styles.previewBlock, cardWidthStyle]}>
+                <View style={[styles.wCard, { backgroundColor: pal.bg, borderColor: pal.border }]}>
+                  <AnimatedPressable
+                    onPress={() => router.push('/tools/quiz-generator?dailyChallenge=1' as never)}
+                    style={{ gap: 10 }}
+                  >
+                    {isSmall ? (
+                      <View style={{ gap: 8 }}>
+                        <Ionicons
+                          name={dailyChallenge.status === 'completed' ? 'checkmark-circle' : 'locate-outline'}
+                          size={18}
+                          color={dailyChallenge.status === 'completed' ? pal.sage : pal.coral}
+                        />
+                        <View>
+                          <Text numberOfLines={1} style={{ fontSize: 13.5, fontWeight: '700', color: pal.text }}>
+                            {dailyChallenge.subjectName}
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: 11,
+                              fontWeight: '700',
+                              color: dailyChallenge.status === 'completed' ? pal.sage : pal.coral,
+                              marginTop: 2,
+                            }}
+                          >
+                            {dailyChallenge.status === 'completed'
+                              ? `Done · ${dailyChallenge.scorePct ?? 0}%`
+                              : 'Ready today →'}
+                          </Text>
+                        </View>
+                      </View>
+                    ) : (
+                      <>
+                        <View style={styles.rowBetween}>
+                          <Text style={[styles.eyebrow, { color: pal.textSecondary }]}>DAILY CHALLENGE</Text>
+                          <Text style={{ fontSize: 11, color: pal.textMuted }}>
+                            {dailyChallenge.questionCount} questions · {dailyChallenge.estimatedMinutes} min
+                          </Text>
+                        </View>
+                        <View style={styles.rowBetween}>
+                          <View style={{ flex: 1, paddingRight: 10 }}>
+                            <Text style={{ fontSize: 15.5, fontWeight: '800', color: pal.text }}>
+                              {dailyChallenge.subjectName} · {dailyChallenge.academicLevel}
+                            </Text>
+                            <Text numberOfLines={1} style={{ fontSize: 12, color: pal.textSecondary, marginTop: 2 }}>
+                              {dailyChallenge.status === 'completed'
+                                ? `Completed · Score ${dailyChallenge.scorePct ?? 0}%`
+                                : dailyChallenge.topicName}
+                            </Text>
+                          </View>
+                          <View
+                            style={[
+                              styles.pillBtn,
+                              {
+                                backgroundColor:
+                                  dailyChallenge.status === 'completed' ? pal.surfaceSage : pal.coral,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 12,
+                                fontWeight: '700',
+                                color: dailyChallenge.status === 'completed' ? pal.sage : '#FFF',
+                              }}
+                            >
+                              {dailyChallenge.status === 'completed' ? 'Review →' : 'Start →'}
+                            </Text>
+                          </View>
+                        </View>
+                      </>
+                    )}
+                  </AnimatedPressable>
                 </View>
-              </AnimatedPressable>
-            );
-          })}
+                <WidgetInstallCaption
+                  title="Daily Challenge"
+                  onPin={() => handlePinWidget('DailyChallenge', 'Daily Challenge')}
+                  colors={colors}
+                />
+              </View>
+            )}
 
-          {/* Primary Action Buttons */}
-          <AnimatedPressable onPress={handleAddSelected} style={[styles.cta, { backgroundColor: colors.coral }]}>
-            <Ionicons name="add-circle-outline" size={18} color="#FFFFFF" />
-            <Text style={styles.ctaText}>Add Selected Widgets ({selected.length})</Text>
-          </AnimatedPressable>
+            {/* 5. LEARN WITH MOLLY */}
+            <View style={[styles.previewBlock, cardWidthStyle]}>
+              <View style={[styles.wCard, { backgroundColor: pal.bg, borderColor: pal.border }]}>
+                <AnimatedPressable
+                  onPress={() =>
+                    router.push(
+                      (molly.initialQuestion
+                        ? `/tools/ask-molly?initialQuestion=${encodeURIComponent(molly.initialQuestion)}`
+                        : '/tools/ask-molly') as never
+                    )
+                  }
+                  style={{ gap: 10 }}
+                >
+                  {isSmall ? (
+                    <View style={{ gap: 8 }}>
+                      <View style={[styles.mollyTag, { backgroundColor: pal.surfaceCoral }]}>
+                        <Ionicons name="sparkles" size={12} color={pal.coral} />
+                        <Text style={{ fontSize: 10.5, fontWeight: '700', color: pal.deepCoral }}>Molly</Text>
+                      </View>
+                      <View>
+                        <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: pal.text }}>
+                          {molly.topicTitle || 'AI Study Tutor'}
+                        </Text>
+                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: pal.coral, marginTop: 2 }}>
+                          Ask Molly →
+                        </Text>
+                      </View>
+                    </View>
+                  ) : (
+                    <>
+                      <View style={styles.rowBetween}>
+                        <Text style={[styles.eyebrow, { color: pal.textSecondary }]}>LEARN WITH MOLLY</Text>
+                        {molly.subjectName && (
+                          <Text style={{ fontSize: 11, color: pal.textMuted }}>{molly.subjectName}</Text>
+                        )}
+                      </View>
+                      <View style={styles.rowBetween}>
+                        <View style={{ flex: 1, paddingRight: 10 }}>
+                          <Text numberOfLines={2} style={{ fontSize: 15, fontWeight: '800', color: pal.text }}>
+                            {molly.headline}
+                          </Text>
+                          <Text numberOfLines={2} style={{ fontSize: 12, color: pal.textSecondary, marginTop: 2 }}>
+                            {molly.supportingText}
+                          </Text>
+                        </View>
+                        <Image
+                          source={MOLLY_WIDGET_POSES.happy}
+                          style={{ width: 42, height: 42 }}
+                          resizeMode="contain"
+                        />
+                      </View>
+                      <View style={[styles.pillBtn, { backgroundColor: pal.coral, alignSelf: 'flex-start' }]}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFF' }}>Ask Molly →</Text>
+                      </View>
+                    </>
+                  )}
+                </AnimatedPressable>
+              </View>
+              <WidgetInstallCaption
+                title="Learn with Molly"
+                onPin={() => handlePinWidget('MollyReminder', 'Learn with Molly')}
+                colors={colors}
+              />
+            </View>
 
-          <AnimatedPressable onPress={() => router.back()} style={styles.skipBtn}>
-            <Text style={{ color: colors.textSecondary, fontWeight: '800', fontSize: 13.5 }}>
-              Skip for now · Customize later in Settings
+            {/* 6. YOUR PROGRESS */}
+            <View style={[styles.previewBlock, cardWidthStyle]}>
+              <View style={[styles.wCard, { backgroundColor: pal.bg, borderColor: pal.border }]}>
+                <AnimatedPressable
+                  onPress={() => router.push('/(tabs)/journey?tab=progress' as never)}
+                  style={{ gap: 10 }}
+                >
+                  {isSmall ? (
+                    <View style={{ gap: 8 }}>
+                      <Text style={[styles.eyebrow, { color: pal.textSecondary }]}>PROGRESS</Text>
+                      <View>
+                        <AnimatedTabularStat
+                          value={progress.overallLessonPct}
+                          suffix="%"
+                          style={{ fontSize: 24, fontWeight: '800', color: pal.text }}
+                        />
+                        <Text numberOfLines={1} style={{ fontSize: 11, color: pal.textSecondary }}>
+                          {progress.hasAnyActivity
+                            ? `${progress.completedLessonsCount} lessons done`
+                            : 'Start learning →'}
+                        </Text>
+                      </View>
+                      <AnimatedWidgetProgressBar
+                        percent={progress.overallLessonPct}
+                        height={6}
+                        trackColor={pal.track}
+                        fillColor={pal.sage}
+                      />
+                    </View>
+                  ) : (
+                    <>
+                      <View style={styles.rowBetween}>
+                        <Text style={[styles.eyebrow, { color: pal.textSecondary }]}>YOUR PROGRESS</Text>
+                        <Text style={{ fontSize: 11, color: pal.textMuted }}>
+                          {progress.activeSubjectsCount}/{progress.totalSubjectsCount} active subjects
+                        </Text>
+                      </View>
+                      <View style={styles.rowBetween}>
+                        <View>
+                          <AnimatedTabularStat
+                            value={progress.overallLessonPct}
+                            suffix="%"
+                            style={{ fontSize: 24, fontWeight: '800', color: pal.text }}
+                          />
+                          <Text style={{ fontSize: 11.5, color: pal.textSecondary }}>
+                            {progress.hasAnyActivity
+                              ? 'Enrolled lesson completion'
+                              : 'Your learning journey starts here.'}
+                          </Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                          <View style={[styles.statBox, { backgroundColor: pal.surface, borderColor: pal.border }]}>
+                            <Text style={{ fontSize: 13.5, fontWeight: '800', color: pal.text }}>
+                              {progress.completedLessonsCount}
+                            </Text>
+                            <Text style={{ fontSize: 9.5, color: pal.textSecondary }}>Lessons</Text>
+                          </View>
+                          <View style={[styles.statBox, { backgroundColor: pal.surface, borderColor: pal.border }]}>
+                            <Text style={{ fontSize: 13.5, fontWeight: '800', color: pal.text }}>
+                              {progress.completedQuizzesCount}
+                            </Text>
+                            <Text style={{ fontSize: 9.5, color: pal.textSecondary }}>Quizzes</Text>
+                          </View>
+                        </View>
+                      </View>
+                      <AnimatedWidgetProgressBar
+                        percent={progress.overallLessonPct}
+                        height={8}
+                        trackColor={pal.track}
+                        fillColor={pal.sage}
+                      />
+                      {(sizeClass === 'large' || sizeClass === 'expanded') &&
+                        progress.subjectBreakdown.slice(0, sizeClass === 'expanded' ? 4 : 3).map((s) => {
+                          const chip = getSubjectAccent(s.name, previewTheme);
+                          return (
+                            <View
+                              key={s.subjectId}
+                              style={[
+                                styles.sessionRow,
+                                { backgroundColor: pal.surface, borderColor: pal.border },
+                              ]}
+                            >
+                              <View style={[styles.codeBadge, { backgroundColor: chip.bg }]}>
+                                <Text style={{ fontSize: 9.5, fontWeight: '800', color: chip.fg }}>
+                                  {chip.code}
+                                </Text>
+                              </View>
+                              <Text numberOfLines={1} style={{ flex: 1, fontSize: 12, fontWeight: '600', color: pal.text }}>
+                                {s.name}
+                              </Text>
+                              <Text style={{ fontSize: 11, fontWeight: '700', color: s.lessonPct > 0 ? pal.sage : pal.textMuted }}>
+                                {s.completedLessons}/{s.totalLessons} · {s.lessonPct}%
+                              </Text>
+                            </View>
+                          );
+                        })}
+                    </>
+                  )}
+                </AnimatedPressable>
+              </View>
+              <WidgetInstallCaption
+                title="Your Progress"
+                onPin={() => handlePinWidget('LearningProgress', 'Your Progress')}
+                colors={colors}
+              />
+            </View>
+          </View>
+
+          {/* Honest Installation Guide */}
+          <View style={[styles.guideBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={{ fontSize: 14, fontWeight: '800', color: colors.text }}>
+              How to place & resize on Android
             </Text>
-          </AnimatedPressable>
+            <Text style={{ fontSize: 12.5, lineHeight: 19, color: colors.textSecondary, marginTop: 4 }}>
+              1. Tap &ldquo;Pin to Home Screen&rdquo; beneath any widget above, or long-press an empty space on your Android Home Screen and select Widgets.{'\n'}
+              2. Drag any widget onto your Home Screen, then long-press its border handles to resize between Small (2×2), Medium (4×2), Large (4×3), and Expanded (4×4).
+            </Text>
+          </View>
         </ScrollView>
       </SafeAreaView>
     </AppBackground>
   );
 }
 
+function WidgetInstallCaption({
+  title,
+  onPin,
+  colors,
+}: {
+  title: string;
+  onPin: () => void;
+  colors: any;
+}) {
+  return (
+    <View style={styles.captionRow}>
+      <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: colors.textSecondary, flex: 1 }}>
+        {title}
+      </Text>
+      <AnimatedPressable onPress={onPin} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+        <Ionicons name="add-circle-outline" size={14} color={colors.coral} />
+        <Text style={{ fontSize: 12, fontWeight: '800', color: colors.coral }}>Pin</Text>
+      </AnimatedPressable>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { paddingHorizontal: 18, paddingBottom: 44, gap: 12 },
-  hero: { gap: 4, marginBottom: 4 },
-  heading: { fontSize: 22, fontWeight: '900' },
-  sub: { fontSize: 13.5, lineHeight: 20 },
-  sizeRow: { flexDirection: 'row', gap: 8 },
-  sizePill: { flex: 1, paddingVertical: 9, borderRadius: 999, borderWidth: 1, alignItems: 'center' },
-  widgetCard: { borderRadius: 22, padding: 15, gap: 9 },
-  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  dayStrip: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
-  dayPill: { flex: 1, paddingVertical: 5, borderRadius: 8, alignItems: 'center' },
-  previewSlot: {
-    backgroundColor: '#FFFFFF',
+  scroll: { paddingHorizontal: 16, paddingBottom: 44, gap: 14 },
+  topBar: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  heading: { fontSize: 21, fontWeight: '800' },
+  sub: { fontSize: 12.5, lineHeight: 18, marginTop: 3 },
+  themeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  sizeTabs: { flexDirection: 'row', gap: 7 },
+  sizePill: {
+    flex: 1,
+    paddingVertical: 7,
     borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  gridWrap: { gap: 14 },
+  gridWrapSmall: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  previewBlock: { gap: 6 },
+  wCard: { borderRadius: 22, borderWidth: 1, padding: 14 },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  eyebrow: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
+  daySelector: { flexDirection: 'row', borderRadius: 10, padding: 3 },
+  dayChip: { flex: 1, paddingVertical: 4, borderRadius: 7, alignItems: 'center' },
+  innerSurface: { borderRadius: 12, borderWidth: 1, padding: 12 },
+  sessionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 12,
+    borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 8,
+  },
+  codeBadge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 3 },
+  weekRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
-  selectRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 2 },
-  cta: {
-    flexDirection: 'row',
+  dayDot: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 15,
-    borderRadius: 999,
-    marginTop: 6,
   },
-  ctaText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
-  skipBtn: { alignItems: 'center', paddingVertical: 10 },
+  pillBtn: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
+  mollyTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+  },
+  statBox: {
+    borderRadius: 9,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    alignItems: 'center',
+  },
+  captionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+  },
+  guideBox: { borderRadius: 16, borderWidth: 1, padding: 14, marginTop: 4 },
 });

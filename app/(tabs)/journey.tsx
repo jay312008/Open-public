@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Modal, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
@@ -21,12 +21,23 @@ export default function JourneyScreen() {
   const { colors, reducedMotion } = useTheme();
   const { profile, journeyPlan, badges, toggleDailyTask, subjects } = useApp();
   const router = useRouter();
+  const params = useLocalSearchParams<{ tab?: string; openPlanBuilder?: string }>();
 
   const [activeTab, setActiveTab] = useState<number>(0);
   const [viewportWidth, setViewportWidth] = useState<number>(0);
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [selectedLevel, setSelectedLevel] = useState<JourneyLevelNode | null>(null);
   const [selectedBadge, setSelectedBadge] = useState<BadgeItem | null>(null);
+
+  useEffect(() => {
+    if (params.tab === 'plan') setActiveTab(1);
+    else if (params.tab === 'progress') setActiveTab(2);
+    else if (params.tab === 'achievements') setActiveTab(3);
+    if (params.openPlanBuilder === '1') {
+      setActiveTab(1);
+      setPlanModalOpen(true);
+    }
+  }, [params.tab, params.openPlanBuilder]);
 
   const panelWidth = viewportWidth > 0 ? viewportWidth : width;
   const worldOffset = useSharedValue(0);
