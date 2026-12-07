@@ -7,7 +7,8 @@ import { validateScene } from '../src/services/visuals/SceneSpec';
 const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const ATLAS_CHAT_URL = 'https://api.atlascloud.ai/v1/chat/completions';
 const ATLAS_AUDIO_GEN_URL = 'https://api.atlascloud.ai/api/v1/model/generateAudio';
-const DEFAULT_ATLAS_MODEL = 'deepseek-ai/deepseek-v4-flash';
+const DEFAULT_ATLAS_MODEL = 'google/gemini-2.5-flash';
+const DEFAULT_ATLAS_VISION_MODEL = 'google/gemini-2.5-flash';
 const DEFAULT_ATLAS_TTS_MODEL = 'alibaba/qwen-audio-3.1-tts-flash/text-to-speech';
 
 interface VercelRequestLike {
@@ -46,6 +47,12 @@ async function callAtlasChat(
     throw new Error('ATLAS_CLOUD_API_KEY is not set in Vercel Environment Variables.');
   }
 
+  const headers = {
+    'Content-Type': 'application/json',
+    'User-Agent': 'Learnly-Gateway/1.0',
+    Authorization: `Bearer ${apiKey}`,
+  };
+
   const makeBody = (useJsonMode: boolean) =>
     JSON.stringify({
       model,
@@ -57,20 +64,14 @@ async function callAtlasChat(
 
   let res = await fetch(ATLAS_CHAT_URL, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
+    headers,
     body: makeBody(jsonMode),
   });
 
   if (!res.ok && jsonMode && res.status === 400) {
     res = await fetch(ATLAS_CHAT_URL, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
+      headers,
       body: makeBody(false),
     });
   }
@@ -81,7 +82,7 @@ async function callAtlasChat(
   }
 
   const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[];
+    choices?: { message?: { content?: string; reasoning_content?: string } }[];
   };
   return data.choices?.[0]?.message?.content?.trim() ?? '';
 }
@@ -165,6 +166,21 @@ async function callNvidiaVision(
   messages: ChatMessage[],
   maxTokens = 2200
 ): Promise<string> {
+  const hasAtlas = Boolean(process.env.ATLAS_CLOUD_API_KEY);
+  if (process.env.AI_PRIMARY_PROVIDER === 'atlas' && hasAtlas) {
+    try {
+      const out = await callAtlasChat(
+        messages,
+        maxTokens,
+        false,
+        process.env.ATLAS_CLOUD_VISION_MODEL || DEFAULT_ATLAS_VISION_MODEL
+      );
+      if (out && out.length > 5) return out;
+    } catch {
+      // fall through to NVIDIA vision models
+    }
+  }
+
   const visionModels = [
     process.env.NVIDIA_VISION_MODEL,
     'meta/llama-4-maverick-17b-128e-instruct',
@@ -181,6 +197,20 @@ async function callNvidiaVision(
       if (out && out.length > 5) return out;
     } catch {
       // try next active NVIDIA vision model
+    }
+  }
+
+  if (hasAtlas) {
+    try {
+      const out = await callAtlasChat(
+        messages,
+        maxTokens,
+        false,
+        process.env.ATLAS_CLOUD_VISION_MODEL || DEFAULT_ATLAS_VISION_MODEL
+      );
+      if (out && out.length > 5) return out;
+    } catch {
+      // non-fatal
     }
   }
   return '';
