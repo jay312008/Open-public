@@ -331,7 +331,21 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
           const outUrl = pollJson.data?.outputs?.[0] || pollJson.outputs?.[0];
           const st = pollJson.data?.status || pollJson.status;
           if (outUrl && (st === 'completed' || st === 'succeeded')) {
-            res.status(200).json({ audioUrl: outUrl, provider: ttsModel });
+            let audioDataUrl: string | undefined;
+            try {
+              const mp3Res = await fetch(outUrl);
+              if (mp3Res.ok) {
+                const bytes = new Uint8Array(await mp3Res.arrayBuffer());
+                let binary = '';
+                for (let b = 0; b < bytes.length; b++) {
+                  binary += String.fromCharCode(bytes[b]);
+                }
+                audioDataUrl = `data:audio/mpeg;base64,${btoa(binary)}`;
+              }
+            } catch {
+              // Fall back to direct audioUrl if inline fetch fails
+            }
+            res.status(200).json({ audioUrl: outUrl, audioDataUrl, provider: ttsModel });
             return;
           }
           if (st === 'failed') {

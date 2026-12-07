@@ -10,6 +10,9 @@ let webAudioUnlocked = false;
 let activeNativePlayer: AudioPlayer | null = null;
 let activeSpeechToken = 0;
 
+// In-memory cache so repeated/replayed lines NEVER waste Atlas Cloud credits
+const ttsCache = new Map<string, { audioUrl: string; audioDataUrl?: string }>();
+
 function resolveGatewayBase(): string {
   const configured = process.env.EXPO_PUBLIC_AI_GATEWAY_URL ?? '';
   if (configured && !configured.includes('your-ai-gateway')) {
@@ -94,8 +97,9 @@ export interface SpeakOptions {
 
 /**
  * Atlas Cloud Exclusive Speech Engine (xai/tts-v1 via /api/ai?route=atlas/tts).
- * Uses a pre-unlocked shared HTMLAudioElement on Web (so Chrome/Safari never block
- * async playback) and expo-audio on Android/iOS native.
+ * - Uses inline base64 MP3 (audioDataUrl) on Web for zero CORS/network stalls
+ * - Caches synthesized audio per line to avoid wasting Atlas Cloud credits
+ * - Uses pre-unlocked shared HTMLAudioElement on Web and expo-audio on Android/iOS
  */
 export function speakTextEngine(rawText: string, opts: SpeakOptions = {}): void {
   const clean = rawText.replace(/\s+/g, ' ').trim();
@@ -106,6 +110,7 @@ export function speakTextEngine(rawText: string, opts: SpeakOptions = {}): void 
 
   const lang = (opts.language ?? 'en-US').slice(0, 2).toLowerCase() || 'en';
   const rate = Math.max(0.7, Math.min(1.5, opts.rate ?? 1.0));
+  const voice = opts.voice || 'ara';
 
   stopSpeechEngine();
   const token = activeSpeechToken;
@@ -114,36 +119,52 @@ export function speakTextEngine(rawText: string, opts: SpeakOptions = {}): void 
   void (async () => {
     try {
       const spokenText = formatSpeechForMath(clean).slice(0, 1200);
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timeoutId = controller ? setTimeout(() => controller.abort(), 14000) : null;
+      const cacheKey = `${voice}|${lang}|${spokenText}`;
+      let audioPayload = ttsCache.get(cacheKey);
 
-      const res = await fetch(
-        `${resolveGatewayBase()}?route=${encodeURIComponent('atlas/tts')}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            text: spokenText,
-            voice: opts.voice || 'ara',
-            language: lang,
-            rate,
-          }),
-          ...(controller ? { signal: controller.signal } : {}),
+      if (!audioPayload) {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 14000) : null;
+
+        const res = await fetch(
+          `${resolveGatewayBase()}?route=${encodeURIComponent('atlas/tts')}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              text: spokenText,
+              voice,
+              language: lang,
+              rate,
+            }),
+            ...(controller ? { signal: controller.signal } : {}),
+          }
+        );
+        if (timeoutId) clearTimeout(timeoutId);
+        if (!res.ok || token !== activeSpeechToken) {
+          if (token === activeSpeechToken) opts.onError?.();
+          return;
         }
-      );
-      if (timeoutId) clearTimeout(timeoutId);
-      if (!res.ok || token !== activeSpeechToken) {
-        if (token === activeSpeechToken) opts.onError?.();
-        return;
+
+        const data = (await res.json()) as { audioUrl?: string; audioDataUrl?: string };
+        if (!data.audioUrl && !data.audioDataUrl) {
+          if (token === activeSpeechToken) opts.onError?.();
+          return;
+        }
+        audioPayload = {
+          audioUrl: data.audioUrl || data.audioDataUrl || '',
+          audioDataUrl: data.audioDataUrl,
+        };
+        ttsCache.set(cacheKey, audioPayload);
+        if (ttsCache.size > 40) {
+          const firstKey = ttsCache.keys().next().value;
+          if (firstKey) ttsCache.delete(firstKey);
+        }
       }
 
-      const data = (await res.json()) as { audioUrl?: string };
-      if (!data.audioUrl || token !== activeSpeechToken) {
-        if (token === activeSpeechToken) opts.onError?.();
-        return;
-      }
+      if (token !== activeSpeechToken) return;
 
-      // 1. Web playback using pre-unlocked shared HTMLAudioElement
+      // 1. Web playback using pre-unlocked shared HTMLAudioElement + inline base64 MP3
       if (Platform.OS === 'web') {
         const audio = getSharedWebAudio();
         if (!audio) {
@@ -152,7 +173,7 @@ export function speakTextEngine(rawText: string, opts: SpeakOptions = {}): void 
         }
         audio.muted = false;
         audio.volume = 1.0;
-        audio.src = data.audioUrl;
+        audio.src = audioPayload.audioDataUrl || audioPayload.audioUrl;
         audio.playbackRate = rate;
         audio.onplay = () => {
           if (token === activeSpeechToken) opts.onStart?.();
@@ -164,12 +185,28 @@ export function speakTextEngine(rawText: string, opts: SpeakOptions = {}): void 
           if (token === activeSpeechToken) opts.onError?.();
         };
         audio.load();
-        await audio.play();
+        try {
+          await audio.play();
+        } catch (playErr) {
+          // If browser blocked autoplay, resume on next tap without re-charging Atlas Cloud
+          if (typeof window !== 'undefined' && token === activeSpeechToken) {
+            const resumeOnce = () => {
+              window.removeEventListener('pointerdown', resumeOnce);
+              if (token === activeSpeechToken) {
+                audio.play().catch(() => opts.onError?.());
+              }
+            };
+            window.addEventListener('pointerdown', resumeOnce, { once: true });
+          } else if (token === activeSpeechToken) {
+            console.warn('[AtlasTTS] Web audio play error:', playErr);
+            opts.onError?.();
+          }
+        }
         return;
       }
 
       // 2. Native Android / iOS playback (expo-audio)
-      const player = createAudioPlayer({ uri: data.audioUrl });
+      const player = createAudioPlayer({ uri: audioPayload.audioUrl });
       activeNativePlayer = player;
       let started = false;
       const sub = player.addListener('playbackStatusUpdate', (status) => {
@@ -193,7 +230,8 @@ export function speakTextEngine(rawText: string, opts: SpeakOptions = {}): void 
         }
       });
       player.play();
-    } catch {
+    } catch (err) {
+      console.warn('[AtlasTTS] Error:', err);
       if (token === activeSpeechToken) opts.onError?.();
     }
   })();
