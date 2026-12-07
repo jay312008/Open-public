@@ -9,7 +9,7 @@ const ATLAS_CHAT_URL = 'https://api.atlascloud.ai/v1/chat/completions';
 const ATLAS_AUDIO_GEN_URL = 'https://api.atlascloud.ai/api/v1/model/generateAudio';
 const DEFAULT_ATLAS_MODEL = 'google/gemini-2.5-flash';
 const DEFAULT_ATLAS_VISION_MODEL = 'google/gemini-2.5-flash';
-const DEFAULT_ATLAS_TTS_MODEL = 'alibaba/qwen-audio-3.1-tts-flash/text-to-speech';
+const DEFAULT_ATLAS_TTS_MODEL = 'xai/tts-v1';
 
 interface VercelRequestLike {
   method?: string;
@@ -280,16 +280,19 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         return;
       }
       const ttsModel = process.env.ATLAS_CLOUD_TTS_MODEL || DEFAULT_ATLAS_TTS_MODEL;
+      const rawLang = typeof body.language === 'string' ? body.language.trim().slice(0, 2).toLowerCase() : 'en';
       const genRes = await fetch(ATLAS_AUDIO_GEN_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'User-Agent': 'Learnly-Gateway/1.0',
           Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
           model: ttsModel,
           text,
-          voice: typeof body.voice === 'string' && body.voice.trim() ? body.voice.trim() : 'Cherry',
+          voice: typeof body.voice === 'string' && body.voice.trim() ? body.voice.trim() : 'ara',
+          language: rawLang || 'en',
         }),
       });
       if (!genRes.ok) {
@@ -311,14 +314,17 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         genData.data?.urls?.get ||
         (genData.data?.id ? `https://api.atlascloud.ai/api/v1/model/prediction/${genData.data.id}` : '');
       if (pollUrl) {
-        for (let i = 0; i < 8; i++) {
-          await new Promise((r) => setTimeout(r, 650));
+        for (let i = 0; i < 14; i++) {
+          await new Promise((r) => setTimeout(r, 600));
           const pollRes = await fetch(pollUrl, {
-            headers: { Authorization: `Bearer ${apiKey}` },
+            headers: {
+              'User-Agent': 'Learnly-Gateway/1.0',
+              Authorization: `Bearer ${apiKey}`,
+            },
           });
           if (!pollRes.ok) continue;
           const pollJson = (await pollRes.json()) as {
-            data?: { status?: string; outputs?: string[] };
+            data?: { status?: string; outputs?: string[]; error?: string };
             status?: string;
             outputs?: string[];
           };
@@ -328,7 +334,10 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
             res.status(200).json({ audioUrl: outUrl, provider: ttsModel });
             return;
           }
-          if (st === 'failed') break;
+          if (st === 'failed') {
+            res.status(502).json({ error: pollJson.data?.error || 'Atlas TTS generation failed.' });
+            return;
+          }
         }
       }
       res.status(504).json({ error: 'Atlas TTS timed out; client should fall back to device voice.' });
