@@ -7,7 +7,7 @@ import { validateScene } from '../src/services/visuals/SceneSpec';
 const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const ATLAS_CHAT_URL = 'https://api.atlascloud.ai/v1/chat/completions';
 const ATLAS_AUDIO_GEN_URL = 'https://api.atlascloud.ai/api/v1/model/generateAudio';
-const DEFAULT_ATLAS_MODEL = 'google/gemini-2.5-flash';
+const DEFAULT_ATLAS_MODEL = 'google/gemini-2.5-flash-lite';
 const DEFAULT_ATLAS_VISION_MODEL = 'google/gemini-2.5-flash';
 const DEFAULT_ATLAS_TTS_MODEL = 'xai/tts-v1';
 
@@ -102,7 +102,7 @@ async function callNvidia(
   jsonMode = false,
   modelOverride?: string
 ): Promise<string> {
-  const preferAtlas = process.env.AI_PRIMARY_PROVIDER === 'atlas';
+  const preferAtlas = process.env.AI_PRIMARY_PROVIDER !== 'nvidia';
   const hasAtlas = Boolean(getAtlasApiKey());
   const apiKey = process.env.NVIDIA_API_KEY;
 
