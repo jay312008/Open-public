@@ -528,6 +528,8 @@ export interface TeacherConfig {
   voiceId: string;
   deviceVoiceIdentifier?: string;
   naturalStudioVoice?: boolean;
+  qwenRealtimeEnabled?: boolean;
+  qwenRealtimeVoice?: string;
   voicePitch?: number;
   personalityId: TeacherPersonalityId;
   acknowledgedWarnings: string[];

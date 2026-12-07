@@ -25,6 +25,7 @@ import {
   stopSpeechEngine,
   unlockSpeechEngine,
 } from '@/services/voice/WebAudioSpeech';
+import { testQwenCloudConnection } from '@/services/voice/QwenRealtimeClient';
 
 export default function TeacherSettingsScreen() {
   const { colors } = useTheme();
@@ -35,11 +36,15 @@ export default function TeacherSettingsScreen() {
   const [draft, setDraft] = useState<TeacherConfig>({
     ...teacherConfig,
     naturalStudioVoice: Boolean(teacherConfig.naturalStudioVoice),
+    qwenRealtimeEnabled: Boolean(teacherConfig.qwenRealtimeEnabled),
+    qwenRealtimeVoice: teacherConfig.qwenRealtimeVoice || 'Cherry',
     voicePitch: teacherConfig.voicePitch ?? 1.0,
     acknowledgedWarnings:
       profile.teacherPreferences?.acknowledgedWarnings ?? teacherConfig.acknowledgedWarnings ?? [],
   });
   const [installedVoices, setInstalledVoices] = useState<InstalledVoiceOption[]>([]);
+  const [qwenTesting, setQwenTesting] = useState(false);
+  const [qwenTestMsg, setQwenTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const isOnboarding = onboarding === '1' || !teacherConfig.onboardingCompleted;
 
   useEffect(() => {
@@ -312,7 +317,7 @@ export default function TeacherSettingsScreen() {
               <Switch
                 value={Boolean(draft.naturalStudioVoice)}
                 onValueChange={(val) => {
-                  setDraft((d) => ({ ...d, naturalStudioVoice: val }));
+                  setDraft((d) => ({ ...d, naturalStudioVoice: val, ...(val ? { qwenRealtimeEnabled: false } : {}) }));
                   if (!val) {
                     previewVoiceAndPersonality(draft.personalityId, draft.voiceId, draft.speakingSpeed, {
                       naturalStudioVoice: false,
@@ -321,6 +326,81 @@ export default function TeacherSettingsScreen() {
                 }}
                 trackColor={{ false: colors.border, true: colors.coral }}
               />
+            </View>
+
+            {/* QwenCloud Real-Time Speech-to-Speech (Singapore ap-southeast-1) — OFF by default */}
+            <View
+              style={{
+                marginTop: 6,
+                padding: 12,
+                borderRadius: 12,
+                gap: 8,
+                backgroundColor: draft.qwenRealtimeEnabled ? colors.surfaceMint : colors.surfaceMuted,
+              }}
+            >
+              <View style={styles.switchRow}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.text }}>
+                    QwenCloud Real-Time Audio
+                  </Text>
+                  <Text style={{ fontSize: 11.5, color: colors.textSecondary, lineHeight: 16 }}>
+                    {draft.qwenRealtimeEnabled
+                      ? 'ON · Bidirectional speech-to-speech via qwen-audio-3.1-realtime-flash (ap-southeast-1). Falls back to device voice if unavailable.'
+                      : 'OFF · Enable after verifying QWENCLOUD_API_KEY and billing on QwenCloud Singapore.'}
+                  </Text>
+                </View>
+                <Switch
+                  value={Boolean(draft.qwenRealtimeEnabled)}
+                  onValueChange={(val) =>
+                    setDraft((d) => ({
+                      ...d,
+                      qwenRealtimeEnabled: val,
+                      ...(val ? { naturalStudioVoice: false } : {}),
+                    }))
+                  }
+                  trackColor={{ false: colors.border, true: colors.mintDark }}
+                />
+              </View>
+
+              <AnimatedPressable
+                onPress={async () => {
+                  if (qwenTesting) return;
+                  setQwenTesting(true);
+                  setQwenTestMsg(null);
+                  const res = await testQwenCloudConnection();
+                  setQwenTestMsg({ ok: res.ok, text: res.message });
+                  setQwenTesting(false);
+                }}
+                style={{
+                  alignSelf: 'flex-start',
+                  paddingHorizontal: 12,
+                  paddingVertical: 7,
+                  borderRadius: 999,
+                  backgroundColor: colors.surface,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <Ionicons name="pulse-outline" size={14} color={colors.coral} />
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>
+                  {qwenTesting ? 'Testing QwenCloud...' : 'Test QwenCloud Connection'}
+                </Text>
+              </AnimatedPressable>
+
+              {qwenTestMsg ? (
+                <Text
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: '700',
+                    color: qwenTestMsg.ok ? colors.mintDark : colors.coral,
+                  }}
+                >
+                  {qwenTestMsg.text}
+                </Text>
+              ) : null}
             </View>
 
             {/* Installed Device Voices (from Speech.getAvailableVoicesAsync / speechSynthesis) */}

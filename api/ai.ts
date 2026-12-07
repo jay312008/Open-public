@@ -10,6 +10,20 @@ const ATLAS_AUDIO_GEN_URL = 'https://api.atlascloud.ai/api/v1/model/generateAudi
 const DEFAULT_ATLAS_MODEL = 'google/gemini-2.5-flash-lite';
 const DEFAULT_ATLAS_VISION_MODEL = 'google/gemini-2.5-flash';
 const DEFAULT_ATLAS_TTS_MODEL = 'xai/tts-v1';
+const QWEN_INTL_TOKEN_URL = 'https://dashscope-intl.aliyuncs.com/api/v1/tokens';
+const DEFAULT_QWEN_REALTIME_MODEL = 'qwen-audio-3.1-realtime-flash';
+
+function getQwenCloudApiKey(): string | undefined {
+  return process.env.QWENCLOUD_API_KEY || process.env.DASHSCOPE_API_KEY;
+}
+
+function resolveQwenRealtimeWsUrl(model: string): string {
+  const wsId = (process.env.QWENCLOUD_WORKSPACE_ID || '').trim();
+  const host = wsId
+    ? `${wsId}.ap-southeast-1.maas.aliyuncs.com`
+    : 'dashscope-intl.aliyuncs.com';
+  return `wss://${host}/api-ws/v1/realtime?model=${encodeURIComponent(model)}`;
+}
 
 interface VercelRequestLike {
   method?: string;
@@ -249,10 +263,13 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       ok: true,
       hasApiKey: Boolean(process.env.NVIDIA_API_KEY),
       hasAtlasApiKey: Boolean(getAtlasApiKey()),
+      hasQwenCloudApiKey: Boolean(getQwenCloudApiKey()),
       hasSupabase,
       model: process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-bolt-e4b',
       atlasModel: process.env.ATLAS_CLOUD_MODEL || DEFAULT_ATLAS_MODEL,
       atlasTtsModel: process.env.ATLAS_CLOUD_TTS_MODEL || DEFAULT_ATLAS_TTS_MODEL,
+      qwenRealtimeModel: process.env.QWENCLOUD_REALTIME_MODEL || DEFAULT_QWEN_REALTIME_MODEL,
+      qwenRegion: 'ap-southeast-1',
     });
     return;
   }
@@ -267,6 +284,112 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
     const route = Array.isArray(rawRoute) ? rawRoute.join('/') : rawRoute ?? 'chat';
     const body: Record<string, unknown> =
       typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body ?? {});
+
+    if (route === 'qwen/test-connection') {
+      const apiKey = getQwenCloudApiKey();
+      const model = process.env.QWENCLOUD_REALTIME_MODEL || DEFAULT_QWEN_REALTIME_MODEL;
+      if (!apiKey) {
+        res.status(200).json({
+          ok: false,
+          status: 'missing_key',
+          model,
+          region: 'ap-southeast-1',
+          message: 'QWENCLOUD_API_KEY is not set in Vercel Environment Variables.',
+        });
+        return;
+      }
+      try {
+        const tokRes = await fetch(QWEN_INTL_TOKEN_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({ expire_in_seconds: 60 }),
+        });
+        const tokText = await tokRes.text();
+        let tokJson: Record<string, any> = {};
+        try {
+          tokJson = JSON.parse(tokText);
+        } catch {}
+        if (tokRes.ok && (tokJson.token || tokJson.data?.token)) {
+          res.status(200).json({
+            ok: true,
+            status: 'connected',
+            model,
+            region: 'ap-southeast-1',
+            message: `Connected to QwenCloud Singapore (ap-southeast-1) · ${model}`,
+          });
+          return;
+        }
+        const rawErr = tokJson.message || tokJson.error?.message || tokText.slice(0, 180);
+        res.status(200).json({
+          ok: false,
+          status: 'billing_or_auth_error',
+          model,
+          region: 'ap-southeast-1',
+          message: `QwenCloud returned HTTP ${tokRes.status}: ${rawErr}`,
+        });
+      } catch (err) {
+        res.status(200).json({
+          ok: false,
+          status: 'network_error',
+          model,
+          region: 'ap-southeast-1',
+          message: err instanceof Error ? err.message : 'Could not reach QwenCloud Singapore endpoint.',
+        });
+      }
+      return;
+    }
+
+    if (route === 'qwen/realtime-session') {
+      const apiKey = getQwenCloudApiKey();
+      const model = process.env.QWENCLOUD_REALTIME_MODEL || DEFAULT_QWEN_REALTIME_MODEL;
+      if (!apiKey) {
+        res.status(503).json({
+          code: 'MISSING_KEY',
+          error: 'QWENCLOUD_API_KEY is not configured in Vercel Environment Variables.',
+        });
+        return;
+      }
+      try {
+        const tokRes = await fetch(QWEN_INTL_TOKEN_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({ expire_in_seconds: 120 }),
+        });
+        const tokText = await tokRes.text();
+        let tokJson: Record<string, any> = {};
+        try {
+          tokJson = JSON.parse(tokText);
+        } catch {}
+        const tempToken = tokJson.token || tokJson.data?.token;
+        if (!tokRes.ok || !tempToken) {
+          const errMsg = tokJson.message || tokJson.error?.message || tokText.slice(0, 220);
+          res.status(tokRes.status === 401 || tokRes.status === 403 ? tokRes.status : 502).json({
+            code: tokJson.code || 'BILLING_OR_AUTH_ERROR',
+            error: `QwenCloud session failed (${tokRes.status}): ${errMsg}`,
+          });
+          return;
+        }
+        res.status(200).json({
+          token: tempToken,
+          expiresAt: tokJson.expires_at || tokJson.data?.expires_at || Date.now() + 120_000,
+          wsUrl: resolveQwenRealtimeWsUrl(model),
+          model,
+          region: 'ap-southeast-1',
+        });
+      } catch (err) {
+        res.status(502).json({
+          code: 'NETWORK_ERROR',
+          error: err instanceof Error ? err.message : 'Failed to create QwenCloud realtime session.',
+        });
+      }
+      return;
+    }
 
     if (route === 'atlas/tts') {
       const apiKey = getAtlasApiKey();

@@ -45,6 +45,7 @@ import {
   stopSpeechEngine,
   unlockSpeechEngine,
 } from '@/services/voice/WebAudioSpeech';
+import { QwenRealtimeClient } from '@/services/voice/QwenRealtimeClient';
 import {
   EducationalDiagramAsset,
   fetchOrGenerateDiagramAsync,
@@ -416,9 +417,18 @@ export default function LiveTeacherScreen() {
   };
 
   const sessionVersionRef = useRef(0);
+  const qwenClientRef = useRef<QwenRealtimeClient | null>(null);
+
+  const disconnectQwenSession = () => {
+    if (qwenClientRef.current) {
+      qwenClientRef.current.disconnect();
+      qwenClientRef.current = null;
+    }
+  };
 
   const handleExitLiveTeacher = () => {
     sessionVersionRef.current += 1;
+    disconnectQwenSession();
     stopTeacherSpeech();
     stopBeatTimer();
     try {
@@ -433,6 +443,7 @@ export default function LiveTeacherScreen() {
 
   const handleNewSession = () => {
     sessionVersionRef.current += 1;
+    disconnectQwenSession();
     stopTeacherSpeech();
     stopBeatTimer();
     try {
@@ -467,6 +478,7 @@ export default function LiveTeacherScreen() {
   useEffect(() => {
     return () => {
       sessionVersionRef.current += 1;
+      disconnectQwenSession();
       stopSpeechEngine();
       setSpeechActive(false);
       stopBeatTimer();
@@ -1042,6 +1054,7 @@ export default function LiveTeacherScreen() {
   const toggleHandsFree = async () => {
     unlockSpeechEngine();
     if (handsFree) {
+      disconnectQwenSession();
       try {
         handsFreeRecRef.current?.abort();
       } catch {}
@@ -1053,6 +1066,70 @@ export default function LiveTeacherScreen() {
     // Instant Barge-In: silence the AI teacher immediately the moment the user taps the mic
     handlePauseOrInterrupt();
     stopTeacherSpeech();
+
+    // Optional QwenCloud Real-Time Speech-to-Speech (Singapore ap-southeast-1)
+    if (teacherConfig.qwenRealtimeEnabled) {
+      setSpeechBubbleText('Connecting to QwenCloud Real-Time Voice...');
+      const client = new QwenRealtimeClient({
+        onStateChange: (st) => {
+          setIsListening(st === 'listening' || st === 'connected');
+          setIsSpeaking(st === 'speaking');
+          setSpeechActive(st === 'speaking');
+        },
+        onTranscriptDelta: (_delta, full) => {
+          setSpeechBubbleText(full.length > 115 ? `${full.slice(-112)}` : full);
+        },
+        onTranscriptDone: (full) => {
+          if (full.trim()) {
+            setTranscript((prev) => [...prev, `${companion.name}: ${full.trim()}`]);
+          }
+        },
+        onVisualToolCall: (tool) => {
+          const item: BoardVisualItem = {
+            id: `qwen-vis-${tool.callId}`,
+            role: tool.formula ? 'formula' : 'explanation',
+            label: tool.title,
+            content: tool.formula || tool.explanation,
+            explanation: tool.explanation,
+          };
+          setBoardItems((prev) => [...prev, item]);
+          setHighlightedId(item.id);
+        },
+        onError: (msg) => {
+          setSpeechBubbleText(msg);
+          disconnectQwenSession();
+          setHandsFree(false);
+          setIsListening(false);
+        },
+      });
+      const instructions = [
+        `You are ${companion.name}, Learnly's live AI teacher for ${profile.displayName} (${selectedLevel}).`,
+        topic ? `Current lesson topic: ${topic}.` : '',
+        buildPersonalityPromptContext(teacherConfig),
+        'Teach naturally in spoken English or French matching the student. Call render_whiteboard_visual ONLY when a formula, diagram, or structured steps genuinely help.',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const ok = await client.connect({
+        instructions,
+        voice: teacherConfig.qwenRealtimeVoice || 'Cherry',
+        language: (teacherConfig.language || voice.language || 'en').slice(0, 2),
+      });
+      if (ok) {
+        qwenClientRef.current = client;
+        const micOk = await client.startMicCapture();
+        if (micOk) {
+          setHandsFree(true);
+          setIsListening(true);
+          setSpeechBubbleText('QwenCloud Live Voice active — speak naturally or interrupt anytime.');
+          return;
+        }
+        disconnectQwenSession();
+      }
+      // Graceful fallback to fast local device STT/TTS if QwenCloud is unavailable or billing is pending
+      setSpeechBubbleText('QwenCloud unavailable — using fast device voice instead.');
+    }
+
     setSpeechBubbleText('Listening — speak your question now...');
     const session = await startVoiceInput({
       lang: voice.language,
