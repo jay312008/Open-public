@@ -203,7 +203,7 @@ export class QwenRealtimeClient {
         ws.onopen = () => {
           clearTimeout(connectTimeout);
           this.setState('connected');
-          this.sendSessionUpdate(opts.instructions, opts.voice || 'Cherry');
+          this.sendSessionUpdate(opts.instructions, opts.voice);
           resolve(true);
         };
 
@@ -243,13 +243,14 @@ export class QwenRealtimeClient {
     }
   }
 
-  private sendSessionUpdate(instructions: string, voice: string) {
+  private sendSessionUpdate(instructions: string, voice?: string) {
+    const safeVoice = voice && voice !== 'Cherry' ? voice : 'longanqian_v3.1';
     this.sendJson({
       event_id: `evt_session_${Date.now()}`,
       type: 'session.update',
       session: {
         modalities: ['text', 'audio'],
-        voice,
+        voice: safeVoice,
         instructions,
         input_audio_format: 'pcm16',
         output_audio_format: 'pcm16',
