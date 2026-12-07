@@ -289,7 +289,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         body: JSON.stringify({
           model: ttsModel,
           text,
-          voice_id: typeof body.voice === 'string' ? body.voice : undefined,
+          voice: typeof body.voice === 'string' && body.voice.trim() ? body.voice.trim() : 'Cherry',
         }),
       });
       if (!genRes.ok) {
