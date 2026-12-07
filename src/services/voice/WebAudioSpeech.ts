@@ -2,7 +2,11 @@ import { Platform } from 'react-native';
 import { createAudioPlayer, AudioPlayer } from 'expo-audio';
 import { formatSpeechForMath } from './MathPronunciationHelper';
 
-let activeWebAudio: HTMLAudioElement | null = null;
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+let sharedWebAudio: HTMLAudioElement | null = null;
+let webAudioUnlocked = false;
 let activeNativePlayer: AudioPlayer | null = null;
 let activeSpeechToken = 0;
 
@@ -17,19 +21,55 @@ function resolveGatewayBase(): string {
   return 'https://learny-nu.vercel.app/api/ai';
 }
 
+function getSharedWebAudio(): HTMLAudioElement | null {
+  if (Platform.OS !== 'web' || typeof Audio === 'undefined') return null;
+  if (!sharedWebAudio) {
+    sharedWebAudio = new Audio();
+    sharedWebAudio.preload = 'auto';
+  }
+  return sharedWebAudio;
+}
+
+/**
+ * Call synchronously inside a button onPress handler (BEFORE any await)
+ * so Chrome, Safari & Android Chrome allow Atlas Cloud MP3 playback after async fetch().
+ */
 export function unlockSpeechEngine(): void {
-  // No-op: Atlas Cloud audio plays via HTMLAudioElement / expo-audio directly
+  if (Platform.OS !== 'web' || webAudioUnlocked) return;
+  const audio = getSharedWebAudio();
+  if (!audio) return;
+  try {
+    audio.muted = true;
+    audio.src = SILENT_WAV_DATA_URI;
+    const p = audio.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        audio.pause();
+        audio.muted = false;
+        webAudioUnlocked = true;
+      }).catch(() => {
+        audio.muted = false;
+      });
+    } else {
+      audio.muted = false;
+      webAudioUnlocked = true;
+    }
+  } catch {
+    audio.muted = false;
+  }
 }
 
 export function stopSpeechEngine(): void {
   activeSpeechToken += 1;
 
-  if (activeWebAudio) {
+  if (sharedWebAudio) {
     try {
-      activeWebAudio.pause();
-      activeWebAudio.currentTime = 0;
+      sharedWebAudio.onplay = null;
+      sharedWebAudio.onended = null;
+      sharedWebAudio.onerror = null;
+      sharedWebAudio.pause();
+      sharedWebAudio.currentTime = 0;
     } catch {}
-    activeWebAudio = null;
   }
 
   if (activeNativePlayer) {
@@ -54,7 +94,8 @@ export interface SpeakOptions {
 
 /**
  * Atlas Cloud Exclusive Speech Engine (xai/tts-v1 via /api/ai?route=atlas/tts).
- * Legacy robotic browser/device TTS fallback has been removed as requested.
+ * Uses a pre-unlocked shared HTMLAudioElement on Web (so Chrome/Safari never block
+ * async playback) and expo-audio on Android/iOS native.
  */
 export function speakTextEngine(rawText: string, opts: SpeakOptions = {}): void {
   const clean = rawText.replace(/\s+/g, ' ').trim();
@@ -102,22 +143,27 @@ export function speakTextEngine(rawText: string, opts: SpeakOptions = {}): void 
         return;
       }
 
-      // 1. Web playback (HTML5 Audio)
-      if (Platform.OS === 'web' && typeof Audio !== 'undefined') {
-        const audio = new Audio(data.audioUrl);
+      // 1. Web playback using pre-unlocked shared HTMLAudioElement
+      if (Platform.OS === 'web') {
+        const audio = getSharedWebAudio();
+        if (!audio) {
+          if (token === activeSpeechToken) opts.onError?.();
+          return;
+        }
+        audio.muted = false;
+        audio.volume = 1.0;
+        audio.src = data.audioUrl;
         audio.playbackRate = rate;
-        activeWebAudio = audio;
         audio.onplay = () => {
           if (token === activeSpeechToken) opts.onStart?.();
         };
         audio.onended = () => {
-          if (activeWebAudio === audio) activeWebAudio = null;
           if (token === activeSpeechToken) opts.onDone?.();
         };
         audio.onerror = () => {
-          if (activeWebAudio === audio) activeWebAudio = null;
           if (token === activeSpeechToken) opts.onError?.();
         };
+        audio.load();
         await audio.play();
         return;
       }
