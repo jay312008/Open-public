@@ -25,6 +25,27 @@ const TAB_CONFIG: Record<
   profile: { label: 'Profile', icon: 'person-outline', activeIcon: 'person' },
 };
 
+type TabRetapListener = () => void;
+const tabRetapListeners = new Map<string, Set<TabRetapListener>>();
+
+export function subscribeTabRetap(tabName: string, listener: TabRetapListener): () => void {
+  if (!tabRetapListeners.has(tabName)) {
+    tabRetapListeners.set(tabName, new Set());
+  }
+  tabRetapListeners.get(tabName)!.add(listener);
+  return () => {
+    tabRetapListeners.get(tabName)?.delete(listener);
+  };
+}
+
+function emitTabRetap(tabName: string) {
+  tabRetapListeners.get(tabName)?.forEach((fn) => {
+    try {
+      fn();
+    } catch {}
+  });
+}
+
 type BottomTabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>['tabBar']>>[0];
 
 export function BlobTabBar({ state, navigateToTab }: BottomTabBarProps) {
@@ -141,6 +162,8 @@ export function BlobTabBar({ state, navigateToTab }: BottomTabBarProps) {
           const onPress = () => {
             if (!isFocused) {
               navigateToTab(route.key);
+            } else {
+              emitTabRetap(route.name);
             }
           };
 

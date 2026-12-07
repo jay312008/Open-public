@@ -96,6 +96,43 @@ export interface SpeakOptions {
 }
 
 /**
+ * Pre-fetches and caches the next Live Teacher step's Atlas Cloud MP3 in the background
+ * while the current step is speaking, eliminating dead silence between steps.
+ */
+export function prefetchSpeechEngine(
+  rawText: string,
+  opts: { language?: string; voice?: string; rate?: number } = {}
+): void {
+  const clean = rawText.replace(/\s+/g, ' ').trim();
+  if (!clean) return;
+  const lang = (opts.language ?? 'en-US').slice(0, 2).toLowerCase() || 'en';
+  const voice = opts.voice || 'ara';
+  const spokenText = formatSpeechForMath(clean).slice(0, 1200);
+  const cacheKey = `${voice}|${lang}|${spokenText}`;
+  if (ttsCache.has(cacheKey)) return;
+
+  void fetch(`${resolveGatewayBase()}?route=${encodeURIComponent('atlas/tts')}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      text: spokenText,
+      voice,
+      language: lang,
+      rate: opts.rate ?? 1.0,
+    }),
+  })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data: { audioUrl?: string; audioDataUrl?: string } | null) => {
+      if (!data || (!data.audioUrl && !data.audioDataUrl)) return;
+      ttsCache.set(cacheKey, {
+        audioUrl: data.audioUrl || data.audioDataUrl || '',
+        audioDataUrl: data.audioDataUrl,
+      });
+    })
+    .catch(() => {});
+}
+
+/**
  * Atlas Cloud Exclusive Speech Engine (xai/tts-v1 via /api/ai?route=atlas/tts).
  * - Uses inline base64 MP3 (audioDataUrl) on Web for zero CORS/network stalls
  * - Caches synthesized audio per line to avoid wasting Atlas Cloud credits

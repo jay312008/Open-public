@@ -40,6 +40,7 @@ import {
   getVoiceById,
 } from '@/services/teaching/TeacherPersonalityConfig';
 import {
+  prefetchSpeechEngine,
   speakTextEngine,
   stopSpeechEngine,
   unlockSpeechEngine,
@@ -414,9 +415,32 @@ export default function LiveTeacherScreen() {
     }, intervalMs);
   };
 
-  const handleNewSession = () => {
+  const sessionVersionRef = useRef(0);
+
+  const handleExitLiveTeacher = () => {
+    sessionVersionRef.current += 1;
     stopTeacherSpeech();
     stopBeatTimer();
+    try {
+      handsFreeRecRef.current?.abort();
+    } catch {}
+    handsFreeRecRef.current = null;
+    setHandsFree(false);
+    setIsListening(false);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    router.replace('/(tabs)' as never);
+  };
+
+  const handleNewSession = () => {
+    sessionVersionRef.current += 1;
+    stopTeacherSpeech();
+    stopBeatTimer();
+    try {
+      handsFreeRecRef.current?.abort();
+    } catch {}
+    handsFreeRecRef.current = null;
+    setHandsFree(false);
+    setIsListening(false);
     if (timerRef.current) clearTimeout(timerRef.current);
     activeSessionIdRef.current = `live-session-${Date.now()}`;
     AsyncStorage.removeItem('@learnymol_live_session_v1').catch(() => {});
@@ -435,11 +459,14 @@ export default function LiveTeacherScreen() {
     setHighlightedId(null);
     setIsPlaying(false);
     setIsPaused(false);
+    setLoadingPlan(false);
+    setAnsweringLive(false);
     setSpeechBubbleText('Started a fresh Live Board! Type a new topic or tap the mic to begin.');
   };
 
   useEffect(() => {
     return () => {
+      sessionVersionRef.current += 1;
       stopSpeechEngine();
       setSpeechActive(false);
       stopBeatTimer();
@@ -560,16 +587,32 @@ export default function LiveTeacherScreen() {
     setBoardItems((prev) => (prev.some((c) => c.id === item.id) ? prev : [...prev, item]));
     startBeatSequence(item, 0);
 
+    const mySession = sessionVersionRef.current;
     const activeSpeed = speedRef.current;
+
+    // Prefetch next step's Atlas Cloud audio while current step plays for 0ms transitions
+    const nextStep = stepList[idx + 1];
+    if (nextStep?.boardElement) {
+      const nextText =
+        nextStep.speechText ?? nextStep.boardElement.explanation ?? nextStep.boardElement.content ?? '';
+      if (nextText) {
+        prefetchSpeechEngine(nextText, { language: voice.language, rate: activeSpeed });
+      }
+    }
+
     speakTeacherText(step.speechText ?? step.boardElement.explanation ?? item.content, {
       rateMultiplier: activeSpeed,
       onDone: () => {
+        if (sessionVersionRef.current !== mySession) return;
         timerRef.current = setTimeout(() => {
+          if (sessionVersionRef.current !== mySession) return;
           speakStep(stepList, idx + 1, topicName);
-        }, Math.max(300, 650 / activeSpeed));
+        }, Math.max(200, 450 / activeSpeed));
       },
       onError: () => {
+        if (sessionVersionRef.current !== mySession) return;
         timerRef.current = setTimeout(() => {
+          if (sessionVersionRef.current !== mySession) return;
           speakStep(stepList, idx + 1, topicName);
         }, Math.max(500, (step.durationMs || 3000) / activeSpeed));
       },
@@ -942,6 +985,7 @@ export default function LiveTeacherScreen() {
     }
 
     // Otherwise: student is answering Molly's question OR asking a follow-up — KEEP FULL BOARD & CONVERSATION MEMORY!
+    const mySession = sessionVersionRef.current;
     setAnsweringLive(true);
     setSpeechBubbleText(`Let me check that for you...`);
     try {
@@ -951,7 +995,7 @@ export default function LiveTeacherScreen() {
         role: (line.startsWith('You:') ? 'user' : 'assistant') as 'user' | 'assistant',
         content: line.replace(/^(You:|[^:]+:)\s*/, ''),
       }));
-      const memCtx = `${personalityPrompt}\n${boardMemory}\nCRITICAL: Stay strictly in the current lesson context above. If the student is giving an answer to a question you just asked on the board, CHECK THEIR ANSWER directly, clearly say whether they are RIGHT or WRONG in your ${personality.name} persona, explain why, and show the short verification or correction. Never start an unrelated problem!`;
+      const memCtx = `${personalityPrompt}\n${boardMemory}\nCRITICAL: Stay strictly in the current lesson context above. Keep your spoken response concise (2-4 clear sentences) so live conversation feels fast and natural. If the student is giving an answer to a question you just asked on the board, CHECK THEIR ANSWER directly, clearly say whether they are RIGHT or WRONG in your ${personality.name} persona, explain why, and show the short verification or correction. Never start an unrelated problem!`;
 
       const res = await askMollyAI(
         q,
@@ -961,6 +1005,7 @@ export default function LiveTeacherScreen() {
         companion.name,
         profile.educationLevel
       );
+      if (sessionVersionRef.current !== mySession) return;
       const conciseBoardText = res.data.equation || firstShortSentence(res.data.text);
 
       const ansItem: BoardVisualItem = {
@@ -975,13 +1020,18 @@ export default function LiveTeacherScreen() {
       setTranscript((prev) => [...prev, `You: ${q}`, `${companion.name}: ${res.data.text}`]);
       speakTeacherText(res.data.text, { rateMultiplier: speedRef.current });
     } catch {
-      setSpeechBubbleText('I missed that for a second — could you send your answer again?');
+      if (sessionVersionRef.current === mySession) {
+        setSpeechBubbleText('I missed that for a second — could you send your answer again?');
+      }
     } finally {
-      setAnsweringLive(false);
+      if (sessionVersionRef.current === mySession) {
+        setAnsweringLive(false);
+      }
     }
   };
 
   const toggleHandsFree = async () => {
+    unlockSpeechEngine();
     if (handsFree) {
       try {
         handsFreeRecRef.current?.abort();
@@ -991,6 +1041,10 @@ export default function LiveTeacherScreen() {
       setIsListening(false);
       return;
     }
+    // Instant Barge-In: silence the AI teacher immediately the moment the user taps the mic
+    handlePauseOrInterrupt();
+    stopTeacherSpeech();
+    setSpeechBubbleText('Listening — speak your question now...');
     const session = await startVoiceInput({
       lang: voice.language,
       continuous: true,
@@ -999,6 +1053,8 @@ export default function LiveTeacherScreen() {
         setIsListening(true);
       },
       onResult: (spoken) => {
+        handlePauseOrInterrupt();
+        stopTeacherSpeech();
         handleAskLiveQuestion(spoken);
       },
       onEnd: () => {
@@ -1738,7 +1794,7 @@ export default function LiveTeacherScreen() {
           <View style={[styles.header, { paddingVertical: 5, paddingHorizontal: 14, gap: 10 }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <AnimatedPressable
-                onPress={() => router.back()}
+                onPress={handleExitLiveTeacher}
                 style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
                 accessibilityLabel="Go back"
               >
@@ -1816,7 +1872,7 @@ export default function LiveTeacherScreen() {
           <>
             <View style={styles.header}>
               <AnimatedPressable
-                onPress={() => router.back()}
+                onPress={handleExitLiveTeacher}
                 style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
                 accessibilityLabel="Go back"
               >

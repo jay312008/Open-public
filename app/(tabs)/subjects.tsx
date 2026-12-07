@@ -24,6 +24,7 @@ import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { SubjectCardAssets } from '@/constants/assets';
 import { TourTarget } from '@/tour/TourTarget';
+import { subscribeTabRetap } from '@/components/BlobTabBar';
 import {
   deleteDownloadedSubject,
   DownloadedSubjectRecord,
@@ -115,6 +116,13 @@ export default function SubjectsScreen() {
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [customModalOpen, setCustomModalOpen] = useState(false);
+
+  useEffect(() => {
+    return subscribeTabRetap('subjects', () => {
+      setSelectedSubjectId(null);
+      setSearch('');
+    });
+  }, []);
 
   useEffect(() => {
     if (!params.subject || subjects.length === 0) return;
