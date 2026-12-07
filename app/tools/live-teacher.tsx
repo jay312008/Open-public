@@ -495,9 +495,14 @@ export default function LiveTeacherScreen() {
     setIsSpeaking(true);
     setSpeechActive(true);
     speakTextEngine(rawText, {
-      language: voice.language,
-      pitch: Math.max(0.75, Math.min(1.35, (voice.pitch + personality.defaultPitch) / 2)),
+      language: teacherConfig.language || voice.language,
+      pitch: Math.max(
+        0.75,
+        Math.min(1.35, ((voice.pitch + personality.defaultPitch) / 2) * (teacherConfig.voicePitch ?? 1.0))
+      ),
       rate: Math.min(1.5, Math.max(0.6, (personality.defaultRate + voice.rateOffset) * activeSpeed)),
+      deviceVoiceIdentifier: teacherConfig.deviceVoiceIdentifier,
+      naturalStudioVoice: Boolean(teacherConfig.naturalStudioVoice),
       onStart: () => {
         setIsSpeaking(true);
         setSpeechActive(true);
@@ -590,13 +595,17 @@ export default function LiveTeacherScreen() {
     const mySession = sessionVersionRef.current;
     const activeSpeed = speedRef.current;
 
-    // Prefetch next step's Atlas Cloud audio while current step plays for 0ms transitions
+    // Prefetch next step's Atlas Cloud audio ONLY when Natural Studio Voice is explicitly ON
     const nextStep = stepList[idx + 1];
-    if (nextStep?.boardElement) {
+    if (teacherConfig.naturalStudioVoice && nextStep?.boardElement) {
       const nextText =
         nextStep.speechText ?? nextStep.boardElement.explanation ?? nextStep.boardElement.content ?? '';
       if (nextText) {
-        prefetchSpeechEngine(nextText, { language: voice.language, rate: activeSpeed });
+        prefetchSpeechEngine(nextText, {
+          language: teacherConfig.language || voice.language,
+          rate: activeSpeed,
+          naturalStudioVoice: true,
+        });
       }
     }
 

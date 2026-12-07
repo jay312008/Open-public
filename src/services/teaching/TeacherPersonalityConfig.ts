@@ -526,6 +526,9 @@ export const TEACHER_VOICES: TeacherVoiceOption[] = [
 export interface TeacherConfig {
   characterId: CompanionId;
   voiceId: string;
+  deviceVoiceIdentifier?: string;
+  naturalStudioVoice?: boolean;
+  voicePitch?: number;
   personalityId: TeacherPersonalityId;
   acknowledgedWarnings: string[];
   speakingSpeed: number;
@@ -542,6 +545,9 @@ export interface TeacherConfig {
 export const DEFAULT_TEACHER_CONFIG: TeacherConfig = {
   characterId: 'molly',
   voiceId: 'us_clear',
+  deviceVoiceIdentifier: undefined,
+  naturalStudioVoice: false,
+  voicePitch: 1.0,
   personalityId: 'calm_teacher',
   acknowledgedWarnings: [],
   speakingSpeed: 1.0,

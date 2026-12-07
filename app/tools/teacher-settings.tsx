@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -19,6 +19,8 @@ import {
 } from '@/services/teaching/TeacherPersonalityConfig';
 import { TeacherPersonaSelectorList } from '@/components/teaching/TeacherPersonaPickerModal';
 import {
+  getInstalledVoices,
+  InstalledVoiceOption,
   speakTextEngine,
   stopSpeechEngine,
   unlockSpeechEngine,
@@ -32,10 +34,23 @@ export default function TeacherSettingsScreen() {
 
   const [draft, setDraft] = useState<TeacherConfig>({
     ...teacherConfig,
+    naturalStudioVoice: Boolean(teacherConfig.naturalStudioVoice),
+    voicePitch: teacherConfig.voicePitch ?? 1.0,
     acknowledgedWarnings:
       profile.teacherPreferences?.acknowledgedWarnings ?? teacherConfig.acknowledgedWarnings ?? [],
   });
+  const [installedVoices, setInstalledVoices] = useState<InstalledVoiceOption[]>([]);
   const isOnboarding = onboarding === '1' || !teacherConfig.onboardingCompleted;
+
+  useEffect(() => {
+    let active = true;
+    void getInstalledVoices(draft.language || 'en-US').then((list) => {
+      if (active) setInstalledVoices(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, [draft.language]);
 
   const activePersonality = getPersonalityById(draft.personalityId);
   const activeVoice = getVoiceById(draft.voiceId);
@@ -43,15 +58,25 @@ export default function TeacherSettingsScreen() {
   const previewVoiceAndPersonality = (
     pId: TeacherPersonalityId = draft.personalityId,
     vId: string = draft.voiceId,
-    spd: number = draft.speakingSpeed
+    spd: number = draft.speakingSpeed,
+    overrides?: { deviceVoiceIdentifier?: string; naturalStudioVoice?: boolean; voicePitch?: number }
   ) => {
     unlockSpeechEngine();
     const p = getPersonalityById(pId);
     const v = getVoiceById(vId);
+    const pitchMult = overrides?.voicePitch ?? draft.voicePitch ?? 1.0;
     speakTextEngine(p.previewLine, {
       language: v.language,
-      pitch: Math.max(0.75, Math.min(1.35, (v.pitch + p.defaultPitch) / 2)),
+      pitch: Math.max(0.75, Math.min(1.35, ((v.pitch + p.defaultPitch) / 2) * pitchMult)),
       rate: Math.max(0.65, Math.min(1.5, (p.defaultRate + v.rateOffset) * spd)),
+      deviceVoiceIdentifier:
+        overrides && 'deviceVoiceIdentifier' in overrides
+          ? overrides.deviceVoiceIdentifier
+          : draft.deviceVoiceIdentifier,
+      naturalStudioVoice:
+        overrides && 'naturalStudioVoice' in overrides
+          ? Boolean(overrides.naturalStudioVoice)
+          : Boolean(draft.naturalStudioVoice),
     });
   };
 
@@ -228,6 +253,128 @@ export default function TeacherSettingsScreen() {
                 })}
               </View>
             </View>
+
+            {/* Voice Pitch */}
+            <View style={styles.speedRow}>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Voice Pitch:</Text>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                {[
+                  { val: 0.88, label: 'Deep' },
+                  { val: 1.0, label: 'Normal' },
+                  { val: 1.12, label: 'Bright' },
+                ].map((pt) => {
+                  const active = Math.abs((draft.voicePitch ?? 1.0) - pt.val) < 0.05;
+                  return (
+                    <AnimatedPressable
+                      key={pt.label}
+                      onPress={() => {
+                        setDraft((d) => ({ ...d, voicePitch: pt.val }));
+                        previewVoiceAndPersonality(draft.personalityId, draft.voiceId, draft.speakingSpeed, {
+                          voicePitch: pt.val,
+                        });
+                      }}
+                      style={[
+                        styles.speedChip,
+                        { backgroundColor: active ? colors.coral : colors.surfaceMuted },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: active ? '#FFFFFF' : colors.text }}>
+                        {pt.label}
+                      </Text>
+                    </AnimatedPressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Optional Natural Studio Voice (Atlas Cloud) — OFF by default */}
+            <View
+              style={[
+                styles.switchRow,
+                {
+                  marginTop: 6,
+                  padding: 12,
+                  borderRadius: 12,
+                  backgroundColor: draft.naturalStudioVoice ? colors.surfaceCoralSoft : colors.surfaceMuted,
+                },
+              ]}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.text }}>
+                  Natural Studio Voice
+                </Text>
+                <Text style={{ fontSize: 11.5, color: colors.textSecondary, lineHeight: 16 }}>
+                  {draft.naturalStudioVoice
+                    ? 'ON · Uses Atlas Cloud audio generation (higher voice quality, slower response, uses cloud credits).'
+                    : 'OFF (Recommended) · Uses instant free device voice with zero cloud audio requests.'}
+                </Text>
+              </View>
+              <Switch
+                value={Boolean(draft.naturalStudioVoice)}
+                onValueChange={(val) => {
+                  setDraft((d) => ({ ...d, naturalStudioVoice: val }));
+                  if (!val) {
+                    previewVoiceAndPersonality(draft.personalityId, draft.voiceId, draft.speakingSpeed, {
+                      naturalStudioVoice: false,
+                    });
+                  }
+                }}
+                trackColor={{ false: colors.border, true: colors.coral }}
+              />
+            </View>
+
+            {/* Installed Device Voices (from Speech.getAvailableVoicesAsync / speechSynthesis) */}
+            {!draft.naturalStudioVoice && installedVoices.length > 0 ? (
+              <View style={{ gap: 6, marginTop: 6 }}>
+                <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.text }}>
+                  Installed Device Voices ({installedVoices.length})
+                </Text>
+                <Text style={{ fontSize: 11.5, color: colors.textSecondary }}>
+                  Tap any installed voice to preview and select it.
+                </Text>
+                <View style={{ gap: 6 }}>
+                  {installedVoices.slice(0, 8).map((iv) => {
+                    const isPicked = draft.deviceVoiceIdentifier === iv.identifier;
+                    return (
+                      <AnimatedPressable
+                        key={iv.identifier}
+                        onPress={() => {
+                          setDraft((d) => ({ ...d, deviceVoiceIdentifier: iv.identifier }));
+                          previewVoiceAndPersonality(draft.personalityId, draft.voiceId, draft.speakingSpeed, {
+                            deviceVoiceIdentifier: iv.identifier,
+                            naturalStudioVoice: false,
+                          });
+                        }}
+                        style={[
+                          styles.personalityRow,
+                          {
+                            paddingVertical: 8,
+                            backgroundColor: isPicked ? colors.surfaceMint : colors.surfaceMuted,
+                            borderColor: isPicked ? colors.mintDark : colors.border,
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name="volume-medium-outline"
+                          size={15}
+                          color={isPicked ? colors.mintDark : colors.textSecondary}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.text }} numberOfLines={1}>
+                            {iv.name}
+                          </Text>
+                          <Text style={{ fontSize: 10.5, color: colors.textSecondary }}>
+                            {iv.language}
+                            {iv.qualityScore >= 40 ? ' · Enhanced' : ''}
+                          </Text>
+                        </View>
+                        {isPicked ? <Ionicons name="checkmark-circle" size={16} color={colors.mintDark} /> : null}
+                      </AnimatedPressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
           </View>
 
           {/* 4. Teaching Preferences */}
