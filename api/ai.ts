@@ -5,6 +5,10 @@
 import { validateScene } from '../src/services/visuals/SceneSpec';
 
 const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
+const ATLAS_CHAT_URL = 'https://api.atlascloud.ai/v1/chat/completions';
+const ATLAS_AUDIO_GEN_URL = 'https://api.atlascloud.ai/api/v1/model/generateAudio';
+const DEFAULT_ATLAS_MODEL = 'deepseek-ai/deepseek-v4-flash';
+const DEFAULT_ATLAS_TTS_MODEL = 'alibaba/qwen-audio-3.1-tts-flash/text-to-speech';
 
 interface VercelRequestLike {
   method?: string;
@@ -29,17 +33,17 @@ interface ChatMessage {
   content: MessageContent;
 }
 
-async function callNvidia(
+async function callAtlasChat(
   messages: ChatMessage[],
   maxTokens = 850,
   jsonMode = false,
   modelOverride?: string
 ): Promise<string> {
-  const apiKey = process.env.NVIDIA_API_KEY;
-  const model = modelOverride || process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-bolt-e4b';
+  const apiKey = process.env.ATLAS_CLOUD_API_KEY;
+  const model = modelOverride || process.env.ATLAS_CLOUD_MODEL || DEFAULT_ATLAS_MODEL;
 
   if (!apiKey) {
-    throw new Error('NVIDIA_API_KEY is not set in Vercel Environment Variables.');
+    throw new Error('ATLAS_CLOUD_API_KEY is not set in Vercel Environment Variables.');
   }
 
   const makeBody = (useJsonMode: boolean) =>
@@ -51,7 +55,7 @@ async function callNvidia(
       ...(useJsonMode ? { response_format: { type: 'json_object' } } : {}),
     });
 
-  let res = await fetch(NVIDIA_BASE_URL, {
+  let res = await fetch(ATLAS_CHAT_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -61,7 +65,7 @@ async function callNvidia(
   });
 
   if (!res.ok && jsonMode && res.status === 400) {
-    res = await fetch(NVIDIA_BASE_URL, {
+    res = await fetch(ATLAS_CHAT_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -73,13 +77,88 @@ async function callNvidia(
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`NVIDIA NIM API error (${res.status}): ${errText.slice(0, 300)}`);
+    throw new Error(`Atlas Cloud API error (${res.status}): ${errText.slice(0, 300)}`);
   }
 
   const data = (await res.json()) as {
     choices?: { message?: { content?: string } }[];
   };
   return data.choices?.[0]?.message?.content?.trim() ?? '';
+}
+
+async function callNvidia(
+  messages: ChatMessage[],
+  maxTokens = 850,
+  jsonMode = false,
+  modelOverride?: string
+): Promise<string> {
+  const preferAtlas = process.env.AI_PRIMARY_PROVIDER === 'atlas';
+  const hasAtlas = Boolean(process.env.ATLAS_CLOUD_API_KEY);
+  const apiKey = process.env.NVIDIA_API_KEY;
+
+  // Use Atlas Cloud directly if configured as primary or if NVIDIA key is absent
+  if ((preferAtlas || !apiKey) && hasAtlas) {
+    return callAtlasChat(messages, maxTokens, jsonMode);
+  }
+
+  const model = modelOverride || process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-bolt-e4b';
+
+  if (!apiKey) {
+    throw new Error('Neither NVIDIA_API_KEY nor ATLAS_CLOUD_API_KEY is set in Vercel Environment Variables.');
+  }
+
+  const makeBody = (useJsonMode: boolean) =>
+    JSON.stringify({
+      model,
+      messages,
+      temperature: 0.3,
+      max_tokens: maxTokens,
+      ...(useJsonMode ? { response_format: { type: 'json_object' } } : {}),
+    });
+
+  try {
+    let res = await fetch(NVIDIA_BASE_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: makeBody(jsonMode),
+    });
+
+    if (!res.ok && jsonMode && res.status === 400) {
+      res = await fetch(NVIDIA_BASE_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: makeBody(false),
+      });
+    }
+
+    if (!res.ok) {
+      const errText = await res.text();
+      if (hasAtlas) {
+        return await callAtlasChat(messages, maxTokens, jsonMode);
+      }
+      throw new Error(`NVIDIA NIM API error (${res.status}): ${errText.slice(0, 300)}`);
+    }
+
+    const data = (await res.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const content = data.choices?.[0]?.message?.content?.trim() ?? '';
+    if (!content && hasAtlas) {
+      return await callAtlasChat(messages, maxTokens, jsonMode);
+    }
+    return content;
+  } catch (err) {
+    if (hasAtlas) {
+      return await callAtlasChat(messages, maxTokens, jsonMode);
+    }
+    throw err;
+  }
 }
 
 async function callNvidiaVision(
@@ -130,8 +209,11 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
     res.status(200).json({
       ok: true,
       hasApiKey: Boolean(process.env.NVIDIA_API_KEY),
+      hasAtlasApiKey: Boolean(process.env.ATLAS_CLOUD_API_KEY),
       hasSupabase,
       model: process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-bolt-e4b',
+      atlasModel: process.env.ATLAS_CLOUD_MODEL || DEFAULT_ATLAS_MODEL,
+      atlasTtsModel: process.env.ATLAS_CLOUD_TTS_MODEL || DEFAULT_ATLAS_TTS_MODEL,
     });
     return;
   }
@@ -146,6 +228,73 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
     const route = Array.isArray(rawRoute) ? rawRoute.join('/') : rawRoute ?? 'chat';
     const body: Record<string, unknown> =
       typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body ?? {});
+
+    if (route === 'atlas/tts') {
+      const apiKey = process.env.ATLAS_CLOUD_API_KEY;
+      if (!apiKey) {
+        res.status(503).json({ error: 'ATLAS_CLOUD_API_KEY is not configured in Vercel Environment Variables.' });
+        return;
+      }
+      const text = String(body.text ?? '').trim().slice(0, 1200);
+      if (!text) {
+        res.status(400).json({ error: 'Missing text for Atlas Cloud TTS.' });
+        return;
+      }
+      const ttsModel = process.env.ATLAS_CLOUD_TTS_MODEL || DEFAULT_ATLAS_TTS_MODEL;
+      const genRes = await fetch(ATLAS_AUDIO_GEN_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: ttsModel,
+          text,
+          voice_id: typeof body.voice === 'string' ? body.voice : undefined,
+        }),
+      });
+      if (!genRes.ok) {
+        const errText = await genRes.text();
+        res.status(genRes.status).json({ error: `Atlas TTS error: ${errText.slice(0, 200)}` });
+        return;
+      }
+      const genData = (await genRes.json()) as {
+        data?: { id?: string; outputs?: string[]; urls?: { get?: string } };
+        outputs?: string[];
+        audio_url?: string;
+      };
+      const immediateUrl = genData.audio_url || genData.outputs?.[0] || genData.data?.outputs?.[0];
+      if (immediateUrl) {
+        res.status(200).json({ audioUrl: immediateUrl, provider: ttsModel });
+        return;
+      }
+      const pollUrl =
+        genData.data?.urls?.get ||
+        (genData.data?.id ? `https://api.atlascloud.ai/api/v1/model/prediction/${genData.data.id}` : '');
+      if (pollUrl) {
+        for (let i = 0; i < 8; i++) {
+          await new Promise((r) => setTimeout(r, 650));
+          const pollRes = await fetch(pollUrl, {
+            headers: { Authorization: `Bearer ${apiKey}` },
+          });
+          if (!pollRes.ok) continue;
+          const pollJson = (await pollRes.json()) as {
+            data?: { status?: string; outputs?: string[] };
+            status?: string;
+            outputs?: string[];
+          };
+          const outUrl = pollJson.data?.outputs?.[0] || pollJson.outputs?.[0];
+          const st = pollJson.data?.status || pollJson.status;
+          if (outUrl && (st === 'completed' || st === 'succeeded')) {
+            res.status(200).json({ audioUrl: outUrl, provider: ttsModel });
+            return;
+          }
+          if (st === 'failed') break;
+        }
+      }
+      res.status(504).json({ error: 'Atlas TTS timed out; client should fall back to device voice.' });
+      return;
+    }
 
     if (route === 'chat') {
       const question = String(body.question ?? '').trim();

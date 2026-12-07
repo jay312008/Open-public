@@ -10,6 +10,10 @@ import {
   NvidiaSpeechRecognitionProvider,
   NvidiaSpeechSynthesisProvider,
 } from './NvidiaVoiceAdapter';
+import {
+  AtlasSpeechRecognitionProvider,
+  AtlasSpeechSynthesisProvider,
+} from './AtlasVoiceAdapter';
 
 export function getVoiceAdapters(architecture: VoiceArchitecture): VoiceArchitectureAdapters {
   switch (architecture) {
@@ -20,11 +24,10 @@ export function getVoiceAdapters(architecture: VoiceArchitecture): VoiceArchitec
         tts: new NvidiaSpeechSynthesisProvider(),
       };
     case 'atlas':
-      // Atlas Cloud Architecture: uses standard cascaded adapters
       return {
         architecture: 'atlas',
-        asr: new DeviceSpeechRecognitionProvider(),
-        tts: new DeviceSpeechSynthesisProvider(),
+        asr: new AtlasSpeechRecognitionProvider(),
+        tts: new AtlasSpeechSynthesisProvider(),
       };
     case 'device':
     default:
