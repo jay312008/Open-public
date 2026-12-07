@@ -34,13 +34,22 @@ interface ChatMessage {
   content: MessageContent;
 }
 
+function getAtlasApiKey(): string | undefined {
+  return (
+    process.env.ATLAS_CLOUD_API_KEY ||
+    process.env.atlascloud ||
+    process.env.ATLASCLOUD ||
+    process.env.ATLAS_API_KEY
+  );
+}
+
 async function callAtlasChat(
   messages: ChatMessage[],
   maxTokens = 850,
   jsonMode = false,
   modelOverride?: string
 ): Promise<string> {
-  const apiKey = process.env.ATLAS_CLOUD_API_KEY;
+  const apiKey = getAtlasApiKey();
   const model = modelOverride || process.env.ATLAS_CLOUD_MODEL || DEFAULT_ATLAS_MODEL;
 
   if (!apiKey) {
@@ -94,7 +103,7 @@ async function callNvidia(
   modelOverride?: string
 ): Promise<string> {
   const preferAtlas = process.env.AI_PRIMARY_PROVIDER === 'atlas';
-  const hasAtlas = Boolean(process.env.ATLAS_CLOUD_API_KEY);
+  const hasAtlas = Boolean(getAtlasApiKey());
   const apiKey = process.env.NVIDIA_API_KEY;
 
   // Use Atlas Cloud directly if configured as primary or if NVIDIA key is absent
@@ -166,7 +175,7 @@ async function callNvidiaVision(
   messages: ChatMessage[],
   maxTokens = 2200
 ): Promise<string> {
-  const hasAtlas = Boolean(process.env.ATLAS_CLOUD_API_KEY);
+  const hasAtlas = Boolean(getAtlasApiKey());
   if (process.env.AI_PRIMARY_PROVIDER === 'atlas' && hasAtlas) {
     try {
       const out = await callAtlasChat(
@@ -239,7 +248,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
     res.status(200).json({
       ok: true,
       hasApiKey: Boolean(process.env.NVIDIA_API_KEY),
-      hasAtlasApiKey: Boolean(process.env.ATLAS_CLOUD_API_KEY),
+      hasAtlasApiKey: Boolean(getAtlasApiKey()),
       hasSupabase,
       model: process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-bolt-e4b',
       atlasModel: process.env.ATLAS_CLOUD_MODEL || DEFAULT_ATLAS_MODEL,
@@ -260,7 +269,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body ?? {});
 
     if (route === 'atlas/tts') {
-      const apiKey = process.env.ATLAS_CLOUD_API_KEY;
+      const apiKey = getAtlasApiKey();
       if (!apiKey) {
         res.status(503).json({ error: 'ATLAS_CLOUD_API_KEY is not configured in Vercel Environment Variables.' });
         return;
