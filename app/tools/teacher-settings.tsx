@@ -19,8 +19,10 @@ import {
 } from '@/services/teaching/TeacherPersonalityConfig';
 import { TeacherPersonaSelectorList } from '@/components/teaching/TeacherPersonaPickerModal';
 import {
+  fetchInworldVoices,
   getInstalledVoices,
   InstalledVoiceOption,
+  InworldVoiceOption,
   speakTextEngine,
   stopSpeechEngine,
   unlockSpeechEngine,
@@ -38,11 +40,16 @@ export default function TeacherSettingsScreen() {
     naturalStudioVoice: Boolean(teacherConfig.naturalStudioVoice),
     qwenRealtimeEnabled: Boolean(teacherConfig.qwenRealtimeEnabled),
     qwenRealtimeVoice: teacherConfig.qwenRealtimeVoice || 'Cherry',
+    inworldVoiceEnabled: Boolean(teacherConfig.inworldVoiceEnabled),
+    inworldVoiceId: teacherConfig.inworldVoiceId || 'Sarah',
     voicePitch: teacherConfig.voicePitch ?? 1.0,
     acknowledgedWarnings:
       profile.teacherPreferences?.acknowledgedWarnings ?? teacherConfig.acknowledgedWarnings ?? [],
   });
   const [installedVoices, setInstalledVoices] = useState<InstalledVoiceOption[]>([]);
+  const [inworldVoices, setInworldVoices] = useState<InworldVoiceOption[]>([]);
+  const [inworldLoading, setInworldLoading] = useState(false);
+  const [inworldErr, setInworldErr] = useState<string | null>(null);
   const [qwenTesting, setQwenTesting] = useState(false);
   const [qwenTestMsg, setQwenTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const isOnboarding = onboarding === '1' || !teacherConfig.onboardingCompleted;
@@ -57,6 +64,22 @@ export default function TeacherSettingsScreen() {
     };
   }, [draft.language]);
 
+  useEffect(() => {
+    if (!draft.inworldVoiceEnabled) return;
+    let active = true;
+    setInworldLoading(true);
+    setInworldErr(null);
+    void fetchInworldVoices(draft.language || 'en').then((res) => {
+      if (!active) return;
+      setInworldLoading(false);
+      if (res.error) setInworldErr(res.error);
+      setInworldVoices(res.voices);
+    });
+    return () => {
+      active = false;
+    };
+  }, [draft.inworldVoiceEnabled, draft.language]);
+
   const activePersonality = getPersonalityById(draft.personalityId);
   const activeVoice = getVoiceById(draft.voiceId);
 
@@ -64,7 +87,13 @@ export default function TeacherSettingsScreen() {
     pId: TeacherPersonalityId = draft.personalityId,
     vId: string = draft.voiceId,
     spd: number = draft.speakingSpeed,
-    overrides?: { deviceVoiceIdentifier?: string; naturalStudioVoice?: boolean; voicePitch?: number }
+    overrides?: {
+      deviceVoiceIdentifier?: string;
+      naturalStudioVoice?: boolean;
+      inworldVoiceEnabled?: boolean;
+      inworldVoiceId?: string;
+      voicePitch?: number;
+    }
   ) => {
     unlockSpeechEngine();
     const p = getPersonalityById(pId);
@@ -82,6 +111,14 @@ export default function TeacherSettingsScreen() {
         overrides && 'naturalStudioVoice' in overrides
           ? Boolean(overrides.naturalStudioVoice)
           : Boolean(draft.naturalStudioVoice),
+      inworldVoiceEnabled:
+        overrides && 'inworldVoiceEnabled' in overrides
+          ? Boolean(overrides.inworldVoiceEnabled)
+          : Boolean(draft.inworldVoiceEnabled),
+      inworldVoiceId:
+        overrides && 'inworldVoiceId' in overrides
+          ? overrides.inworldVoiceId
+          : draft.inworldVoiceId || 'Sarah',
     });
   };
 
@@ -317,10 +354,15 @@ export default function TeacherSettingsScreen() {
               <Switch
                 value={Boolean(draft.naturalStudioVoice)}
                 onValueChange={(val) => {
-                  setDraft((d) => ({ ...d, naturalStudioVoice: val, ...(val ? { qwenRealtimeEnabled: false } : {}) }));
+                  setDraft((d) => ({
+                    ...d,
+                    naturalStudioVoice: val,
+                    ...(val ? { qwenRealtimeEnabled: false, inworldVoiceEnabled: false } : {}),
+                  }));
                   if (!val) {
                     previewVoiceAndPersonality(draft.personalityId, draft.voiceId, draft.speakingSpeed, {
                       naturalStudioVoice: false,
+                      inworldVoiceEnabled: false,
                     });
                   }
                 }}
@@ -355,7 +397,7 @@ export default function TeacherSettingsScreen() {
                     setDraft((d) => ({
                       ...d,
                       qwenRealtimeEnabled: val,
-                      ...(val ? { naturalStudioVoice: false } : {}),
+                      ...(val ? { naturalStudioVoice: false, inworldVoiceEnabled: false } : {}),
                     }))
                   }
                   trackColor={{ false: colors.border, true: colors.mintDark }}
@@ -403,8 +445,164 @@ export default function TeacherSettingsScreen() {
               ) : null}
             </View>
 
+            {/* Inworld AI Real-Time Character Voice (inworld-tts-2-flash) */}
+            <View
+              style={{
+                marginTop: 6,
+                padding: 12,
+                borderRadius: 12,
+                gap: 8,
+                backgroundColor: draft.inworldVoiceEnabled ? colors.surfaceCoralSoft : colors.surfaceMuted,
+              }}
+            >
+              <View style={styles.switchRow}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.text }}>
+                    Inworld AI Character Voice
+                  </Text>
+                  <Text style={{ fontSize: 11.5, color: colors.textSecondary, lineHeight: 16 }}>
+                    {draft.inworldVoiceEnabled
+                      ? `ON · Ultra-low latency expressive voice (inworld-tts-2-flash). Active voice: ${draft.inworldVoiceId || 'Sarah'}.`
+                      : 'OFF · Enable to use Inworld AI expressive character voices for your live teacher.'}
+                  </Text>
+                </View>
+                <Switch
+                  value={Boolean(draft.inworldVoiceEnabled)}
+                  onValueChange={(val) =>
+                    setDraft((d) => ({
+                      ...d,
+                      inworldVoiceEnabled: val,
+                      ...(val ? { naturalStudioVoice: false, qwenRealtimeEnabled: false } : {}),
+                    }))
+                  }
+                  trackColor={{ false: colors.border, true: colors.coral }}
+                />
+              </View>
+
+              {draft.inworldVoiceEnabled ? (
+                <View style={{ gap: 6, marginTop: 2 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.text }}>
+                      Available Inworld Voices {inworldVoices.length > 0 ? `(${inworldVoices.length})` : ''}
+                    </Text>
+                    <AnimatedPressable
+                      onPress={async () => {
+                        if (inworldLoading) return;
+                        setInworldLoading(true);
+                        setInworldErr(null);
+                        try {
+                          const langPrefix = draft.language === 'fr' ? 'fr' : draft.language === 'en' ? 'en' : undefined;
+                          const res = await fetchInworldVoices(langPrefix);
+                          setInworldVoices(res.voices);
+                          if (res.error) {
+                            setInworldErr(res.error);
+                          } else if (res.voices.length === 0) {
+                            setInworldErr('No voices returned. Check the inworld API key in Vercel.');
+                          }
+                        } catch (e: any) {
+                          setInworldErr(e?.message || 'Failed to load Inworld voices.');
+                        } finally {
+                          setInworldLoading(false);
+                        }
+                      }}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 999,
+                        backgroundColor: colors.surface,
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4,
+                      }}
+                    >
+                      <Ionicons name="refresh-outline" size={13} color={colors.coral} />
+                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.text }}>
+                        {inworldLoading ? 'Loading...' : 'Refresh'}
+                      </Text>
+                    </AnimatedPressable>
+                  </View>
+
+                  {inworldErr ? (
+                    <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.coral }}>
+                      {inworldErr}
+                    </Text>
+                  ) : null}
+
+                  {!inworldLoading && inworldVoices.length > 0 ? (
+                    <View style={{ gap: 6 }}>
+                      <Text style={{ fontSize: 11.5, color: colors.textSecondary }}>
+                        Tap any Inworld character voice to preview and select it.
+                      </Text>
+                      {inworldVoices.slice(0, 16).map((v) => {
+                        const isPicked = (draft.inworldVoiceId || 'Sarah') === v.voiceId;
+                        return (
+                          <AnimatedPressable
+                            key={v.voiceId}
+                            onPress={() => {
+                              setDraft((d) => ({ ...d, inworldVoiceId: v.voiceId, inworldVoiceEnabled: true }));
+                              previewVoiceAndPersonality(draft.personalityId, draft.voiceId, draft.speakingSpeed, {
+                                inworldVoiceEnabled: true,
+                                inworldVoiceId: v.voiceId,
+                                naturalStudioVoice: false,
+                              });
+                            }}
+                            style={[
+                              styles.personalityRow,
+                              {
+                                paddingVertical: 8,
+                                backgroundColor: isPicked ? colors.surface : colors.surfaceMuted,
+                                borderColor: isPicked ? colors.coral : colors.border,
+                              },
+                            ]}
+                          >
+                            <View style={{ flex: 1, gap: 2 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>
+                                  {v.displayName || v.voiceId}
+                                </Text>
+                                {v.isCustom ? (
+                                  <View
+                                    style={{
+                                      paddingHorizontal: 6,
+                                      paddingVertical: 1,
+                                      borderRadius: 999,
+                                      backgroundColor: colors.surfaceMint,
+                                    }}
+                                  >
+                                    <Text style={{ fontSize: 10, fontWeight: '800', color: colors.mintDark }}>
+                                      Custom
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
+                              {v.description ? (
+                                <Text style={{ fontSize: 11, color: colors.textSecondary }} numberOfLines={2}>
+                                  {v.description}
+                                </Text>
+                              ) : v.tags && v.tags.length > 0 ? (
+                                <Text style={{ fontSize: 11, color: colors.textSecondary }} numberOfLines={1}>
+                                  {v.tags.join(' · ')}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <Ionicons
+                              name={isPicked ? 'checkmark-circle' : 'volume-high-outline'}
+                              size={18}
+                              color={isPicked ? colors.coral : colors.textSecondary}
+                            />
+                          </AnimatedPressable>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+
             {/* Installed Device Voices (from Speech.getAvailableVoicesAsync / speechSynthesis) */}
-            {!draft.naturalStudioVoice && installedVoices.length > 0 ? (
+            {!draft.naturalStudioVoice && !draft.inworldVoiceEnabled && installedVoices.length > 0 ? (
               <View style={{ gap: 6, marginTop: 6 }}>
                 <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.text }}>
                   Installed Device Voices ({installedVoices.length})

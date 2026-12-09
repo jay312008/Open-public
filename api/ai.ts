@@ -12,9 +12,16 @@ const DEFAULT_ATLAS_VISION_MODEL = 'google/gemini-2.5-flash';
 const DEFAULT_ATLAS_TTS_MODEL = 'xai/tts-v1';
 const QWEN_INTL_TOKEN_URL = 'https://dashscope-intl.aliyuncs.com/api/v1/tokens';
 const DEFAULT_QWEN_REALTIME_MODEL = 'qwen-audio-3.1-realtime-flash';
+const INWORLD_TTS_URL = 'https://api.inworld.ai/tts/v1/voice';
+const INWORLD_VOICES_URL = 'https://api.inworld.ai/tts/v1/voices';
+const DEFAULT_INWORLD_TTS_MODEL = 'inworld-tts-2-flash';
 
 function getQwenCloudApiKey(): string | undefined {
   return process.env.QWENCLOUD_API_KEY || process.env.DASHSCOPE_API_KEY;
+}
+
+function getInworldApiKey(): string | undefined {
+  return process.env.inworld || process.env.INWORLD_API_KEY || process.env.INWORLD;
 }
 
 function resolveQwenRealtimeWsUrl(model: string): string {
@@ -264,12 +271,14 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       hasApiKey: Boolean(process.env.NVIDIA_API_KEY),
       hasAtlasApiKey: Boolean(getAtlasApiKey()),
       hasQwenCloudApiKey: Boolean(getQwenCloudApiKey()),
+      hasInworldApiKey: Boolean(getInworldApiKey()),
       hasSupabase,
       model: process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-bolt-e4b',
       atlasModel: process.env.ATLAS_CLOUD_MODEL || DEFAULT_ATLAS_MODEL,
       atlasTtsModel: process.env.ATLAS_CLOUD_TTS_MODEL || DEFAULT_ATLAS_TTS_MODEL,
       qwenRealtimeModel: process.env.QWENCLOUD_REALTIME_MODEL || DEFAULT_QWEN_REALTIME_MODEL,
       qwenRegion: 'ap-southeast-1',
+      inworldTtsModel: process.env.INWORLD_TTS_MODEL || DEFAULT_INWORLD_TTS_MODEL,
     });
     return;
   }
@@ -284,6 +293,112 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
     const route = Array.isArray(rawRoute) ? rawRoute.join('/') : rawRoute ?? 'chat';
     const body: Record<string, unknown> =
       typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body ?? {});
+
+    if (route === 'inworld/voices') {
+      const apiKey = getInworldApiKey();
+      if (!apiKey) {
+        res.status(503).json({ error: 'Inworld API key (env: inworld) is not configured in Vercel.' });
+        return;
+      }
+      const langFilter = typeof body.language === 'string' ? body.language.trim().slice(0, 2).toLowerCase() : '';
+      const vRes = await fetch(INWORLD_VOICES_URL, {
+        method: 'GET',
+        headers: {
+          Authorization: `Basic ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (!vRes.ok) {
+        const errText = await vRes.text();
+        res.status(vRes.status).json({ error: `Inworld voices error (${vRes.status}): ${errText.slice(0, 200)}` });
+        return;
+      }
+      const vJson = (await vRes.json()) as {
+        voices?: {
+          voiceId?: string;
+          displayName?: string;
+          description?: string;
+          languages?: string[];
+          tags?: string[];
+          isCustom?: boolean;
+        }[];
+      };
+      const all = Array.isArray(vJson.voices) ? vJson.voices : [];
+      const filtered = all
+        .filter((v) => Boolean(v.voiceId))
+        .filter((v) => {
+          if (!langFilter || !Array.isArray(v.languages) || v.languages.length === 0) return true;
+          return v.languages.some((l) => l.toLowerCase().startsWith(langFilter));
+        })
+        .map((v) => ({
+          voiceId: String(v.voiceId),
+          displayName: String(v.displayName || v.voiceId),
+          description: String(v.description || ''),
+          languages: Array.isArray(v.languages) ? v.languages : ['en'],
+          tags: Array.isArray(v.tags) ? v.tags : [],
+          isCustom: Boolean(v.isCustom),
+        }))
+        .sort((a, b) => Number(b.isCustom) - Number(a.isCustom) || a.displayName.localeCompare(b.displayName))
+        .slice(0, 30);
+      res.status(200).json({ voices: filtered, model: process.env.INWORLD_TTS_MODEL || DEFAULT_INWORLD_TTS_MODEL });
+      return;
+    }
+
+    if (route === 'inworld/tts') {
+      const apiKey = getInworldApiKey();
+      if (!apiKey) {
+        res.status(503).json({ error: 'Inworld API key (env: inworld) is not configured in Vercel.' });
+        return;
+      }
+      const text = String(body.text ?? '').trim().slice(0, 1800);
+      if (!text) {
+        res.status(400).json({ error: 'Missing text for Inworld TTS.' });
+        return;
+      }
+      const modelId = process.env.INWORLD_TTS_MODEL || DEFAULT_INWORLD_TTS_MODEL;
+      const voiceId = typeof body.voiceId === 'string' && body.voiceId.trim() ? body.voiceId.trim() : 'Sarah';
+      const speakingRate =
+        typeof body.rate === 'number' && Number.isFinite(body.rate)
+          ? Math.max(0.5, Math.min(1.5, body.rate))
+          : 1.0;
+
+      const ttsRes = await fetch(INWORLD_TTS_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          text,
+          voiceId,
+          modelId,
+          audioConfig: {
+            audioEncoding: 'MP3',
+            speakingRate,
+          },
+        }),
+      });
+      if (!ttsRes.ok) {
+        const errText = await ttsRes.text();
+        res.status(ttsRes.status).json({ error: `Inworld TTS error (${ttsRes.status}): ${errText.slice(0, 220)}` });
+        return;
+      }
+      const ttsJson = (await ttsRes.json()) as {
+        audioContent?: string;
+        usage?: { processedCharactersCount?: number; modelId?: string };
+      };
+      if (!ttsJson.audioContent) {
+        res.status(502).json({ error: 'Inworld TTS returned no audioContent.' });
+        return;
+      }
+      res.status(200).json({
+        audioDataUrl: `data:audio/mpeg;base64,${ttsJson.audioContent}`,
+        voiceId,
+        provider: modelId,
+        usage: ttsJson.usage,
+      });
+      return;
+    }
 
     if (route === 'qwen/test-connection') {
       const apiKey = getQwenCloudApiKey();

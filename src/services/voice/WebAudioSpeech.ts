@@ -200,12 +200,51 @@ export interface SpeakOptions {
   deviceVoiceIdentifier?: string;
   /** Opt-in Atlas Cloud Studio Voice (default false -> 0 Atlas TTS calls) */
   naturalStudioVoice?: boolean;
+  /** Opt-in Inworld AI ultra-low-latency Voice (inworld-tts-2-flash, 20ms TTFB) */
+  inworldVoiceEnabled?: boolean;
+  /** Selected Inworld character voice ID (e.g. Sarah, Dennis, Clive, or workspace custom voice) */
+  inworldVoiceId?: string;
   /** Optional Atlas Cloud voice ID when naturalStudioVoice is ON */
   voice?: string;
   onStart?: () => void;
   onSentence?: (sentence: string) => void;
   onDone?: () => void;
   onError?: () => void;
+}
+
+export interface InworldVoiceOption {
+  voiceId: string;
+  displayName: string;
+  description: string;
+  languages: string[];
+  tags: string[];
+  isCustom: boolean;
+}
+
+export async function fetchInworldVoices(langPrefix?: string): Promise<{
+  voices: InworldVoiceOption[];
+  error?: string;
+}> {
+  try {
+    const res = await fetch(
+      `${resolveGatewayBase()}?route=${encodeURIComponent('inworld/voices')}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ language: langPrefix || '' }),
+      }
+    );
+    const data = (await res.json()) as { voices?: InworldVoiceOption[]; error?: string };
+    if (!res.ok) {
+      return { voices: [], error: data.error || `HTTP ${res.status}` };
+    }
+    return { voices: Array.isArray(data.voices) ? data.voices : [] };
+  } catch (err) {
+    return {
+      voices: [],
+      error: err instanceof Error ? err.message : 'Could not load Inworld voices.',
+    };
+  }
 }
 
 function pickWebVoice(lang: string, preferredId?: string): SpeechSynthesisVoice | null {
@@ -368,12 +407,105 @@ async function speakWithAtlasStudio(
   }
 }
 
+async function speakWithInworld(
+  clean: string,
+  rate: number,
+  token: number,
+  opts: SpeakOptions
+): Promise<void> {
+  try {
+    const voiceId = opts.inworldVoiceId || 'Sarah';
+    const spokenText = formatSpeechForMath(clean).slice(0, 1600);
+    const cacheKey = `inworld|${voiceId}|${spokenText}`;
+    let audioPayload = ttsCache.get(cacheKey);
+
+    if (!audioPayload) {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
+      const res = await fetch(`${resolveGatewayBase()}?route=${encodeURIComponent('inworld/tts')}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: spokenText,
+          voiceId,
+          rate: Math.max(0.5, Math.min(1.5, rate)),
+        }),
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+      if (timeoutId) clearTimeout(timeoutId);
+      if (!res.ok || token !== activeSpeechToken) {
+        if (token === activeSpeechToken) opts.onError?.();
+        return;
+      }
+      const data = (await res.json()) as { audioDataUrl?: string };
+      if (!data.audioDataUrl) {
+        if (token === activeSpeechToken) opts.onError?.();
+        return;
+      }
+      audioPayload = { audioUrl: data.audioDataUrl, audioDataUrl: data.audioDataUrl };
+      ttsCache.set(cacheKey, audioPayload);
+    }
+
+    if (token !== activeSpeechToken) return;
+
+    if (Platform.OS === 'web') {
+      const audio = getSharedWebAudio();
+      if (!audio) {
+        opts.onError?.();
+        return;
+      }
+      audio.muted = false;
+      audio.volume = 1.0;
+      audio.src = audioPayload.audioDataUrl || audioPayload.audioUrl;
+      audio.playbackRate = 1.0;
+      audio.onplay = () => {
+        if (token === activeSpeechToken) opts.onStart?.();
+      };
+      audio.onended = () => {
+        if (token === activeSpeechToken) opts.onDone?.();
+      };
+      audio.onerror = () => {
+        if (token === activeSpeechToken) opts.onError?.();
+      };
+      audio.load();
+      await audio.play();
+      return;
+    }
+
+    const player = createAudioPlayer({ uri: audioPayload.audioUrl });
+    activeNativePlayer = player;
+    let started = false;
+    const sub = player.addListener('playbackStatusUpdate', (status) => {
+      if (token !== activeSpeechToken) {
+        sub.remove();
+        return;
+      }
+      if (status.playing && !started) {
+        started = true;
+        opts.onStart?.();
+      }
+      if (status.didJustFinish) {
+        sub.remove();
+        if (activeNativePlayer === player) {
+          try {
+            player.remove();
+          } catch {}
+          activeNativePlayer = null;
+        }
+        opts.onDone?.();
+      }
+    });
+    player.play();
+  } catch {
+    if (token === activeSpeechToken) opts.onError?.();
+  }
+}
+
 /**
  * Hybrid Speech Engine:
- * - DEFAULT (naturalStudioVoice = false): Restored fast 7713a96~1 device TTS
- *   (browser speechSynthesis sentence-by-sentence on Web, expo-speech on Android/iOS).
- *   Zero Atlas Cloud requests, 0ms synthesis delay, instant interruption.
- * - OPTIONAL (naturalStudioVoice = true): Atlas Cloud xai/tts-v1 Studio Voice.
+ * - DEFAULT (all cloud toggles OFF): Fast device TTS (speechSynthesis / expo-speech).
+ * - INWORLD (inworldVoiceEnabled = true): Ultra-low-latency Inworld TTS-2 Flash (20ms TTFB).
+ * - ATLAS STUDIO (naturalStudioVoice = true): Atlas Cloud xai/tts-v1.
  */
 export function speakTextEngine(rawText: string, opts: SpeakOptions = {}): void {
   const clean = rawText.replace(/\s+/g, ' ').trim();
@@ -389,6 +521,13 @@ export function speakTextEngine(rawText: string, opts: SpeakOptions = {}): void 
 
   stopSpeechEngine();
   const token = activeSpeechToken;
+
+  // Optional Inworld AI Voice (20ms TTFB, selectable character voices)
+  if (opts.inworldVoiceEnabled === true) {
+    opts.onSentence?.(clean);
+    void speakWithInworld(clean, rate, token, opts);
+    return;
+  }
 
   // Optional Atlas Cloud Studio Voice (ONLY when explicitly enabled by user)
   if (opts.naturalStudioVoice === true) {

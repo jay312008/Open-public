@@ -515,6 +515,8 @@ export default function LiveTeacherScreen() {
       rate: Math.min(1.5, Math.max(0.6, (personality.defaultRate + voice.rateOffset) * activeSpeed)),
       deviceVoiceIdentifier: teacherConfig.deviceVoiceIdentifier,
       naturalStudioVoice: Boolean(teacherConfig.naturalStudioVoice),
+      inworldVoiceEnabled: Boolean(teacherConfig.inworldVoiceEnabled),
+      inworldVoiceId: teacherConfig.inworldVoiceId || 'Sarah',
       onStart: () => {
         setIsSpeaking(true);
         setSpeechActive(true);
