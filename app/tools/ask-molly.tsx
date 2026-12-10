@@ -354,9 +354,9 @@ export default function AskMollyScreen() {
   };
 
   const followUps = [
-    { icon: 'book-outline' as const, color: '#16A34A', label: 'Give another example', prompt: 'Give me another simple worked example of what we are discussing' },
-    { icon: 'stats-chart' as const, color: '#7C3AED', label: 'Draw a visual', prompt: 'Draw a helpful diagram or graph for what we are discussing' },
-    { icon: 'disc-outline' as const, color: '#FF6B4A', label: 'Practice questions', prompt: 'Give me 3 practice questions to test my understanding' },
+    { icon: 'book-outline' as const, color: colors.mint, label: 'Give another example', prompt: 'Give me another simple worked example of what we are discussing' },
+    { icon: 'stats-chart' as const, color: colors.purple, label: 'Draw a visual', prompt: 'Draw a helpful diagram or graph for what we are discussing' },
+    { icon: 'disc-outline' as const, color: colors.coral, label: 'Practice questions', prompt: 'Give me 3 practice questions to test my understanding' },
   ];
 
   return (
