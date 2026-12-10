@@ -47,6 +47,11 @@ import {
 } from '@/services/voice/WebAudioSpeech';
 import { QwenRealtimeClient } from '@/services/voice/QwenRealtimeClient';
 import {
+  InworldRealtimeClient,
+  InworldRealtimeState,
+} from '@/services/voice/InworldRealtimeClient';
+import { buildMollyRealtimeInstructions } from '@/services/teaching/MollyRealtimePrompt';
+import {
   EducationalDiagramAsset,
   fetchOrGenerateDiagramAsync,
 } from '@/services/teaching/VisualDiagramAgent';
@@ -418,6 +423,8 @@ export default function LiveTeacherScreen() {
 
   const sessionVersionRef = useRef(0);
   const qwenClientRef = useRef<QwenRealtimeClient | null>(null);
+  const inworldRealtimeRef = useRef<InworldRealtimeClient | null>(null);
+  const [inworldState, setInworldState] = useState<InworldRealtimeState>('idle');
 
   const disconnectQwenSession = () => {
     if (qwenClientRef.current) {
@@ -426,8 +433,17 @@ export default function LiveTeacherScreen() {
     }
   };
 
+  const disconnectInworldRealtimeSession = () => {
+    if (inworldRealtimeRef.current) {
+      inworldRealtimeRef.current.disconnect().catch(() => {});
+      inworldRealtimeRef.current = null;
+    }
+    setInworldState('idle');
+  };
+
   const handleExitLiveTeacher = () => {
     sessionVersionRef.current += 1;
+    disconnectInworldRealtimeSession();
     disconnectQwenSession();
     stopTeacherSpeech();
     stopBeatTimer();
@@ -443,6 +459,7 @@ export default function LiveTeacherScreen() {
 
   const handleNewSession = () => {
     sessionVersionRef.current += 1;
+    disconnectInworldRealtimeSession();
     disconnectQwenSession();
     stopTeacherSpeech();
     stopBeatTimer();
@@ -1056,6 +1073,7 @@ export default function LiveTeacherScreen() {
   const toggleHandsFree = async () => {
     unlockSpeechEngine();
     if (handsFree) {
+      disconnectInworldRealtimeSession();
       disconnectQwenSession();
       try {
         handsFreeRecRef.current?.abort();
@@ -1068,6 +1086,111 @@ export default function LiveTeacherScreen() {
     // Instant Barge-In: silence the AI teacher immediately the moment the user taps the mic
     handlePauseOrInterrupt();
     stopTeacherSpeech();
+
+    // Primary Default: Inworld Realtime full-duplex WebRTC conversation with whiteboard tool calling
+    if (!teacherConfig.qwenRealtimeEnabled && InworldRealtimeClient.isSupported()) {
+      setSpeechBubbleText('Connecting to Molly Live Realtime...');
+      const apiBaseUrl =
+        (process.env.EXPO_PUBLIC_API_URL || '').trim() ||
+        (typeof window !== 'undefined' && window.location?.origin?.startsWith('http')
+          ? window.location.origin
+          : 'https://learny-nu.vercel.app');
+      const lang: 'en' | 'fr' =
+        (teacherConfig.language || voice.language || 'en').toLowerCase().startsWith('fr') ? 'fr' : 'en';
+
+      let liveBubble = '';
+      const client = new InworldRealtimeClient({
+        onStateChange: (st) => {
+          setInworldState(st);
+          setIsListening(st === 'listening');
+          setIsSpeaking(st === 'speaking');
+          setSpeechActive(st === 'speaking');
+          if (st === 'listening') {
+            setSpeechBubbleText('Molly is listening — speak naturally or interrupt anytime.');
+          } else if (st === 'thinking') {
+            setSpeechBubbleText('Molly is thinking...');
+          } else if (st === 'muted') {
+            setSpeechBubbleText('Microphone muted.');
+          }
+        },
+        onUserTranscript: (text, isFinal) => {
+          if (isFinal && text.trim()) {
+            setTranscript((prev) => [...prev, `You: ${text.trim()}`]);
+          }
+        },
+        onAssistantTextDelta: (delta) => {
+          liveBubble += delta;
+          setSpeechBubbleText(liveBubble.length > 130 ? liveBubble.slice(-127) : liveBubble);
+        },
+        onAssistantTextDone: (fullText) => {
+          liveBubble = '';
+          if (fullText.trim()) {
+            setTranscript((prev) => [...prev, `${companion.name}: ${fullText.trim()}`]);
+          }
+        },
+        onWhiteboardToolCall: (args) => {
+          const itemId = `inworld-wb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          const newItem: BoardVisualItem = {
+            id: itemId,
+            role: args.role || 'explanation',
+            label: args.label,
+            content: args.content,
+            explanation: args.explanation || '',
+            highlight: Array.isArray(args.highlight) ? args.highlight : undefined,
+          };
+          setBoardItems((prev) => [...prev, newItem]);
+          if (args.diagramPrompt) {
+            fetchOrGenerateDiagramAsync({
+              query: args.label,
+              title: args.label,
+              subject: selectedLevel,
+              imageGenPrompt: args.diagramPrompt,
+            })
+              .then((asset) => {
+                if (asset) {
+                  setBoardDiagram(asset);
+                }
+              })
+              .catch(() => {});
+          }
+        },
+        onError: (errMsg) => {
+          setSpeechBubbleText(errMsg);
+        },
+      });
+
+      try {
+        const instructions = buildMollyRealtimeInstructions({
+          subject: selectedLevel,
+          topic: topic || 'Interactive Study Session',
+          studentLevel: selectedLevel,
+          studentName: profile.displayName,
+          language: lang,
+          personalityContext: buildPersonalityPromptContext(teacherConfig),
+        });
+        await client.connect({
+          apiBaseUrl,
+          instructions,
+          voiceId: teacherConfig.inworldVoiceId || 'Sarah',
+          language: lang,
+          speakingRate: speedRef.current,
+          initialPrompt: topic
+            ? `Greet ${profile.displayName || 'the student'} briefly and introduce the first concept of "${topic}" in 2 to 3 natural sentences.`
+            : `Greet ${profile.displayName || 'the student'} warmly in 1 to 2 sentences and ask what topic they want to learn today.`,
+        });
+        inworldRealtimeRef.current = client;
+        setHandsFree(true);
+        setIsListening(true);
+        return;
+      } catch (err: any) {
+        disconnectInworldRealtimeSession();
+        setSpeechBubbleText(
+          err?.message
+            ? `Realtime unavailable (${err.message.slice(0, 70)}) — using device voice.`
+            : 'Realtime unavailable — using device voice.'
+        );
+      }
+    }
 
     // Optional QwenCloud Real-Time Speech-to-Speech (Singapore ap-southeast-1)
     if (teacherConfig.qwenRealtimeEnabled) {

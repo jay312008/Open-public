@@ -14,7 +14,10 @@ const QWEN_INTL_TOKEN_URL = 'https://dashscope-intl.aliyuncs.com/api/v1/tokens';
 const DEFAULT_QWEN_REALTIME_MODEL = 'qwen-audio-3.1-realtime-flash';
 const INWORLD_TTS_URL = 'https://api.inworld.ai/tts/v1/voice';
 const INWORLD_VOICES_URL = 'https://api.inworld.ai/tts/v1/voices';
+const INWORLD_REALTIME_CALLS_URL = 'https://api.inworld.ai/v1/realtime/calls';
+const INWORLD_ICE_SERVERS_URL = 'https://api.inworld.ai/v1/realtime/ice-servers';
 const DEFAULT_INWORLD_TTS_MODEL = 'inworld-tts-2-flash';
+const DEFAULT_INWORLD_REALTIME_MODEL = 'openai/gpt-4o-mini';
 
 function getQwenCloudApiKey(): string | undefined {
   return process.env.QWENCLOUD_API_KEY || process.env.DASHSCOPE_API_KEY;
@@ -279,6 +282,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       qwenRealtimeModel: process.env.QWENCLOUD_REALTIME_MODEL || DEFAULT_QWEN_REALTIME_MODEL,
       qwenRegion: 'ap-southeast-1',
       inworldTtsModel: process.env.INWORLD_TTS_MODEL || DEFAULT_INWORLD_TTS_MODEL,
+      inworldRealtimeModel: process.env.INWORLD_REALTIME_MODEL || DEFAULT_INWORLD_REALTIME_MODEL,
     });
     return;
   }
@@ -293,6 +297,114 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
     const route = Array.isArray(rawRoute) ? rawRoute.join('/') : rawRoute ?? 'chat';
     const body: Record<string, unknown> =
       typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body ?? {});
+
+    if (route === 'inworld/ice-servers') {
+      const apiKey = getInworldApiKey();
+      if (!apiKey) {
+        res.status(503).json({ error: 'Inworld API key (env: INWORLD) is not configured in Vercel.' });
+        return;
+      }
+      const iceRes = await fetch(INWORLD_ICE_SERVERS_URL, {
+        method: 'GET',
+        headers: { Authorization: `Basic ${apiKey}` },
+      });
+      if (!iceRes.ok) {
+        const errText = await iceRes.text();
+        res.status(iceRes.status).json({ error: `Inworld ICE servers error (${iceRes.status}): ${errText.slice(0, 220)}` });
+        return;
+      }
+      const iceData = (await iceRes.json()) as { ice_servers?: unknown[] };
+      res.status(200).json({
+        ice_servers: Array.isArray(iceData.ice_servers) ? iceData.ice_servers : [],
+        model: process.env.INWORLD_REALTIME_MODEL || DEFAULT_INWORLD_REALTIME_MODEL,
+        ttsModel: process.env.INWORLD_TTS_MODEL || DEFAULT_INWORLD_TTS_MODEL,
+      });
+      return;
+    }
+
+    if (route === 'inworld/realtime-call') {
+      const apiKey = getInworldApiKey();
+      if (!apiKey) {
+        res.status(503).json({ error: 'Inworld API key (env: INWORLD) is not configured in Vercel.' });
+        return;
+      }
+      const sdp = typeof body.sdp === 'string' ? body.sdp : '';
+      if (!sdp.trim()) {
+        res.status(400).json({ error: 'Missing WebRTC SDP offer.' });
+        return;
+      }
+      const clientSession = (body.session && typeof body.session === 'object'
+        ? body.session
+        : {}) as Record<string, unknown>;
+      const realtimeModel = process.env.INWORLD_REALTIME_MODEL || DEFAULT_INWORLD_REALTIME_MODEL;
+      const ttsModel = process.env.INWORLD_TTS_MODEL || DEFAULT_INWORLD_TTS_MODEL;
+
+      // Always enforce backend-controlled model selection so we can switch models without rebuilding the app.
+      const mergedSession: Record<string, unknown> = {
+        ...clientSession,
+        type: 'realtime',
+        model: realtimeModel,
+      };
+      if (mergedSession.audio && typeof mergedSession.audio === 'object') {
+        const audioObj = mergedSession.audio as Record<string, unknown>;
+        if (audioObj.output && typeof audioObj.output === 'object') {
+          audioObj.output = {
+            ...(audioObj.output as Record<string, unknown>),
+            model: ttsModel,
+          };
+        }
+      }
+
+      const callRes = await fetch(INWORLD_REALTIME_CALLS_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ sdp, session: mergedSession }),
+      });
+
+      if (!callRes.ok) {
+        const errText = await callRes.text();
+        res.status(callRes.status).json({
+          error: `Inworld Realtime call error (${callRes.status}): ${errText.slice(0, 320)}`,
+        });
+        return;
+      }
+
+      const callData = (await callRes.json()) as {
+        id?: string;
+        sdp?: string;
+        ice_servers?: unknown[];
+      };
+      res.status(200).json({
+        id: callData.id || '',
+        sdp: callData.sdp || '',
+        ice_servers: Array.isArray(callData.ice_servers) ? callData.ice_servers : [],
+        model: realtimeModel,
+        ttsModel,
+      });
+      return;
+    }
+
+    if (route === 'inworld/realtime-hangup') {
+      const apiKey = getInworldApiKey();
+      const callId = typeof body.callId === 'string' ? body.callId.trim() : '';
+      if (!apiKey || !callId) {
+        res.status(200).json({ ok: true });
+        return;
+      }
+      try {
+        await fetch(`${INWORLD_REALTIME_CALLS_URL}/${encodeURIComponent(callId)}/hangup`, {
+          method: 'POST',
+          headers: { Authorization: `Basic ${apiKey}` },
+        });
+      } catch {
+        // Ignore hangup network errors if call already ended
+      }
+      res.status(200).json({ ok: true });
+      return;
+    }
 
     if (route === 'inworld/voices') {
       const apiKey = getInworldApiKey();
