@@ -136,8 +136,39 @@ export class InworldRealtimeClient {
       const dc = pc.createDataChannel('oai-events', { ordered: true });
       this.dc = dc;
 
+      let resolvedModel = typeof iceData.model === 'string' && iceData.model ? iceData.model : 'openai/gpt-4o-mini';
+      let resolvedTtsModel =
+        typeof iceData.ttsModel === 'string' && iceData.ttsModel ? iceData.ttsModel : 'inworld-tts-2-flash';
+
       dc.onopen = () => {
         this.setState(this.isMuted ? 'muted' : 'listening');
+        // Configure session over DataChannel (official Inworld WebRTC Quickstart pattern)
+        this.sendEvent({
+          type: 'session.update',
+          session: {
+            type: 'realtime',
+            model: resolvedModel,
+            instructions: opts.instructions,
+            output_modalities: ['audio', 'text'],
+            audio: {
+              input: {
+                transcription: { model: 'inworld/inworld-stt-1' },
+                turn_detection: {
+                  type: 'semantic_vad',
+                  eagerness: 'high',
+                  create_response: true,
+                  interrupt_response: true,
+                },
+              },
+              output: {
+                model: resolvedTtsModel,
+                voice: opts.voiceId || 'Sarah',
+                speed: typeof opts.speakingRate === 'number' ? opts.speakingRate : 1.0,
+              },
+            },
+            tools: [MOLLY_WHITEBOARD_TOOL],
+          },
+        });
         if (opts.initialPrompt) {
           this.sendTextMessage(opts.initialPrompt);
         }
@@ -178,52 +209,12 @@ export class InworldRealtimeClient {
       });
 
       const localSdp = pc.localDescription?.sdp || offer.sdp || '';
-      const langCode = opts.language === 'fr' ? 'fr-FR' : 'en-US';
 
-      // 6. Negotiate WebRTC call through our Vercel backend (keeps INWORLD API key server-side)
+      // 6. Negotiate WebRTC call through our Vercel backend (clean SDP-only, keeps INWORLD key server-side)
       const callRes = await fetch(`${this.apiBaseUrl}/api/ai?route=inworld/realtime-call`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sdp: localSdp,
-          session: {
-            type: 'realtime',
-            instructions: opts.instructions,
-            output_modalities: ['audio', 'text'],
-            audio: {
-              input: {
-                transcription: { model: 'inworld/inworld-stt-1' },
-                turn_detection: {
-                  type: 'semantic_vad',
-                  eagerness: 'medium',
-                  create_response: true,
-                  interrupt_response: true,
-                },
-              },
-              output: {
-                voice: opts.voiceId || 'Sarah',
-                speed: typeof opts.speakingRate === 'number' ? opts.speakingRate : 1.0,
-              },
-            },
-            tools: [MOLLY_WHITEBOARD_TOOL],
-            providerData: {
-              stt: {
-                language_hints: [langCode],
-                end_of_turn_confidence_threshold: 0.7,
-                min_end_of_turn_silence: 220,
-              },
-              tts: {
-                segmenter_strategy: 'sentence',
-                language: langCode,
-              },
-              memory: {
-                enabled: true,
-                turn_interval: 4,
-                max_facts: 40,
-              },
-            },
-          },
-        }),
+        body: JSON.stringify({ sdp: localSdp }),
       });
 
       const callData = await callRes.json().catch(() => ({}));
@@ -231,13 +222,15 @@ export class InworldRealtimeClient {
         throw new Error(callData?.error || `Failed to create Inworld Realtime call (${callRes.status})`);
       }
 
+      if (typeof callData.model === 'string' && callData.model) resolvedModel = callData.model;
+      if (typeof callData.ttsModel === 'string' && callData.ttsModel) resolvedTtsModel = callData.ttsModel;
       this.callId = callData.id || '';
       await pc.setRemoteDescription({ type: 'answer', sdp: callData.sdp });
 
       this.callbacks.onConnected?.({
         callId: this.callId,
-        model: callData.model || '',
-        ttsModel: callData.ttsModel || '',
+        model: resolvedModel,
+        ttsModel: resolvedTtsModel,
       });
     } catch (err: any) {
       await this.disconnect();

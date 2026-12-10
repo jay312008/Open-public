@@ -333,26 +333,30 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         res.status(400).json({ error: 'Missing WebRTC SDP offer.' });
         return;
       }
-      const clientSession = (body.session && typeof body.session === 'object'
-        ? body.session
-        : {}) as Record<string, unknown>;
+      const hasClientSession =
+        body.session &&
+        typeof body.session === 'object' &&
+        Object.keys(body.session as Record<string, unknown>).length > 0;
       const realtimeModel = process.env.INWORLD_REALTIME_MODEL || DEFAULT_INWORLD_REALTIME_MODEL;
       const ttsModel = process.env.INWORLD_TTS_MODEL || DEFAULT_INWORLD_TTS_MODEL;
 
-      // Always enforce backend-controlled model selection so we can switch models without rebuilding the app.
-      const mergedSession: Record<string, unknown> = {
-        ...clientSession,
-        type: 'realtime',
-        model: realtimeModel,
-      };
-      if (mergedSession.audio && typeof mergedSession.audio === 'object') {
-        const audioObj = mergedSession.audio as Record<string, unknown>;
-        if (audioObj.output && typeof audioObj.output === 'object') {
-          audioObj.output = {
-            ...(audioObj.output as Record<string, unknown>),
-            model: ttsModel,
-          };
+      const callPayload: Record<string, unknown> = { sdp };
+      if (hasClientSession) {
+        const mergedSession: Record<string, unknown> = {
+          ...(body.session as Record<string, unknown>),
+          type: 'realtime',
+          model: realtimeModel,
+        };
+        if (mergedSession.audio && typeof mergedSession.audio === 'object') {
+          const audioObj = mergedSession.audio as Record<string, unknown>;
+          if (audioObj.output && typeof audioObj.output === 'object') {
+            audioObj.output = {
+              ...(audioObj.output as Record<string, unknown>),
+              model: ttsModel,
+            };
+          }
         }
+        callPayload.session = mergedSession;
       }
 
       const callRes = await fetch(INWORLD_REALTIME_CALLS_URL, {
@@ -361,7 +365,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
           Authorization: `Basic ${apiKey}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ sdp, session: mergedSession }),
+        body: JSON.stringify(callPayload),
       });
 
       if (!callRes.ok) {

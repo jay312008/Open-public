@@ -51,6 +51,7 @@ import {
   InworldRealtimeState,
 } from '@/services/voice/InworldRealtimeClient';
 import { buildMollyRealtimeInstructions } from '@/services/teaching/MollyRealtimePrompt';
+import { useKeepScreenAwake } from '@/hooks/useKeepScreenAwake';
 import {
   EducationalDiagramAsset,
   fetchOrGenerateDiagramAsync,
@@ -421,10 +422,13 @@ export default function LiveTeacherScreen() {
     }, intervalMs);
   };
 
+  const screenAwake = useKeepScreenAwake(true, 'learnly-live-teacher');
   const sessionVersionRef = useRef(0);
   const qwenClientRef = useRef<QwenRealtimeClient | null>(null);
   const inworldRealtimeRef = useRef<InworldRealtimeClient | null>(null);
   const [inworldState, setInworldState] = useState<InworldRealtimeState>('idle');
+  const [inworldMuted, setInworldMuted] = useState(false);
+  const [inworldError, setInworldError] = useState<string | null>(null);
 
   const disconnectQwenSession = () => {
     if (qwenClientRef.current) {
@@ -439,6 +443,7 @@ export default function LiveTeacherScreen() {
       inworldRealtimeRef.current = null;
     }
     setInworldState('idle');
+    setInworldMuted(false);
   };
 
   const handleExitLiveTeacher = () => {
@@ -1155,11 +1160,13 @@ export default function LiveTeacherScreen() {
           }
         },
         onError: (errMsg) => {
+          setInworldError(errMsg);
           setSpeechBubbleText(errMsg);
         },
       });
 
       try {
+        setInworldError(null);
         const instructions = buildMollyRealtimeInstructions({
           subject: selectedLevel,
           topic: topic || 'Interactive Study Session',
@@ -1184,11 +1191,12 @@ export default function LiveTeacherScreen() {
         return;
       } catch (err: any) {
         disconnectInworldRealtimeSession();
-        setSpeechBubbleText(
-          err?.message
-            ? `Realtime unavailable (${err.message.slice(0, 70)}) — using device voice.`
-            : 'Realtime unavailable — using device voice.'
-        );
+        const errText = err?.message || 'Could not connect to Inworld Realtime.';
+        setInworldError(errText);
+        setSpeechBubbleText(errText);
+        setHandsFree(false);
+        setIsListening(false);
+        return;
       }
     }
 
@@ -2123,6 +2131,212 @@ export default function LiveTeacherScreen() {
                   <Ionicons name="settings-outline" size={18} color={colors.text} />
                 </AnimatedPressable>
               </View>
+            </View>
+
+            {/* Live Realtime Conversation Bar (Inworld WebRTC + Screen Awake) */}
+            <View
+              style={{
+                marginHorizontal: 14,
+                marginBottom: 8,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                borderRadius: 16,
+                backgroundColor: isDark ? '#1E2433' : '#FFF9F5',
+                borderWidth: 1,
+                borderColor:
+                  inworldState === 'listening' || inworldState === 'speaking'
+                    ? '#F07867'
+                    : isDark
+                      ? '#2E364A'
+                      : '#EEE8E3',
+                gap: 8,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                  <View
+                    style={{
+                      width: 10,
+                      height: 10,
+                      borderRadius: 5,
+                      backgroundColor:
+                        inworldState === 'speaking'
+                          ? '#F07867'
+                          : inworldState === 'listening'
+                            ? '#579A70'
+                            : inworldState === 'thinking' || inworldState === 'connecting'
+                              ? '#EAB308'
+                              : inworldState === 'error'
+                                ? '#EF4444'
+                                : '#94A3B8',
+                    }}
+                  />
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontWeight: '800',
+                      color: isDark ? '#F8FAFC' : '#25242B',
+                      flexShrink: 1,
+                    }}
+                    numberOfLines={1}
+                  >
+                    {inworldState === 'connecting'
+                      ? 'Connecting Live Voice...'
+                      : inworldState === 'listening'
+                        ? 'Live · Listening to you'
+                        : inworldState === 'thinking'
+                          ? 'Live · Molly is thinking'
+                          : inworldState === 'speaking'
+                            ? 'Live · Molly is speaking'
+                            : inworldState === 'muted'
+                              ? 'Live · Mic Muted'
+                              : 'Realtime Voice Ready'}
+                  </Text>
+                  <VoiceWaveIndicator
+                    active={inworldState === 'listening' || inworldState === 'speaking'}
+                    color={inworldState === 'speaking' ? '#F07867' : '#579A70'}
+                  />
+                </View>
+
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                    borderRadius: 999,
+                    backgroundColor: screenAwake
+                      ? isDark
+                        ? 'rgba(87,154,112,0.22)'
+                        : '#E5F1E6'
+                      : isDark
+                        ? '#2A3142'
+                        : '#F4F0ED',
+                  }}
+                >
+                  <Ionicons
+                    name={screenAwake ? 'sunny' : 'sunny-outline'}
+                    size={12}
+                    color={screenAwake ? '#579A70' : '#77747B'}
+                  />
+                  <Text
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: '700',
+                      color: screenAwake ? '#579A70' : '#77747B',
+                    }}
+                  >
+                    {screenAwake ? 'Screen Awake' : 'Awake Ready'}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {inworldState === 'idle' || inworldState === 'error' ? (
+                  <AnimatedPressable
+                    onPress={toggleHandsFree}
+                    style={{
+                      flex: 1,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 7,
+                      paddingVertical: 10,
+                      borderRadius: 12,
+                      backgroundColor: '#F07867',
+                    }}
+                  >
+                    <Ionicons name="mic" size={16} color="#FFFFFF" />
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#FFFFFF' }}>
+                      Start Live Conversation
+                    </Text>
+                  </AnimatedPressable>
+                ) : (
+                  <>
+                    <AnimatedPressable
+                      onPress={() => {
+                        const nextMuted = !inworldMuted;
+                        setInworldMuted(nextMuted);
+                        inworldRealtimeRef.current?.setMuted(nextMuted);
+                      }}
+                      style={{
+                        flex: 1,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                        paddingVertical: 9,
+                        borderRadius: 12,
+                        backgroundColor: inworldMuted
+                          ? '#F07867'
+                          : isDark
+                            ? '#283044'
+                            : '#F4F0ED',
+                      }}
+                    >
+                      <Ionicons
+                        name={inworldMuted ? 'mic-off' : 'mic'}
+                        size={15}
+                        color={inworldMuted ? '#FFFFFF' : isDark ? '#F8FAFC' : '#25242B'}
+                      />
+                      <Text
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: '800',
+                          color: inworldMuted ? '#FFFFFF' : isDark ? '#F8FAFC' : '#25242B',
+                        }}
+                      >
+                        {inworldMuted ? 'Unmute' : 'Mute'}
+                      </Text>
+                    </AnimatedPressable>
+
+                    {inworldState === 'speaking' ? (
+                      <AnimatedPressable
+                        onPress={() => inworldRealtimeRef.current?.interrupt()}
+                        style={{
+                          paddingHorizontal: 14,
+                          paddingVertical: 9,
+                          borderRadius: 12,
+                          backgroundColor: isDark ? '#283044' : '#FFF0EC',
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 5,
+                        }}
+                      >
+                        <Ionicons name="hand-left-outline" size={15} color="#E96355" />
+                        <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#E96355' }}>
+                          Interrupt
+                        </Text>
+                      </AnimatedPressable>
+                    ) : null}
+
+                    <AnimatedPressable
+                      onPress={toggleHandsFree}
+                      style={{
+                        paddingHorizontal: 14,
+                        paddingVertical: 9,
+                        borderRadius: 12,
+                        backgroundColor: '#EF4444',
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
+                    >
+                      <Ionicons name="call" size={14} color="#FFFFFF" />
+                      <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#FFFFFF' }}>
+                        End
+                      </Text>
+                    </AnimatedPressable>
+                  </>
+                )}
+              </View>
+
+              {inworldError ? (
+                <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#EF4444' }}>
+                  {inworldError}
+                </Text>
+              ) : null}
             </View>
 
             {/* Step Progress Row (Portrait) */}
