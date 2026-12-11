@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -8,6 +8,7 @@ import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
 import { useAITeachers } from '@/store/useAITeachers';
+import { SectionTour, SectionTourStep } from '@/tour/SectionTour';
 
 const LEVELS = ['O-Level', 'A-Level', 'University'] as const;
 const STYLES = ['Friendly Step-by-Step', 'Strict Exam Coach', 'Socratic Questioning'] as const;
@@ -35,6 +36,61 @@ export default function CreateAITeacherScreen() {
   const [instructions, setInstructions] = useState('');
   const [notesTitle, setNotesTitle] = useState('');
   const [notesContent, setNotesContent] = useState('');
+  const [tourToken, setTourToken] = useState(0);
+
+  const scrollRef = useRef<any>(null);
+  const identityRef = useRef<any>(null);
+  const styleRef = useRef<any>(null);
+  const knowledgeRef = useRef<any>(null);
+  const launchRef = useRef<any>(null);
+
+  const scrollToRef = (ref: React.RefObject<any>) => () => {
+    const node = ref.current as any;
+    const scroller = scrollRef.current as any;
+    if (!node || !scroller?.getInnerViewNode) return;
+    try {
+      node.measureLayout(
+        scroller.getInnerViewNode(),
+        (_x: number, y: number) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true }),
+        () => {}
+      );
+    } catch {}
+  };
+
+  const tourSteps = useMemo<SectionTourStep[]>(
+    () => [
+      {
+        id: 'identity',
+        title: 'Name your teacher',
+        body: 'Pick an icon, then give your teacher a name and the subject or course they will specialise in.',
+        targetRef: identityRef,
+        reveal: scrollToRef(identityRef),
+      },
+      {
+        id: 'style',
+        title: 'Choose how they teach',
+        body: 'Set the education level and teaching style, and add custom instructions like "always quiz me after each explanation".',
+        targetRef: styleRef,
+        reveal: scrollToRef(styleRef),
+      },
+      {
+        id: 'knowledge',
+        title: 'Give them your materials',
+        body: 'Add notes or a syllabus here. Your teacher will ground its answers in what you provide.',
+        targetRef: knowledgeRef,
+        reveal: scrollToRef(knowledgeRef),
+      },
+      {
+        id: 'launch',
+        title: 'Launch your teacher',
+        body: 'When you are ready, tap this button. You can edit your teacher later.',
+        targetRef: launchRef,
+        reveal: scrollToRef(launchRef),
+      },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   const handleCreate = () => {
     if (!name.trim() || !subjectName.trim()) {
@@ -69,8 +125,17 @@ export default function CreateAITeacherScreen() {
     <AppBackground>
       <SafeAreaView style={styles.safe} edges={['top']}>
         <BrandHeader showBack title="Create AI Teacher" />
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          <AnimatedPressable
+            onPress={() => setTourToken((n) => n + 1)}
+            accessibilityLabel="Replay tutorial"
+            style={[styles.tourBtn, { backgroundColor: colors.surfaceMint }]}
+          >
+            <Ionicons name="help-circle-outline" size={18} color={colors.mintDark} />
+            <Text style={{ color: colors.mintDark, fontWeight: '800', fontSize: 13 }}>Show tutorial</Text>
+          </AnimatedPressable>
+
+          <View ref={identityRef} collapsable={false} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.label, { color: colors.text }]}>Choose Icon</Text>
             <View style={styles.emojiRow}>
               {TEACHER_ICONS.map((iconName) => (
@@ -112,6 +177,7 @@ export default function CreateAITeacherScreen() {
               style={[styles.input, { borderColor: colors.border, color: colors.text }]}
             />
 
+            <View ref={styleRef} collapsable={false} style={{ gap: 10 }}>
             <Text style={[styles.label, { color: colors.text }]}>Education Level</Text>
             <View style={styles.pillRow}>
               {LEVELS.map((l) => (
@@ -160,9 +226,10 @@ export default function CreateAITeacherScreen() {
               placeholderTextColor={colors.textMuted}
               style={[styles.textArea, { borderColor: colors.border, color: colors.text }]}
             />
+            </View>
           </View>
 
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View ref={knowledgeRef} collapsable={false} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.label, { color: colors.text }]}>Knowledge Base (Optional Notes / Syllabus)</Text>
             <TextInput
               value={notesTitle}
@@ -181,13 +248,16 @@ export default function CreateAITeacherScreen() {
             />
           </View>
 
-          <AnimatedPressable
-            onPress={handleCreate}
-            style={[styles.submitBtn, { backgroundColor: colors.coral }]}
-          >
-            <Text style={styles.submitText}>Launch My AI Teacher</Text>
-          </AnimatedPressable>
+          <View ref={launchRef} collapsable={false}>
+            <AnimatedPressable
+              onPress={handleCreate}
+              style={[styles.submitBtn, { backgroundColor: colors.coral }]}
+            >
+              <Text style={styles.submitText}>Launch My AI Teacher</Text>
+            </AnimatedPressable>
+          </View>
         </ScrollView>
+        <SectionTour storageKey="@learnymol_tour_create_teacher_v1" steps={tourSteps} replayToken={tourToken} />
       </SafeAreaView>
     </AppBackground>
   );
@@ -220,6 +290,7 @@ const styles = StyleSheet.create({
   pillRow: { flexDirection: 'row', gap: 8 },
   pill: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: 'center' },
   styleRow: { padding: 11, borderRadius: 14, borderWidth: 1.5 },
+  tourBtn: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
   submitBtn: { paddingVertical: 15, borderRadius: 999, alignItems: 'center' },
   submitText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
 });
