@@ -25,6 +25,7 @@ import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { askMollyAI, MollyChatReply } from '@/lib/aiGateway';
 import { formatMathText } from '@/lib/formatMathText';
+import { RichText } from '@/components/RichText';
 import { getCompanionById } from '@/constants/assets';
 import { ChatVisualWidget, ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
 import { buildPersonalityPromptContext } from '@/services/teaching/TeacherPersonalityConfig';
@@ -458,7 +459,7 @@ export default function AskMollyScreen() {
                     {msg.heading && (
                       <Text style={[styles.botHeading, { color: colors.text }]}>{formatMathText(msg.heading)}</Text>
                     )}
-                    <Text style={[styles.botBody, { color: colors.text }]}>{formatMathText(msg.text)}</Text>
+                    <RichText text={msg.text} style={styles.botBody} color={colors.text} />
 
                     {msg.equation && (
                       <View

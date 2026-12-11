@@ -106,7 +106,10 @@ export function formatMathText(input: unknown): string {
     .replace(/\\mathrm\{([^}]*)\}/g, '$1')
     .replace(/\\mathbf\{([^}]*)\}/g, '$1')
     .replace(/\\left|\\right/g, '')
-    .replace(/\*\*/g, '');
+    .replace(/\*\*/g, '')
+    .replace(/^[ \t]*[*\u2022][ \t]+/gm, '\u2022 ')
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, '')
+    .replace(/`/g, '');
 
   // 2. Square roots first (so nested \sqrt inside \frac converts cleanly): \sqrt{x} -> √(x) or √x
   for (let pass = 0; pass < 2; pass++) {
@@ -207,7 +210,7 @@ export function formatMathText(input: unknown): string {
   });
 
   // 7. Convert math multiplication `*` into clean `×` and ASCII arrows `->` into `→`
-  s = s.replace(/([A-Za-z0-9)\u2070-\u209F²³¹πθ])\s*\*\s*([A-Za-z0-9(√πθ])/g, '$1 × $2');
+  s = s.replace(/([A-Za-z0-9)\u2070-\u209F²³¹πθ])[ \t]*\*[ \t]*([A-Za-z0-9(√πθ])/g, '$1 × $2');
   s = s.replace(/\s->\s/g, ' → ');
 
   // 8. Clean any stray remaining LaTeX command backslashes (e.g. \, \; \!)

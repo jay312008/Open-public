@@ -10,6 +10,7 @@ import { ChatVisualWidget, ChatWidgetSpec } from '@/components/chat/ChatVisualWi
 import { useTheme } from '@/theme/ThemeContext';
 import { useAITeachers } from '@/store/useAITeachers';
 import { askMollyAI } from '@/lib/aiGateway';
+import { RichText } from '@/components/RichText';
 
 type TeacherTab = 'chat' | 'knowledge' | 'roadmap';
 
@@ -135,7 +136,7 @@ export default function DedicatedTeacherDashboard() {
                     },
                   ]}
                 >
-                  <Text style={{ color: colors.text, fontSize: 14, lineHeight: 20 }}>{m.text}</Text>
+                  <RichText text={m.text} style={{ fontSize: 14, lineHeight: 20 }} color={colors.text} />
                   {m.equation && (
                     <View style={[styles.eqPill, { backgroundColor: colors.surfacePurpleSoft }]}>
                       <Text style={{ color: colors.purple, fontWeight: '800', fontSize: 13.5 }}>

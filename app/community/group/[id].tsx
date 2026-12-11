@@ -10,6 +10,7 @@ import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { useAITeachers } from '@/store/useAITeachers';
 import { askMollyAI } from '@/lib/aiGateway';
+import { RichText } from '@/components/RichText';
 import {
   getPersonalityById,
   TEACHER_PERSONALITIES,
@@ -465,9 +466,9 @@ export default function StudyGroupWorkspaceScreen() {
                         <Text style={[styles.sender, { color: colors.text }]}>
                           {m.sender} · <Text style={{ color: colors.textMuted, fontWeight: '400' }}>{m.time}</Text>
                         </Text>
-                        <Text style={{ color: colors.text, fontSize: 13.5, marginTop: 3, lineHeight: 20 }}>
-                          {m.text}
-                        </Text>
+                        <View style={{ marginTop: 3 }}>
+                          <RichText text={m.text} style={{ fontSize: 13.5, lineHeight: 20 }} color={colors.text} />
+                        </View>
                       </View>
                     </View>
                   ))}
