@@ -168,18 +168,24 @@ export default function HomeScreen() {
             </AnimatedPressable>
           </View>
 
-          {/* Learning Progress Hero Banner (Lavender-plum softly dimensional card with real XP/progress) */}
+          {/* Learning Progress Hero Banner */}
           <AnimatedPressable
             onPress={() => router.push('/(tabs)/journey')}
             scaleTo={0.98}
-            style={styles.heroWrap}
+            style={[
+              styles.heroWrap,
+              { shadowColor: colors.shadowColor, shadowOpacity: isDark ? 0.34 : 0.14 },
+            ]}
             accessibilityLabel="Open your Learning Journey"
           >
             <LinearGradient
-              colors={isDark ? ['#3D3466', '#2D2550'] : ['#9B8CFF', '#836FF6']}
+              colors={isDark ? ['#24352D', '#1B2822'] : ['#8B7BF5', '#6E5CE6']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
-              style={styles.heroCard}
+              style={[
+                styles.heroCard,
+                { borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.28)' },
+              ]}
             >
               <View style={styles.heroLeft}>
                 <View style={styles.heroTitleRow}>
@@ -195,9 +201,14 @@ export default function HomeScreen() {
                     : `Let's reach new heights together! · ${profile.xp} XP`}
                 </Text>
 
-                <View style={styles.heroBarTrack}>
+                <View
+                  style={[
+                    styles.heroBarTrack,
+                    { backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.26)' },
+                  ]}
+                >
                   <LinearGradient
-                    colors={['#FFAD76', '#FF7B54']}
+                    colors={isDark ? ['#63D467', '#3BB54A'] : ['#FFAD76', '#FF7B54']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 0 }}
                     style={[
@@ -709,6 +720,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 112,
@@ -780,21 +794,21 @@ const styles = StyleSheet.create({
     borderColor: '#FFFFFF',
   },
   heroWrap: {
-    borderRadius: 26,
-    shadowColor: '#5B46D9',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.22,
-    shadowRadius: 18,
-    elevation: 6,
+    borderRadius: 24,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    elevation: 5,
   },
   heroCard: {
-    borderRadius: 26,
+    borderRadius: 24,
     padding: 18,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.32)',
+    borderColor: 'rgba(255,255,255,0.18)',
   },
   heroLeft: {
     flex: 1,
@@ -809,6 +823,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 17,
     fontWeight: '900',
+    fontVariant: ['tabular-nums'],
   },
   heroDot: {
     color: 'rgba(255,255,255,0.75)',
@@ -825,25 +840,26 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.84)',
     fontSize: 12.5,
     fontWeight: '500',
+    fontVariant: ['tabular-nums'],
   },
   heroBarTrack: {
-    height: 11,
-    borderRadius: 6,
-    backgroundColor: 'rgba(255,255,255,0.28)',
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: 'rgba(255,255,255,0.22)',
     overflow: 'hidden',
     marginTop: 4,
   },
   heroBarFill: {
     height: '100%',
-    borderRadius: 6,
+    borderRadius: 5,
   },
   trophyBadge: {
-    width: 60,
-    height: 60,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    width: 58,
+    height: 58,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.32)',
+    borderColor: 'rgba(255,255,255,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 1,
@@ -852,6 +868,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   shortcutsRow: {
     flexDirection: 'row',
@@ -867,19 +884,19 @@ const styles = StyleSheet.create({
   shortcutCircleOuter: {
     width: 62,
     height: 62,
-    borderRadius: 31,
-    borderWidth: 1.5,
+    borderRadius: 21,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.09,
-    shadowRadius: 12,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
   },
   shortcutCircleInner: {
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },

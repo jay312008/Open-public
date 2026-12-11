@@ -229,10 +229,13 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    alignItems: 'center',
     paddingHorizontal: 14,
     paddingTop: 6,
   },
   bar: {
+    width: '100%',
+    maxWidth: 480,
     flexDirection: 'row',
     alignItems: 'center',
     height: 66,
@@ -244,6 +247,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.12,
     shadowRadius: 18,
     elevation: 10,
+    ...(Platform.OS === 'web' ? ({ backdropFilter: 'blur(14px)' } as any) : null),
   },
   blobContainer: {
     position: 'absolute',

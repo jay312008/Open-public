@@ -47,7 +47,7 @@ export function LayeredFeatureCard({
         styles.cardOuter,
         {
           minHeight,
-          borderColor: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.88)',
+          borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.88)',
           shadowColor: colors.shadowColor,
         },
       ]}
@@ -65,8 +65,8 @@ export function LayeredFeatureCard({
       <LinearGradient
         colors={
           isDark
-            ? ['rgba(21,27,25,0.86)', 'rgba(21,27,25,0.58)', 'rgba(21,27,25,0.18)']
-            : ['rgba(255,255,255,0.84)', 'rgba(255,255,255,0.54)', 'rgba(255,255,255,0.06)']
+            ? ['rgba(21,27,25,0.90)', 'rgba(21,27,25,0.62)', 'rgba(21,27,25,0.16)']
+            : ['rgba(255,255,255,0.88)', 'rgba(255,255,255,0.56)', 'rgba(255,255,255,0.06)']
         }
         start={{ x: 0, y: 0.5 }}
         end={{ x: 1, y: 0.5 }}
