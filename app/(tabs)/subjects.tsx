@@ -568,14 +568,14 @@ export default function SubjectsScreen() {
                         paddingHorizontal: 11,
                         paddingVertical: 7,
                         borderRadius: 10,
-                        backgroundColor: colors.surfaceCoralSoft,
+                        backgroundColor: isDark ? 'rgba(239,68,68,0.22)' : '#FEE2E2',
                         flexDirection: 'row',
                         alignItems: 'center',
                         gap: 4,
                       }}
                     >
-                      <Ionicons name="trash-outline" size={14} color={colors.danger} />
-                      <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '800' }}>Delete</Text>
+                      <Ionicons name="trash-outline" size={14} color="#DC2626" />
+                      <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '800' }}>Delete</Text>
                     </AnimatedPressable>
                   ) : (
                     <AnimatedPressable

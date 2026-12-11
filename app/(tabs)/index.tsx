@@ -83,32 +83,32 @@ export default function HomeScreen() {
       id: 'live',
       label: 'Live Teacher',
       icon: 'mic' as const,
-      color: colors.coral,
-      tint: colors.surfaceCoralSoft,
+      color: '#FF6B4A',
+      tint: isDark ? 'rgba(255,107,74,0.22)' : '#FFECE6',
       route: '/tools/live-teacher' as const,
     },
     {
       id: 'exam',
       label: 'Exam Predictor',
       icon: 'sparkles' as const,
-      color: colors.purple,
-      tint: colors.surfacePurpleSoft,
+      color: '#7C5CFA',
+      tint: isDark ? 'rgba(124,92,250,0.22)' : '#F1EBFF',
       route: '/tools/exam-predictor' as const,
     },
     {
       id: 'quiz',
       label: 'Quiz Gen',
       icon: 'checkbox' as const,
-      color: colors.blue,
-      tint: colors.surfaceBlueSoft,
+      color: '#3B82F6',
+      tint: isDark ? 'rgba(59,130,246,0.22)' : '#E8F2FF',
       route: '/tools/quiz-generator' as const,
     },
     {
       id: 'teachers',
       label: 'My Teachers',
       icon: 'school' as const,
-      color: colors.mint,
-      tint: colors.surfaceMint,
+      color: '#22A861',
+      tint: isDark ? 'rgba(34,168,97,0.22)' : '#E5F8EE',
       route: '/teachers' as const,
     },
   ];
@@ -176,13 +176,10 @@ export default function HomeScreen() {
             accessibilityLabel="Open your Learning Journey"
           >
             <LinearGradient
-              colors={isDark ? ['#2A2326', '#1F1B1E'] : [colors.coral, colors.coralPressed]}
+              colors={isDark ? ['#3D3466', '#2D2550'] : ['#9B8CFF', '#836FF6']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
-              style={[
-                styles.heroCard,
-                isDark ? { borderWidth: 1, borderColor: 'rgba(240,120,103,0.28)' } : null,
-              ]}
+              style={styles.heroCard}
             >
               <View style={styles.heroLeft}>
                 <View style={styles.heroTitleRow}>
@@ -200,7 +197,7 @@ export default function HomeScreen() {
 
                 <View style={styles.heroBarTrack}>
                   <LinearGradient
-                    colors={isDark ? [colors.coral, colors.gold] : ['#FFFFFF', '#FFE8DF']}
+                    colors={['#FFAD76', '#FF7B54']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 0 }}
                     style={[
@@ -314,23 +311,23 @@ export default function HomeScreen() {
                 accessibilityLabel="Open Chat with Molly"
               >
                 <View style={styles.mollyOnlinePill}>
-                  <View style={[styles.onlineDot, { backgroundColor: colors.mint }]} />
+                  <View style={[styles.onlineDot, { backgroundColor: colors.brandGreen }]} />
                   <Text
                     style={[
                       styles.onlineText,
-                      { color: colors.mintDark },
+                      { color: isDark ? '#A7E9AF' : '#2E7D32' },
                     ]}
                   >
                     Chat with {companion.name}
                   </Text>
                 </View>
-                <Text style={[styles.mollyTitle, { color: colors.text }]}>
+                <Text style={[styles.mollyTitle, { color: isDark ? '#F5F7F5' : '#251D3A' }]}>
                   Ask {companion.name} Anything
                 </Text>
                 <Text
                   style={[
                     styles.mollySub,
-                    { color: colors.textSecondary },
+                    { color: isDark ? 'rgba(235,243,237,0.82)' : '#544B6E' },
                   ]}
                 >
                   Tap to open chat — step-by-step help on any topic
@@ -341,8 +338,12 @@ export default function HomeScreen() {
                 style={[
                   styles.inputRow,
                   {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
+                    backgroundColor: isDark
+                      ? 'rgba(21,27,25,0.88)'
+                      : 'rgba(255,255,255,0.94)',
+                    borderColor: isDark
+                      ? 'rgba(255,255,255,0.16)'
+                      : 'rgba(230,220,245,0.9)',
                   },
                 ]}
               >
@@ -360,25 +361,25 @@ export default function HomeScreen() {
                   style={[styles.sendBtn, { backgroundColor: colors.coral }]}
                   accessibilityLabel="Send question to Molly"
                 >
-                  <Ionicons name="arrow-up" size={18} color={colors.textInverse} />
+                  <Ionicons name="arrow-up" size={18} color="#FFFFFF" />
                 </AnimatedPressable>
               </View>
             </View>
             </View>
           </TourTarget>
 
-          {/* Layered Card 2: My Subjects */}
+          {/* Layered Card 2: My Subjects (mint/cream hills BG + transparent 3D schoolchildren FG) */}
           <LayeredFeatureCard
             title="My Subjects"
             subtitle="Build a little knowledge every day across your topics"
-            accentColor={colors.mint}
+            accentColor="#42B86A"
             backgroundSource={HomeCardAssets.subjectsBg}
             foregroundSource={HomeCardAssets.subjectsFg}
             foregroundWidthPercent="48%"
             onPress={() => router.push('/(tabs)/subjects')}
           />
 
-          {/* Layered Card 3: Learning Journey */}
+          {/* Layered Card 3: Learning Journey (road-free hills/mountains/trees BG + dynamic progress bar) */}
           <LayeredFeatureCard
             title="Learning Journey"
             badgeText={journeyPlan ? `${journeyPercent}% Complete` : 'Personalized Road'}
@@ -387,75 +388,75 @@ export default function HomeScreen() {
                 ? `${journeyPlan.goalName} · ${completedJourneyLessons}/${totalJourneyLessons} lessons done`
                 : 'Generate your illustrated study road with levels & stars'
             }
-            accentColor={colors.coral}
+            accentColor="#FF7557"
             backgroundSource={HomeCardAssets.learningJourneyBg}
             progressPercent={journeyPlan ? journeyPercent : undefined}
             onPress={() => router.push('/(tabs)/journey')}
           />
 
-          {/* Layered Card 4: Quiz Generator */}
+          {/* Layered Card 4: Quiz Generator (peach/cream BG + transparent 3D quiz character FG) */}
           <LayeredFeatureCard
             title="Quiz Generator"
             subtitle="Test yourself with custom questions and instant explanations"
-            accentColor={colors.gold}
+            accentColor="#FF8A4C"
             backgroundSource={HomeCardAssets.quizGeneratorBg}
             foregroundSource={HomeCardAssets.quizGeneratorFg}
             foregroundWidthPercent="44%"
             onPress={() => router.push('/tools/quiz-generator')}
           />
 
-          {/* Layered Card 5: Image Analyzer */}
+          {/* Layered Card 5: Image Analyzer (sky/periwinkle BG + transparent magnifying-glass character FG) */}
           <LayeredFeatureCard
             title="Image Analyzer"
             subtitle="Snap a math problem or diagram for clear visual breakdowns"
-            accentColor={colors.blue}
+            accentColor="#4B7BF5"
             backgroundSource={HomeCardAssets.imageAnalyzerBg}
             foregroundSource={HomeCardAssets.imageAnalyzerFg}
             foregroundWidthPercent="44%"
             onPress={() => router.push('/tools/image-analyzer')}
           />
 
-          {/* Layered Card 6: Book Analyzer */}
+          {/* Layered Card 6: Book Analyzer (cream/sage/lilac BG + transparent reading character FG) */}
           <LayeredFeatureCard
             title="Book Analyzer"
             subtitle="Upload notes or chapters for smart summaries & key concepts"
-            accentColor={colors.purple}
+            accentColor="#8B63E6"
             backgroundSource={HomeCardAssets.bookAnalyzerBg}
             foregroundSource={HomeCardAssets.bookAnalyzerFg}
             foregroundWidthPercent="40%"
             onPress={() => router.push('/tools/book-analyzer')}
           />
 
-          {/* Layered Card 7: AI Study Groups */}
+          {/* Layered Card 7: AI Study Groups (dedicated page with its own 3D layered card) */}
           <LayeredFeatureCard
             title="AI Study Groups"
             badgeText="O-Level · A-Level · Uni"
             subtitle="Join or create private groups with up to 5 AI Teachers & daily quizzes"
-            accentColor={colors.mint}
+            accentColor="#16A34A"
             backgroundSource={HomeCardAssets.studyGroupsBg}
             foregroundSource={HomeCardAssets.studyGroupsFg}
             foregroundWidthPercent="44%"
             onPress={() => router.push('/groups' as never)}
           />
 
-          {/* Layered Card 8: Molly Practical Lab */}
+          {/* Layered Card 8: Molly Practical Lab (Unique Emerald-Teal & Amber Lab Art) */}
           <LayeredFeatureCard
             title="Molly Practical Lab"
             badgeText="2D / 3D Lab · Physics · Chem · Bio"
             subtitle="Snap lab manuals, run 3D pendulum & 2D simulations, tables & graphs"
-            accentColor={colors.mintDark}
+            accentColor="#0D9488"
             backgroundSource={HomeCardAssets.practicalLabBg}
             foregroundSource={HomeCardAssets.practicalLabFg}
             foregroundWidthPercent="43%"
             onPress={() => router.push('/tools/practical-lab' as never)}
           />
 
-          {/* Layered Card 9: Teacher Studio */}
+          {/* Layered Card 9: Teacher Studio (Unique 3D Teacher Character & Royal-Blue/Gold Palette) */}
           <LayeredFeatureCard
             title="Teacher Studio"
             badgeText="For Teachers · Notes · Scheme · Exams"
             subtitle="Upload textbook photos & PDFs to synthesize notes, Schemes of Work & exams"
-            accentColor={colors.blue}
+            accentColor="#2563EB"
             backgroundSource={HomeCardAssets.teacherStudioBg}
             foregroundSource={HomeCardAssets.teacherStudioFg}
             foregroundWidthPercent="43%"
