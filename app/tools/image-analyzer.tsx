@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
+import { RichText } from '@/components/RichText';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { askMollyAI, MollyChatReply } from '@/lib/aiGateway';
@@ -16,30 +17,70 @@ export default function ImageAnalyzerScreen() {
   const { consumeCredits } = useApp();
   const router = useRouter();
   const [imageUri, setImageUri] = useState<string | null>(null);
+  const [imageBase64, setImageBase64] = useState<string | null>(null);
   const [questionNote, setQuestionNote] = useState('');
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<MollyChatReply | null>(null);
 
   const pickImage = async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.65,
+      base64: true,
+    });
     if (!res.canceled && res.assets[0]) {
-      setImageUri(res.assets[0].uri);
+      const asset = res.assets[0];
+      setImageUri(asset.uri);
       setAnalysis(null);
+      setErrorMsg(null);
+      let b64 = asset.base64 ?? null;
+      if (!b64 && Platform.OS === 'web' && asset.uri) {
+        try {
+          const resp = await fetch(asset.uri);
+          const blob = await resp.blob();
+          b64 = await new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(String(reader.result ?? ''));
+            reader.readAsDataURL(blob);
+          });
+        } catch {
+          b64 = null;
+        }
+      }
+      setImageBase64(b64);
     }
   };
 
-  const canAnalyze = Boolean(imageUri && questionNote.trim().length > 0) || Boolean(imageUri);
+  const canAnalyze = Boolean(imageUri);
 
   const handleAnalyze = async () => {
     if (!imageUri || loading) return;
     setLoading(true);
+    setErrorMsg(null);
     consumeCredits(2, 'Image & Diagram Analyzer', 'analyzer');
     const prompt = questionNote.trim()
-      ? `The student uploaded a study photo/diagram and asked: "${questionNote.trim()}". Provide a clear step-by-step explanation and relevant formula/diagram.`
-      : 'The student uploaded a study diagram or exam question photo. Explain clearly how to break down and solve a science/math diagram step-by-step, and remind them to type the equation or label from the photo for exact calculations until vision OCR is enabled on the gateway.';
-    const res = await askMollyAI(prompt, 'Image & Diagram Analysis');
-    setAnalysis(res.data);
-    setLoading(false);
+      ? `Analyze the uploaded image carefully and answer: "${questionNote.trim()}". Provide a clear step-by-step explanation and relevant formula/diagram.`
+      : 'Read, describe, and explain what is in this uploaded image step by step. If it contains a math/science problem or diagram, solve or explain it clearly.';
+    try {
+      const res = await askMollyAI(
+        prompt,
+        'Image & Diagram Analysis',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        imageBase64 ?? undefined
+      );
+      if (res.error) {
+        setErrorMsg(res.error);
+      }
+      setAnalysis(res.data);
+    } catch {
+      setErrorMsg('Failed to analyze image. Please check your connection and try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -96,12 +137,18 @@ export default function ImageAnalyzerScreen() {
             )}
           </AnimatedPressable>
 
+          {errorMsg && (
+            <View style={[styles.card, { backgroundColor: colors.surfaceCoralSoft, borderColor: colors.coral }]}>
+              <Text style={{ color: colors.coral, fontSize: 13, fontWeight: '700' }}>{errorMsg}</Text>
+            </View>
+          )}
+
           {analysis && (
             <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, gap: 10 }]}>
               <Text style={{ color: colors.text, fontSize: 16, fontWeight: '900' }}>
                 {analysis.heading ?? 'Image Breakdown'}
               </Text>
-              <Text style={{ color: colors.text, fontSize: 14, lineHeight: 20 }}>{analysis.text}</Text>
+              <RichText text={analysis.text} style={{ fontSize: 14, lineHeight: 21 }} color={colors.text} />
               {analysis.steps?.map((st, idx) => (
                 <View key={idx} style={[styles.stepRow, { backgroundColor: colors.surfaceMuted }]}>
                   <Text style={{ color: colors.mintDark, fontWeight: '800', fontSize: 13 }}>
