@@ -124,15 +124,15 @@ function VoiceWaveIndicator({ active, color }: { active: boolean; color: string 
 
 function GraphPaperGrid({ isDark }: { isDark: boolean }) {
   const stroke = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(180,150,130,0.16)';
-  const cols = Array.from({ length: 18 }, (_, i) => i * 24);
-  const rows = Array.from({ length: 26 }, (_, i) => i * 24);
+  const cols = Array.from({ length: 70 }, (_, i) => i * 24);
+  const rows = Array.from({ length: 70 }, (_, i) => i * 24);
   return (
     <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
       {cols.map((x) => (
-        <Line key={`v-${x}`} x1={x} y1={0} x2={x} y2={700} stroke={stroke} strokeWidth={1} />
+        <Line key={`v-${x}`} x1={x} y1={0} x2={x} y2={1680} stroke={stroke} strokeWidth={1} />
       ))}
       {rows.map((y) => (
-        <Line key={`h-${y}`} x1={0} y1={y} x2={500} y2={y} stroke={stroke} strokeWidth={1} />
+        <Line key={`h-${y}`} x1={0} y1={y} x2={1680} y2={y} stroke={stroke} strokeWidth={1} />
       ))}
     </Svg>
   );
@@ -232,6 +232,9 @@ export default function LiveTeacherScreen() {
   const [steps, setSteps] = useState<LiveLessonStep[]>([]);
   const [boardItems, setBoardItems] = useState<BoardVisualItem[]>([]);
   const [currentStepIdx, setCurrentStepIdx] = useState(-1);
+  const boardScrollRef = useRef<any>(null);
+  const boardWrapY = useRef(0);
+  const boardItemY = useRef<Record<string, number>>({});
   const [isPlaying, setIsPlaying] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -244,6 +247,17 @@ export default function LiveTeacherScreen() {
   const [speed, setSpeed] = useState<number>(teacherConfig.speakingSpeed || 1.0);
   const speedRef = useRef<number>(teacherConfig.speakingSpeed || 1.0);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  // Follow the active step: whenever the teacher moves to a new step, scroll the board to it.
+  // (Manual scrolling in between is untouched; it only re-follows when the highlight changes.)
+  useEffect(() => {
+    if (!highlightedId) return;
+    const t = setTimeout(() => {
+      const y = boardItemY.current[highlightedId];
+      if (typeof y !== 'number') return;
+      boardScrollRef.current?.scrollTo?.({ y: Math.max(0, boardWrapY.current + y - 12), animated: true });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [highlightedId]);
   const lessonManagerRef = useRef<LessonStateManager | null>(null);
   const autoStartedTopicRef = useRef<string | null>(null);
 
@@ -1676,6 +1690,7 @@ export default function LiveTeacherScreen() {
 
       {/* Visual Teaching Elements on the Graph-Paper Board (Left-Aligned, 2-Column in Wide Mode) */}
       <ScrollView
+        ref={boardScrollRef}
         style={{ flex: 1 }}
         scrollEnabled={!drawMode}
         contentContainerStyle={{ padding: 14, paddingBottom: 74, gap: 10 }}
@@ -1775,6 +1790,9 @@ export default function LiveTeacherScreen() {
           </View>
         ) : (
           <View
+            onLayout={(e) => {
+              boardWrapY.current = e.nativeEvent.layout.y;
+            }}
             style={
               isLandscape
                 ? { flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' }
@@ -1803,6 +1821,9 @@ export default function LiveTeacherScreen() {
               return (
                 <AnimatedPressable
                   key={item.id}
+                  onLayout={(e: any) => {
+                    boardItemY.current[item.id] = e.nativeEvent.layout.y;
+                  }}
                   onPress={() => handleTapBoardItem(item)}
                   delayLongPress={1500}
                   onLongPress={() => handleLongPressBoardItem(item, idx)}
