@@ -208,12 +208,39 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps): Promise<
     }
   }
 
-  const [snapshot, themePref] = await Promise.all([
-    loadWidgetEcosystemSnapshot(),
-    resolveSavedThemePreference(),
-  ]);
+  try {
+    const [snapshot, themePref] = await Promise.all([
+      loadWidgetEcosystemSnapshot(),
+      resolveSavedThemePreference(),
+    ]);
 
-  props.renderWidget(buildWidgetRepresentation(widgetName, snapshot, themePref, width, height));
+    props.renderWidget(buildWidgetRepresentation(widgetName, snapshot, themePref, width, height));
+  } catch {
+    const { FlexWidget, TextWidget } = require('react-native-android-widget');
+    props.renderWidget(
+      <FlexWidget
+        style={{
+          height: 'match_parent',
+          width: 'match_parent',
+          backgroundColor: '#FFF9F5',
+          borderRadius: 20,
+          padding: 14,
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}
+        clickAction="OPEN_APP"
+      >
+        <TextWidget
+          text="LearnyMol"
+          style={{ fontSize: 16, fontWeight: 'bold', color: '#1E293B' }}
+        />
+        <TextWidget
+          text="Tap to open and sync your study data"
+          style={{ fontSize: 12, color: '#64748B', marginTop: 4 }}
+        />
+      </FlexWidget>
+    );
+  }
 }
 
 export async function refreshSpecificAndroidWidgets(
