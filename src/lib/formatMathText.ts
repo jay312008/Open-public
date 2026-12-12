@@ -55,23 +55,6 @@ const SUBSCRIPT_MAP: Record<string, string> = {
   '=': '₌',
   '(': '₍',
   ')': '₎',
-  a: 'ₐ',
-  e: 'ₑ',
-  h: 'ₕ',
-  i: 'ᵢ',
-  j: 'ⱼ',
-  k: 'ₖ',
-  l: 'ₗ',
-  m: 'ₘ',
-  n: 'ₙ',
-  o: 'ₒ',
-  p: 'ₚ',
-  r: 'ᵣ',
-  s: 'ₛ',
-  t: 'ₜ',
-  u: 'ᵤ',
-  v: 'ᵥ',
-  x: 'ₓ',
 };
 
 function toSuperscript(str: string): string {
@@ -88,6 +71,9 @@ export function formatMathText(input: unknown): string {
   if (input === null || input === undefined) return '';
   let s = String(input);
   if (!s) return '';
+  // Letter subscripts (ₙ ₑ ₓ …) are missing from the handwriting font and render as <0xE2> boxes: use plain `_n`.
+  const SUB_LETTERS: Record<string, string> = { 'ₐ':'a','ₑ':'e','ₕ':'h','ᵢ':'i','ⱼ':'j','ₖ':'k','ₗ':'l','ₘ':'m','ₙ':'n','ₒ':'o','ₚ':'p','ᵣ':'r','ₛ':'s','ₜ':'t','ᵤ':'u','ᵥ':'v','ₓ':'x' };
+  s = s.replace(/[ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ]+/g, (m) => '_' + [...m].map((c) => SUB_LETTERS[c]).join(''));
 
   // 0. Protect LaTeX matrix environments (\begin{bmatrix}...\end{bmatrix} etc.) from symbol/delimiter stripping
   const matrixTokens: string[] = [];

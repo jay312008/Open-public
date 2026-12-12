@@ -1956,6 +1956,7 @@ export default function LiveTeacherScreen() {
       )}
 
       {/* Bottom-Right Board Tools: Calculator + Practice Workspace (never overflows board edge) */}
+      {!isLandscape && (
       <View
         style={{
           position: 'absolute',
@@ -2009,6 +2010,7 @@ export default function LiveTeacherScreen() {
           {practiceReady && <View style={styles.fabDot} />}
         </AnimatedPressable>
       </View>
+      )}
     </View>
   );
 
