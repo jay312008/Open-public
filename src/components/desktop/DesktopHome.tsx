@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,6 +9,7 @@ import { AskMollyPanel } from '@/components/desktop/AskMollyPanel';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { HomeCardAssets } from '@/constants/assets';
 
 export function DesktopHome() {
   const { colors, isDark } = useTheme();
@@ -29,6 +30,7 @@ export function DesktopHome() {
       icon: 'book-outline' as const,
       accent: colors.brandGreen,
       bg: colors.surfaceMint,
+      art: HomeCardAssets.subjectsFg,
       route: '/(tabs)/subjects',
     },
     {
@@ -37,6 +39,7 @@ export function DesktopHome() {
       icon: 'map-outline' as const,
       accent: colors.coral,
       bg: colors.surfaceCoralSoft,
+      art: HomeCardAssets.learningJourneyBg,
       route: '/(tabs)/journey',
     },
     {
@@ -45,6 +48,7 @@ export function DesktopHome() {
       icon: 'checkbox-outline' as const,
       accent: colors.purple,
       bg: colors.surfacePurpleSoft,
+      art: HomeCardAssets.quizGeneratorFg,
       route: '/tools/quiz-generator',
     },
     {
@@ -53,15 +57,17 @@ export function DesktopHome() {
       icon: 'image-outline' as const,
       accent: colors.mintDark,
       bg: colors.surfaceMint,
+      art: HomeCardAssets.imageAnalyzerFg,
       route: '/tools/image-analyzer',
     },
     {
-      title: 'Exam Predictor',
-      subtitle: 'AI-predicted high-yield exam questions',
+      title: 'Book Analyzer',
+      subtitle: 'Upload textbooks & notes for instant summaries',
       icon: 'sparkles-outline' as const,
       accent: colors.purple,
       bg: colors.surfacePurpleSoft,
-      route: '/tools/exam-predictor',
+      art: HomeCardAssets.bookAnalyzerFg,
+      route: '/tools/book-analyzer',
     },
     {
       title: 'My AI Teachers',
@@ -69,6 +75,7 @@ export function DesktopHome() {
       icon: 'school-outline' as const,
       accent: colors.coral,
       bg: colors.surfaceCoralSoft,
+      art: HomeCardAssets.askMollyFg,
       route: '/teachers/create',
     },
   ];
@@ -179,8 +186,11 @@ export function DesktopHome() {
                   },
                 ]}
               >
-                <View style={[styles.bentoIcon, { backgroundColor: card.bg }]}>
-                  <Ionicons name={card.icon} size={22} color={card.accent} />
+                <View style={styles.bentoTopRow}>
+                  <View style={[styles.bentoIcon, { backgroundColor: card.bg }]}>
+                    <Ionicons name={card.icon} size={20} color={card.accent} />
+                  </View>
+                  <Image source={card.art} style={styles.bentoArt} resizeMode="contain" />
                 </View>
                 <Text style={[styles.bentoTitle, { color: colors.text }]}>{card.title}</Text>
                 <Text style={{ fontSize: 12.5, color: colors.textSecondary, lineHeight: 18 }} numberOfLines={2}>
@@ -272,7 +282,9 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 8,
   },
-  bentoIcon: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  bentoTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  bentoIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  bentoArt: { width: 56, height: 56, borderRadius: 12 },
   bentoTitle: { fontSize: 15, fontWeight: '800' },
   bentoFooter: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
 });
