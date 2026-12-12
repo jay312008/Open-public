@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, LayoutAnimation, Platform, ScrollView, StyleSheet, Text, TextInput, UIManager, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -26,10 +26,22 @@ export default function HomeScreen() {
   const router = useRouter();
   const [question, setQuestion] = useState('');
   const [focusExpanded, setFocusExpanded] = useState(false);
+  const [expandedPill, setExpandedPill] = useState<'timetable' | 'journey' | null>(null);
   const [selectedDay, setSelectedDay] = useState<string>(() => {
     const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     return names[new Date().getDay()] || 'Mon';
   });
+
+  useEffect(() => {
+    if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+      UIManager.setLayoutAnimationEnabledExperimental(true);
+    }
+  }, []);
+
+  const togglePill = (which: 'timetable' | 'journey') => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setExpandedPill((prev) => (prev === which ? null : which));
+  };
 
   useEffect(() => {
     if (hydrated && !profile.onboardingComplete) {
@@ -155,92 +167,208 @@ export default function HomeScreen() {
               </View>
             </AnimatedPressable>
 
-            <AnimatedPressable
-              onPress={() => router.push('/notifications')}
-              style={[
-                styles.notifBtn,
-                {
-                  backgroundColor: isDark
-                    ? 'rgba(39,56,47,0.9)'
-                    : 'rgba(255,255,255,0.88)',
-                  borderColor: isDark
-                    ? 'rgba(255,255,255,0.16)'
-                    : 'rgba(255,255,255,0.96)',
-                },
-              ]}
-              accessibilityLabel="Notifications"
-            >
-              <Ionicons name="notifications-outline" size={21} color={colors.text} />
-              {unreadNotificationsCount > 0 && <View style={styles.unreadDot} />}
-            </AnimatedPressable>
-          </View>
-
-          {/* Learning Progress Hero Banner */}
-          <AnimatedPressable
-            onPress={() => router.push('/(tabs)/journey')}
-            scaleTo={0.98}
-            style={[
-              styles.heroWrap,
-              { shadowColor: colors.shadowColor, shadowOpacity: isDark ? 0.34 : 0.14 },
-            ]}
-            accessibilityLabel="Open your Learning Journey"
-          >
-            <LinearGradient
-              colors={isDark ? ['#24352D', '#1B2822'] : ['#8B7BF5', '#6E5CE6']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={[
-                styles.heroCard,
-                { borderColor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.28)' },
-              ]}
-            >
-              <View style={styles.heroLeft}>
-                <View style={styles.heroTitleRow}>
-                  <Text style={styles.heroLevelText}>Level {profile.level}</Text>
-                  <Text style={styles.heroDot}>·</Text>
-                  <Text style={styles.heroSubTitle} numberOfLines={1}>
-                    Your learning journey
-                  </Text>
-                </View>
-                <Text style={styles.heroEncourage} numberOfLines={1}>
-                  {journeyPlan
-                    ? `${completedJourneyLessons}/${totalJourneyLessons} lessons · ${profile.streakDays}d streak · ${profile.xp} XP`
-                    : `Let's reach new heights together! · ${profile.xp} XP`}
-                </Text>
-
-                <View
-                  style={[
-                    styles.heroBarTrack,
-                    { backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.26)' },
-                  ]}
-                >
-                  <LinearGradient
-                    colors={isDark ? ['#63D467', '#3BB54A'] : ['#FFAD76', '#FF7B54']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={[
-                      styles.heroBarFill,
-                      { width: `${Math.max(12, journeyPercent || (profile.xp % 100))}%` },
-                    ]}
-                  />
-                </View>
-              </View>
-
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <AnimatedPressable
                 onPress={() => router.push('/leaderboard')}
-                style={styles.trophyBadge}
-                accessibilityLabel="Open Leaderboard"
+                style={[
+                  styles.rankHeaderPill,
+                  {
+                    backgroundColor: isDark ? 'rgba(39,56,47,0.9)' : 'rgba(255,255,255,0.88)',
+                    borderColor: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.96)',
+                  },
+                ]}
+                accessibilityLabel="Open Leaderboard & Level Badge"
               >
                 <RankBadgeEmblem
                   rank={getRankProgress(profile.xp, completedLessonIds.length).current}
-                  size={42}
+                  size={24}
                 />
-                <Text style={styles.trophyXp}>
+                <Text style={{ fontSize: 12, fontWeight: '900', color: colors.text }}>
                   L{getRankProgress(profile.xp, completedLessonIds.length).current.level}
                 </Text>
               </AnimatedPressable>
-            </LinearGradient>
-          </AnimatedPressable>
+
+              <AnimatedPressable
+                onPress={() => router.push('/notifications')}
+                style={[
+                  styles.notifBtn,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(39,56,47,0.9)'
+                      : 'rgba(255,255,255,0.88)',
+                    borderColor: isDark
+                      ? 'rgba(255,255,255,0.16)'
+                      : 'rgba(255,255,255,0.96)',
+                  },
+                ]}
+                accessibilityLabel="Notifications"
+              >
+                <Ionicons name="notifications-outline" size={21} color={colors.text} />
+                {unreadNotificationsCount > 0 && <View style={styles.unreadDot} />}
+              </AnimatedPressable>
+            </View>
+          </View>
+
+          {/* Dual Pill Bar: Timetable | Your Journey */}
+          {(() => {
+            const todaySlots = timetableSlots.filter((s) => s.day === selectedDay);
+            const nextSlot = todaySlots[0];
+            const todayLabel = new Date().toLocaleDateString('en-US', {
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric',
+            });
+            const pct = Math.max(8, Math.min(100, journeyPercent || (profile.xp % 100)));
+            return (
+              <View style={{ gap: 8 }}>
+                <View
+                  style={[
+                    styles.dualPill,
+                    {
+                      backgroundColor: isDark ? 'rgba(26, 34, 30, 0.94)' : 'rgba(255, 255, 255, 0.95)',
+                      borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
+                      shadowColor: colors.shadowColor,
+                    },
+                  ]}
+                >
+                  {/* Left: Timetable */}
+                  <AnimatedPressable
+                    onPress={() => router.push('/timetable' as never)}
+                    onLongPress={() => togglePill('timetable')}
+                    delayLongPress={300}
+                    scaleTo={0.97}
+                    style={styles.dualHalf}
+                    accessibilityLabel="Timetable. Tap to open, long press for today's schedule"
+                  >
+                    <View style={[styles.dualIconBox, { backgroundColor: colors.surfaceMint }]}>
+                      <Ionicons name="calendar-outline" size={20} color={colors.brandGreen} />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={[styles.dualTitle, { color: colors.text }]} numberOfLines={1}>
+                        Timetable
+                      </Text>
+                      <Text style={[styles.dualSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                        {nextSlot ? `${todayLabel} · ${nextSlot.timeRange.split('–')[0].trim()} ${nextSlot.subjectName}` : `${todayLabel} · Tap to plan`}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name={expandedPill === 'timetable' ? 'chevron-down' : 'chevron-forward'}
+                      size={16}
+                      color={colors.textMuted}
+                    />
+                  </AnimatedPressable>
+
+                  <View style={[styles.dualDivider, { backgroundColor: colors.border }]} />
+
+                  {/* Right: Your Journey */}
+                  <AnimatedPressable
+                    onPress={() => router.push('/(tabs)/journey')}
+                    onLongPress={() => togglePill('journey')}
+                    delayLongPress={300}
+                    scaleTo={0.97}
+                    style={styles.dualHalf}
+                    accessibilityLabel="Your Journey. Tap to open, long press for progress summary"
+                  >
+                    <View
+                      style={[
+                        styles.journeyRing,
+                        {
+                          borderColor: colors.brandGreen,
+                          backgroundColor: isDark ? 'rgba(87,154,112,0.14)' : 'rgba(87,154,112,0.10)',
+                        },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '900', color: colors.brandGreen }}>
+                        Lv.{profile.level}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={[styles.dualTitle, { color: colors.text }]} numberOfLines={1}>
+                        Your Journey
+                      </Text>
+                      <Text style={[styles.dualSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                        {journeyPlan
+                          ? `${completedJourneyLessons}/${totalJourneyLessons} · ${profile.streakDays}d · ${profile.xp} XP`
+                          : `${pct}% · ${profile.streakDays}d streak · ${profile.xp} XP`}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name={expandedPill === 'journey' ? 'chevron-down' : 'chevron-forward'}
+                      size={16}
+                      color={colors.textMuted}
+                    />
+                  </AnimatedPressable>
+                </View>
+
+                {/* Seamless Long-Press Dropdown Panel */}
+                {expandedPill === 'timetable' && (
+                  <View
+                    style={[
+                      styles.pillDropdown,
+                      {
+                        backgroundColor: isDark ? 'rgba(26, 34, 30, 0.96)' : 'rgba(255, 255, 255, 0.97)',
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <View style={styles.dropdownHead}>
+                      <Text style={[styles.dropdownTitle, { color: colors.text }]}>
+                        Today’s Schedule ({selectedDay})
+                      </Text>
+                      <AnimatedPressable onPress={() => router.push('/timetable' as never)}>
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: colors.brandGreen }}>Full Timetable</Text>
+                      </AnimatedPressable>
+                    </View>
+                    {todaySlots.length > 0 ? (
+                      todaySlots.map((slot) => (
+                        <View
+                          key={slot.id}
+                          style={[styles.dropdownRow, { backgroundColor: colors.surfaceMuted }]}
+                        >
+                          <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.brandGreen }}>
+                            {slot.timeRange}
+                          </Text>
+                          <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text, flex: 1 }} numberOfLines={1}>
+                            {slot.subjectName} — {slot.topic}
+                          </Text>
+                        </View>
+                      ))
+                    ) : (
+                      <Text style={{ fontSize: 12.5, color: colors.textSecondary }}>
+                        No sessions scheduled for {selectedDay}. Tap "Full Timetable" to add one.
+                      </Text>
+                    )}
+                  </View>
+                )}
+
+                {expandedPill === 'journey' && (
+                  <View
+                    style={[
+                      styles.pillDropdown,
+                      {
+                        backgroundColor: isDark ? 'rgba(26, 34, 30, 0.96)' : 'rgba(255, 255, 255, 0.97)',
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <View style={styles.dropdownHead}>
+                      <Text style={[styles.dropdownTitle, { color: colors.text }]}>
+                        Level {profile.level} Progress
+                      </Text>
+                      <AnimatedPressable onPress={() => router.push('/(tabs)/journey')}>
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: colors.coral }}>Open Journey</Text>
+                      </AnimatedPressable>
+                    </View>
+                    <Text style={{ fontSize: 12.5, color: colors.textSecondary }}>
+                      {journeyPlan
+                        ? `${completedJourneyLessons} of ${totalJourneyLessons} lessons completed · ${profile.streakDays} day streak · ${profile.xp} XP`
+                        : `${profile.xp} XP earned · ${profile.streakDays} day streak`}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            );
+          })()}
 
           {/* 4 Glossy Circular Feature Shortcuts */}
           <TourTarget id="home_quiz_challenge">
@@ -775,6 +903,62 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     marginTop: 1,
   },
+  rankHeaderPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1.5,
+  },
+  dualPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 24,
+    borderWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 14,
+    elevation: 4,
+  },
+  dualHalf: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 4,
+    minWidth: 0,
+  },
+  dualIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dualTitle: { fontSize: 13.5, fontWeight: '900' },
+  dualSub: { fontSize: 11, marginTop: 1 },
+  dualDivider: { width: 1, height: 32, marginHorizontal: 4 },
+  journeyRing: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 2.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pillDropdown: {
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 12,
+    gap: 8,
+  },
+  dropdownHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  dropdownTitle: { fontSize: 13, fontWeight: '800' },
+  dropdownRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 9, borderRadius: 12 },
   notifBtn: {
     width: 44,
     height: 44,
