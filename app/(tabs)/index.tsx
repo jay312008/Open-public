@@ -15,10 +15,13 @@ import { RankBadgeEmblem } from '@/components/RankBadgeEmblem';
 import { getRankProgress } from '@/data/rankSystem';
 import { CompanionAssets, getCompanionById, HomeCardAssets } from '@/constants/assets';
 import { TourTarget } from '@/tour/TourTarget';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { DesktopHome } from '@/components/desktop/DesktopHome';
 
 export default function HomeScreen() {
   const { colors, isDark } = useTheme();
   const { hydrated, profile, journeyPlan, subjects, completedLessonIds, notifications, timetableSlots } = useApp();
+  const { isDesktop } = useResponsiveLayout();
   const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
   const router = useRouter();
   const [question, setQuestion] = useState('');
@@ -112,6 +115,10 @@ export default function HomeScreen() {
       route: '/teachers' as const,
     },
   ];
+
+  if (isDesktop) {
+    return <DesktopHome />;
+  }
 
   return (
     <AppBackground>

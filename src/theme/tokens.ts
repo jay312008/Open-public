@@ -1,3 +1,5 @@
+import type { TextStyle, ViewStyle } from 'react-native';
+
 export type ThemeMode = 'light' | 'dark' | 'system';
 
 export interface ThemeColors {
@@ -183,3 +185,46 @@ export const RADII = {
   xl: 28,
   pill: 999,
 };
+
+export const TYPOGRAPHY = {
+  display: { fontSize: 28, lineHeight: 34, fontWeight: '800', letterSpacing: -0.6 },
+  h1: { fontSize: 24, lineHeight: 30, fontWeight: '800', letterSpacing: -0.5 },
+  h2: { fontSize: 20, lineHeight: 26, fontWeight: '800', letterSpacing: -0.4 },
+  h3: { fontSize: 17, lineHeight: 22, fontWeight: '700', letterSpacing: -0.25 },
+  title: { fontSize: 15, lineHeight: 20, fontWeight: '700', letterSpacing: -0.15 },
+  body: { fontSize: 14, lineHeight: 20, fontWeight: '500', letterSpacing: 0 },
+  bodyStrong: { fontSize: 14, lineHeight: 20, fontWeight: '700', letterSpacing: 0 },
+  caption: { fontSize: 12, lineHeight: 16, fontWeight: '600', letterSpacing: 0.1 },
+  label: { fontSize: 11, lineHeight: 14, fontWeight: '700', letterSpacing: 0.4 },
+} satisfies Record<string, TextStyle>;
+
+export const ELEVATION = {
+  none: {
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
+  },
+  sm: {
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  md: {
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    elevation: 5,
+  },
+  lg: {
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.14,
+    shadowRadius: 24,
+    elevation: 10,
+  },
+} satisfies Record<'none' | 'sm' | 'md' | 'lg', ViewStyle>;
+
+export type TypographyVariant = keyof typeof TYPOGRAPHY;
+export type ElevationLevel = keyof typeof ELEVATION;
+

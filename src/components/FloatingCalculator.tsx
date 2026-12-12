@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Modal,
@@ -14,6 +14,7 @@ import { usePathname } from 'expo-router';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
 import { evaluate } from '@/services/visuals/safeMath';
+import { DESKTOP_BREAKPOINT, WIDE_DESKTOP_BREAKPOINT } from '@/hooks/useResponsiveLayout';
 
 type AngleMode = 'DEG' | 'RAD';
 
@@ -244,18 +245,68 @@ export function ScientificCalculatorModal({
   );
 }
 
+const FAB_SIZE = 44;
+const DESKTOP_LEFT_CLEARANCE = 264; // 240px floating sidebar + outer margin/gap
+const WIDE_RIGHT_PANEL_CLEARANCE = 372; // >= 1280px Ask Molly Studio panel + gap
+
+function getDefaultCalculatorPos(w: number, h: number) {
+  if (w >= WIDE_DESKTOP_BREAKPOINT) {
+    // Bottom-left of main content stage: clear of left sidebar AND >= 1280px Right Ask Molly panel
+    return {
+      x: DESKTOP_LEFT_CLEARANCE + 16,
+      y: Math.max(120, h - 76),
+    };
+  }
+  if (w >= DESKTOP_BREAKPOINT) {
+    // 1024..1279px: no bottom BlobTabBar and no right panel
+    return {
+      x: Math.max(DESKTOP_LEFT_CLEARANCE + 16, w - 68),
+      y: Math.max(120, h - 76),
+    };
+  }
+  // < 1024px mobile: exact original coordinates preserved
+  return {
+    x: Math.max(12, w - 58),
+    y: Math.max(120, h - 140),
+  };
+}
+
+function clampCalculatorPos(x: number, y: number, w: number, h: number) {
+  const minX = w >= DESKTOP_BREAKPOINT ? DESKTOP_LEFT_CLEARANCE + 8 : 8;
+  const maxX =
+    w >= WIDE_DESKTOP_BREAKPOINT
+      ? Math.max(minX, w - WIDE_RIGHT_PANEL_CLEARANCE - FAB_SIZE)
+      : Math.max(minX, w - 54);
+  const minY = 60;
+  const maxY = w >= DESKTOP_BREAKPOINT ? Math.max(minY, h - 64) : Math.max(minY, h - 105);
+  return {
+    x: Math.max(minX, Math.min(maxX, x)),
+    y: Math.max(minY, Math.min(maxY, y)),
+  };
+}
+
 export function FloatingCalculator() {
   const pathname = usePathname();
   const { colors, isDark } = useTheme();
   const { width, height } = useWindowDimensions();
   const [open, setOpen] = useState(false);
 
-  // Draggable floating button position (tucked cleanly in bottom-right so it never blocks left-aligned card titles)
-  const initX = Math.max(12, width - 58);
-  const initY = Math.max(120, height - 140);
-  const pan = useRef(new Animated.ValueXY({ x: initX, y: initY })).current;
-  const posRef = useRef({ x: initX, y: initY });
+  const dimsRef = useRef({ width, height });
+  dimsRef.current = { width, height };
+
+  const initialPos = getDefaultCalculatorPos(width, height);
+  const pan = useRef(new Animated.ValueXY(initialPos)).current;
+  const posRef = useRef(initialPos);
   const movedRef = useRef(false);
+  const hasDraggedRef = useRef(false);
+
+  useEffect(() => {
+    const next = hasDraggedRef.current
+      ? clampCalculatorPos(posRef.current.x, posRef.current.y, width, height)
+      : getDefaultCalculatorPos(width, height);
+    posRef.current = next;
+    pan.setValue(next);
+  }, [width, height, pan]);
 
   const panResponder = useRef(
     PanResponder.create({
@@ -272,15 +323,22 @@ export function FloatingCalculator() {
       },
       onPanResponderRelease: (_, g) => {
         pan.flattenOffset();
-        const nextX = Math.max(8, Math.min(width - 54, posRef.current.x + g.dx));
-        const nextY = Math.max(60, Math.min(height - 105, posRef.current.y + g.dy));
-        posRef.current = { x: nextX, y: nextY };
+        const { width: curW, height: curH } = dimsRef.current;
+        const next = clampCalculatorPos(
+          posRef.current.x + g.dx,
+          posRef.current.y + g.dy,
+          curW,
+          curH
+        );
+        posRef.current = next;
         Animated.spring(pan, {
-          toValue: { x: nextX, y: nextY },
+          toValue: next,
           useNativeDriver: false,
           friction: 7,
         }).start();
-        if (!movedRef.current) {
+        if (movedRef.current) {
+          hasDraggedRef.current = true;
+        } else {
           setOpen(true);
         }
       },

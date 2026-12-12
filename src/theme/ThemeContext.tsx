@@ -27,6 +27,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const resolvedMode: 'light' | 'dark' =
     mode === 'system' ? (systemScheme === 'dark' ? 'dark' : 'light') : mode;
   const isDark = resolvedMode === 'dark';
+  const colors = isDark ? DARK_COLORS : LIGHT_COLORS;
 
   const themeProgress = useSharedValue(isDark ? 1 : 0);
 
@@ -47,6 +48,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       easing: Easing.inOut(Easing.cubic),
     });
   }, [isDark, reducedMotion, themeProgress]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    document.documentElement.style.backgroundColor = colors.background;
+    document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+    if (document.body) {
+      document.body.style.backgroundColor = colors.background;
+    }
+  }, [colors.background, isDark]);
 
   const setMode = (next: ThemeMode) => {
     setModeState(next);
@@ -71,13 +81,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       mode,
       resolvedMode,
       isDark,
-      colors: isDark ? DARK_COLORS : LIGHT_COLORS,
+      colors,
       reducedMotion,
       themeProgress,
       setMode,
       toggleTheme,
     }),
-    [mode, resolvedMode, isDark, reducedMotion, themeProgress]
+    [mode, resolvedMode, isDark, colors, reducedMotion, themeProgress]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

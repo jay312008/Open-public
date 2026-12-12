@@ -7,12 +7,14 @@ import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { AnimatedPressable } from './AnimatedPressable';
 import { StudentAvatar } from './StudentAvatar';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 
-interface BrandHeaderProps {
+export interface BrandHeaderProps {
   showAvatar?: boolean;
   showSettings?: boolean;
   showBack?: boolean;
   title?: string;
+  maxWidth?: number;
 }
 
 export function BrandHeader({
@@ -20,11 +22,14 @@ export function BrandHeader({
   showSettings = false,
   showBack = false,
   title,
+  maxWidth,
 }: BrandHeaderProps) {
   const { colors, isDark } = useTheme();
   const { profile, notifications } = useApp();
+  const { isDesktop } = useResponsiveLayout();
   const router = useRouter();
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const hideDesktopBrand = isDesktop && !showBack;
 
   const glassBtnStyle = {
     backgroundColor: isDark ? 'rgba(32, 46, 40, 0.78)' : 'rgba(255, 255, 255, 0.86)',
@@ -46,7 +51,13 @@ export function BrandHeader({
   };
 
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        styles.container,
+        isDesktop && styles.desktopContainer,
+        isDesktop && maxWidth ? { maxWidth, alignSelf: 'center', width: '100%' } : null,
+      ]}
+    >
       <View style={styles.leftRow}>
         {showBack ? (
           <AnimatedPressable
@@ -56,7 +67,7 @@ export function BrandHeader({
           >
             <Ionicons name="chevron-back" size={20} color={colors.text} />
           </AnimatedPressable>
-        ) : showAvatar ? (
+        ) : showAvatar && !hideDesktopBrand ? (
           <AnimatedPressable
             onPress={() => router.push('/(tabs)/profile')}
             style={[
@@ -73,7 +84,7 @@ export function BrandHeader({
           <Text style={[styles.titleText, { color: colors.text }]} numberOfLines={1}>
             {title}
           </Text>
-        ) : (
+        ) : !hideDesktopBrand ? (
           <View style={styles.brandRow}>
             <Image
               source={BrandAssets.logo}
@@ -84,7 +95,7 @@ export function BrandHeader({
               learny<Text style={{ color: colors.brandGreen }}>mol.</Text>
             </Text>
           </View>
-        )}
+        ) : null}
       </View>
 
       <View style={styles.rightRow}>
@@ -120,6 +131,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 18,
     paddingVertical: 10,
+  },
+  desktopContainer: {
+    paddingHorizontal: 24,
+    paddingVertical: 12,
   },
   leftRow: {
     flexDirection: 'row',

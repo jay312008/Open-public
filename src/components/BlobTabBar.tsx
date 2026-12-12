@@ -38,7 +38,7 @@ export function subscribeTabRetap(tabName: string, listener: TabRetapListener): 
   };
 }
 
-function emitTabRetap(tabName: string) {
+export function emitTabRetap(tabName: string): void {
   tabRetapListeners.get(tabName)?.forEach((fn) => {
     try {
       fn();

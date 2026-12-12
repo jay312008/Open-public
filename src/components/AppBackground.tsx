@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 import { StyleSheet, View, ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, interpolateColor } from 'react-native-reanimated';
 import Svg, { Path, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { useTheme } from '@/theme/ThemeContext';
 import { DARK_COLORS, LIGHT_COLORS } from '@/theme/tokens';
+
+export const DesktopBackgroundContext = createContext<boolean>(false);
 
 interface AppBackgroundProps {
   children: React.ReactNode;
@@ -11,6 +13,16 @@ interface AppBackgroundProps {
 }
 
 export function AppBackground({ children, style }: AppBackgroundProps) {
+  const isNestedInDesktopShell = useContext(DesktopBackgroundContext);
+
+  if (isNestedInDesktopShell) {
+    return <View style={[styles.root, styles.transparent, style]}>{children}</View>;
+  }
+
+  return <AppBackgroundCanvas style={style}>{children}</AppBackgroundCanvas>;
+}
+
+function AppBackgroundCanvas({ children, style }: AppBackgroundProps) {
   const { themeProgress, isDark } = useTheme();
 
   const containerStyle = useAnimatedStyle(() => ({
@@ -99,6 +111,9 @@ export function AppBackground({ children, style }: AppBackgroundProps) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  transparent: {
+    backgroundColor: 'transparent',
   },
   content: {
     flex: 1,
