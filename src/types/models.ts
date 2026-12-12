@@ -192,10 +192,12 @@ export interface StudyGroup {
   joined: boolean;
   messages: {
     id: string;
+    senderId?: string;
     senderName: string;
     senderAvatar: string;
     text: string;
     createdAt: string;
+    ts?: number;
   }[];
 }
 

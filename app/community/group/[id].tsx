@@ -43,7 +43,8 @@ export default function StudyGroupWorkspaceScreen() {
   const { teachers } = useAITeachers();
 
   const group = groups.find((g) => g.id === id);
-  const [tab, setTab] = useState<GroupTab>('Overview');
+  const [tab, setTab] = useState<GroupTab>('Discussion');
+  const chatScrollRef = React.useRef<any>(null);
 
   // Discussion state
   const [draft, setDraft] = useState('');
@@ -304,19 +305,120 @@ export default function StudyGroupWorkspaceScreen() {
 
         {/* TAB 2: PEER DISCUSSION */}
         {tab === 'Discussion' && (
-          <>
-            <ScrollView contentContainerStyle={styles.scroll}>
-              {group.messages.map((m) => (
-                <View key={m.id} style={[styles.msg, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                  <Text style={{ fontSize: 20 }}>{m.senderAvatar}</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.sender, { color: colors.text }]}>
-                      {m.senderName} · <Text style={{ color: colors.textMuted, fontWeight: '400' }}>{m.createdAt}</Text>
-                    </Text>
-                    <Text style={{ color: colors.textSecondary, fontSize: 13.5, marginTop: 2 }}>{m.text}</Text>
-                  </View>
+          <View style={{ flex: 1 }}>
+            <ScrollView
+              ref={chatScrollRef}
+              contentContainerStyle={{ padding: 14, paddingBottom: 20, gap: 10 }}
+              showsVerticalScrollIndicator={false}
+              onContentSizeChange={() => chatScrollRef.current?.scrollToEnd({ animated: true })}
+            >
+              {group.messages.length === 0 ? (
+                <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, alignItems: 'center', paddingVertical: 28 }]}>
+                  <Ionicons name="chatbubbles-outline" size={28} color={colors.mintDark} />
+                  <Text style={{ color: colors.text, fontSize: 15, fontWeight: '800', marginTop: 8 }}>
+                    Start the study conversation
+                  </Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12.5, textAlign: 'center', marginTop: 4 }}>
+                    Share notes, ask classmates a question, or coordinate a quiz session.
+                  </Text>
                 </View>
-              ))}
+              ) : (
+                group.messages.map((m) => {
+                  const isSystem = m.senderName === 'LearnyMol';
+                  if (isSystem) {
+                    return (
+                      <View
+                        key={m.id}
+                        style={{
+                          alignSelf: 'center',
+                          maxWidth: '90%',
+                          paddingHorizontal: 14,
+                          paddingVertical: 8,
+                          borderRadius: 14,
+                          backgroundColor: colors.surfaceMint,
+                          marginVertical: 4,
+                        }}
+                      >
+                        <Text style={{ color: colors.mintDark, fontSize: 12, fontWeight: '700', textAlign: 'center', lineHeight: 17 }}>
+                          {m.text}
+                        </Text>
+                      </View>
+                    );
+                  }
+                  const isMine = (m.senderId && m.senderId === profile.id) || m.senderName === profile.displayName;
+                  const initials = (m.senderName || 'S')
+                    .split(' ')
+                    .map((w) => w[0])
+                    .join('')
+                    .slice(0, 2)
+                    .toUpperCase();
+
+                  return (
+                    <View
+                      key={m.id}
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: isMine ? 'flex-end' : 'flex-start',
+                        alignItems: 'flex-end',
+                        gap: 8,
+                      }}
+                    >
+                      {!isMine && (
+                        <View
+                          style={{
+                            width: 30,
+                            height: 30,
+                            borderRadius: 15,
+                            backgroundColor: colors.surfacePurpleSoft,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Text style={{ color: colors.purple, fontSize: 11, fontWeight: '900' }}>{initials}</Text>
+                        </View>
+                      )}
+                      <View
+                        style={{
+                          maxWidth: '78%',
+                          paddingHorizontal: 14,
+                          paddingVertical: 10,
+                          borderRadius: 18,
+                          borderBottomRightRadius: isMine ? 4 : 18,
+                          borderBottomLeftRadius: isMine ? 18 : 4,
+                          backgroundColor: isMine ? colors.mintDark : colors.surface,
+                          borderWidth: isMine ? 0 : 1,
+                          borderColor: colors.border,
+                        }}
+                      >
+                        {!isMine && (
+                          <Text style={{ color: colors.mintDark, fontSize: 11.5, fontWeight: '800', marginBottom: 2 }}>
+                            {m.senderName}
+                          </Text>
+                        )}
+                        <Text
+                          style={{
+                            color: isMine ? '#FFFFFF' : colors.text,
+                            fontSize: 14,
+                            lineHeight: 20,
+                          }}
+                        >
+                          {m.text}
+                        </Text>
+                        <Text
+                          style={{
+                            color: isMine ? 'rgba(255,255,255,0.75)' : colors.textMuted,
+                            fontSize: 10,
+                            marginTop: 4,
+                            alignSelf: 'flex-end',
+                          }}
+                        >
+                          {m.createdAt}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })
+              )}
             </ScrollView>
             <View style={[styles.bar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
               <TextInput
@@ -324,7 +426,23 @@ export default function StudyGroupWorkspaceScreen() {
                 onChangeText={setDraft}
                 placeholder="Message classmates..."
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text }]}
+                returnKeyType="send"
+                onSubmitEditing={() => {
+                  if (draft.trim()) {
+                    sendGroupMessage(group.id, draft);
+                    setDraft('');
+                  }
+                }}
+                style={[
+                  styles.input,
+                  {
+                    color: colors.text,
+                    backgroundColor: colors.surfaceMuted,
+                    borderRadius: 20,
+                    paddingHorizontal: 14,
+                    paddingVertical: 9,
+                  },
+                ]}
               />
               <AnimatedPressable
                 onPress={() => {
@@ -338,7 +456,7 @@ export default function StudyGroupWorkspaceScreen() {
                 <Ionicons name="send" size={16} color="#FFFFFF" />
               </AnimatedPressable>
             </View>
-          </>
+          </View>
         )}
 
         {/* TAB 3: GROUP AI TEACHERS (Up to 5 AI Teachers + Dedicated AI Chat) */}

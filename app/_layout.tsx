@@ -12,6 +12,7 @@ import { RouteTransitionSkeleton } from '@/components/SkeletonLoader';
 import { FloatingCalculator } from '@/components/FloatingCalculator';
 import { AppUpdateSheet } from '@/components/AppUpdateSheet';
 import { TourProvider } from '@/tour/TourContext';
+import { CommunityCloudSync } from '@/components/CommunityCloudSync';
 import { ProductTourOverlay } from '@/tour/ProductTourOverlay';
 import { initNotifications, requestNotificationPermissions } from '@/services/notifications/NotificationService';
 import { updateDailyActivity } from '@/services/challenge/OfficialChallengeService';
@@ -144,6 +145,7 @@ function RootNavigator() {
       <FloatingCalculator />
       <AppUpdateSheet />
       <ProductTourOverlay />
+      <CommunityCloudSync />
     </View>
   );
 }

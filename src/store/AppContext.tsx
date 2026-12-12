@@ -266,6 +266,7 @@ interface AppContextValue {
 
   // Community & Social
   createPost: (content: string, subjectTag?: string, imageUri?: string, groupId?: string) => void;
+  mergeCloudCommunity: (snap: { posts: CommunityPost[]; groups: StudyGroup[]; following: string[] }, pendingLocalOnly?: { postIds: Set<string>; groupIds: Set<string> }) => void;
   toggleLikePost: (postId: string) => void;
   toggleBookmarkPost: (postId: string) => void;
   addCommentToPost: (postId: string, content: string) => void;
@@ -1011,7 +1012,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!clean) return;
       updateState((prev) => {
         const post: CommunityPost = {
-          id: `post-${Date.now()}`,
+          id: `post-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           authorId: prev.profile.id,
           authorName: prev.profile.displayName,
           authorUsername: prev.profile.username,
@@ -1030,6 +1031,60 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
     },
     [updateState]
+  );
+
+  const mergeCloudCommunity = useCallback(
+    (
+      snap: { posts: CommunityPost[]; groups: StudyGroup[]; following: string[] },
+      pending?: { postIds: Set<string>; groupIds: Set<string> }
+    ) => {
+      setState((prev) => {
+        const cloudPostIds = new Set(snap.posts.map((p) => p.id));
+        const localKeep = prev.posts.filter(
+          (p) => !cloudPostIds.has(p.id) && (p.authorId === prev.profile.id || !p.id.startsWith('post-'))
+        );
+        // Keep my bookmarks (local-only) when merging.
+        const bm = new Map(prev.posts.map((p) => [p.id, p.bookmarks]));
+        const mergedPosts = [
+          ...snap.posts.map((p) => ({ ...p, bookmarks: bm.get(p.id) ?? [] })),
+          ...localKeep,
+        ];
+        const cloudGroupIds = new Set(snap.groups.map((g) => g.id));
+        const localGroups = prev.groups.filter((g) => !cloudGroupIds.has(g.id));
+        const prevById = new Map(prev.groups.map((g) => [g.id, g]));
+        const mergedGroups = [
+          ...snap.groups.map((g) => {
+            const old = prevById.get(g.id);
+            // Keep optimistic local messages that haven't reached the cloud yet.
+            const cloudMsgIds = new Set(g.messages.map((m) => m.id));
+            const pendingMsgs = (old?.messages ?? []).filter((m) => !cloudMsgIds.has(m.id) && m.senderId === prev.profile.id);
+            return {
+              ...g,
+              joined: g.joined || Boolean(old?.joined && pending?.groupIds.has(g.id)),
+              messages: [...g.messages, ...pendingMsgs],
+            };
+          }),
+          ...localGroups,
+        ];
+        const following = Array.from(new Set([...prev.profile.following, ...snap.following]));
+        const next = {
+          ...prev,
+          posts: mergedPosts,
+          groups: mergedGroups,
+          profile: following.length === prev.profile.following.length ? prev.profile : { ...prev.profile, following },
+        };
+        if (
+          JSON.stringify(next.posts) === JSON.stringify(prev.posts) &&
+          JSON.stringify(next.groups) === JSON.stringify(prev.groups) &&
+          next.profile === prev.profile
+        ) {
+          return prev; // nothing changed: avoid a sync feedback loop
+        }
+        persist(next);
+        return next;
+      });
+    },
+    [persist]
   );
 
   const toggleLikePost = useCallback(
@@ -1084,7 +1139,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 comments: [
                   ...p.comments,
                   {
-                    id: `c-${Date.now()}`,
+                    id: `c-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
                     authorId: prev.profile.id,
                     authorName: prev.profile.displayName,
                     authorUsername: prev.profile.username,
@@ -1159,7 +1214,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 messages: [
                   ...g.messages,
                   {
-                    id: `gm-${Date.now()}`,
+                    id: `gm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                    senderId: prev.profile.id,
+                    ts: Date.now(),
                     senderName: prev.profile.displayName,
                     senderAvatar: prev.profile.avatarEmoji,
                     text: clean,
@@ -1279,6 +1336,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       toggleDailyTask,
       recordQuizCompletion,
       createPost,
+      mergeCloudCommunity,
       toggleLikePost,
       toggleBookmarkPost,
       addCommentToPost,
@@ -1313,6 +1371,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       toggleDailyTask,
       recordQuizCompletion,
       createPost,
+      mergeCloudCommunity,
       toggleLikePost,
       toggleBookmarkPost,
       addCommentToPost,
