@@ -40,7 +40,7 @@ export default function TeacherSettingsScreen() {
     naturalStudioVoice: Boolean(teacherConfig.naturalStudioVoice),
     qwenRealtimeEnabled: Boolean(teacherConfig.qwenRealtimeEnabled),
     qwenRealtimeVoice: teacherConfig.qwenRealtimeVoice || 'Cherry',
-    inworldVoiceEnabled: Boolean(teacherConfig.inworldVoiceEnabled),
+    inworldVoiceEnabled: teacherConfig.inworldVoiceEnabled !== false,
     inworldVoiceId: teacherConfig.inworldVoiceId || 'Sarah',
     voicePitch: teacherConfig.voicePitch ?? 1.0,
     acknowledgedWarnings:

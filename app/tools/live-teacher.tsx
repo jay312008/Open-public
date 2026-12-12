@@ -537,7 +537,7 @@ export default function LiveTeacherScreen() {
       rate: Math.min(1.5, Math.max(0.6, (personality.defaultRate + voice.rateOffset) * activeSpeed)),
       deviceVoiceIdentifier: teacherConfig.deviceVoiceIdentifier,
       naturalStudioVoice: Boolean(teacherConfig.naturalStudioVoice),
-      inworldVoiceEnabled: Boolean(teacherConfig.inworldVoiceEnabled),
+      inworldVoiceEnabled: teacherConfig.inworldVoiceEnabled !== false,
       inworldVoiceId: teacherConfig.inworldVoiceId || 'Sarah',
       onStart: () => {
         setIsSpeaking(true);
@@ -1347,7 +1347,7 @@ export default function LiveTeacherScreen() {
 
   if (!hydrated) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: isDark ? '#14171F' : '#FBE4E1' }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: isDark ? colors.background : '#FBE4E1' }}>
         <LiveBoardSkeleton />
       </SafeAreaView>
     );
@@ -1361,7 +1361,7 @@ export default function LiveTeacherScreen() {
       : topic;
   const progressPct = steps.length > 0 ? Math.min(100, Math.round((displayStepNum / totalSteps) * 100)) : 0;
 
-  const pageBg = isDark ? '#14171F' : '#FBE4E1';
+  const pageBg = isDark ? colors.background : '#FBE4E1';
   const boardBg = isDark ? '#1B202C' : '#FFFBF5';
   const boardBorder = isDark ? '#2E3648' : '#EFE1D6';
 
@@ -1371,7 +1371,7 @@ export default function LiveTeacherScreen() {
         style={[
           styles.speechBubble,
           {
-            backgroundColor: isDark ? '#252B3B' : '#FFFFFF',
+            backgroundColor: isDark ? colors.surface : '#FFFFFF',
             borderColor: isDark ? '#3B4256' : '#F1D9D5',
           },
         ]}
@@ -1700,7 +1700,7 @@ export default function LiveTeacherScreen() {
               borderRadius: 16,
               borderWidth: 1,
               borderColor: colors.border,
-              backgroundColor: isDark ? '#252B3B' : '#FFFFFF',
+              backgroundColor: isDark ? colors.surface : '#FFFFFF',
               padding: 10,
               gap: 6,
             }}
@@ -1931,6 +1931,29 @@ export default function LiveTeacherScreen() {
         onCommitStroke={freehand.pushStroke}
         onEraseAt={freehand.eraseNear}
       />
+      {drawMode && (
+        <AnimatedPressable
+          onPress={() => setDrawMode(false)}
+          accessibilityLabel="Exit drawing mode"
+          style={{
+            position: 'absolute',
+            top: 12,
+            right: 12,
+            zIndex: 100,
+            elevation: 12,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            paddingHorizontal: 14,
+            paddingVertical: 9,
+            borderRadius: 999,
+            backgroundColor: colors.coral,
+          }}
+        >
+          <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+          <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>Done drawing</Text>
+        </AnimatedPressable>
+      )}
 
       {/* Bottom-Right Board Tools: Calculator + Practice Workspace (never overflows board edge) */}
       <View
@@ -1949,7 +1972,7 @@ export default function LiveTeacherScreen() {
             width: 40,
             height: 40,
             borderRadius: 20,
-            backgroundColor: isDark ? '#252B3B' : '#1E293B',
+            backgroundColor: isDark ? colors.surface : '#1E293B',
             borderWidth: 2,
             borderColor: colors.coral,
             alignItems: 'center',
@@ -2011,7 +2034,7 @@ export default function LiveTeacherScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <AnimatedPressable
                 onPress={handleExitLiveTeacher}
-                style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
+                style={[styles.circleBtn, { backgroundColor: isDark ? colors.surface : '#FFFFFF' }]}
                 accessibilityLabel="Go back"
               >
                 <Ionicons name="chevron-back" size={19} color={colors.text} />
@@ -2069,7 +2092,7 @@ export default function LiveTeacherScreen() {
                 onPress={toggleTiltMode}
                 style={[
                   styles.circleBtn,
-                  { backgroundColor: isDark ? '#252B3B' : '#FFFFFF', marginLeft: 4 },
+                  { backgroundColor: isDark ? colors.surface : '#FFFFFF', marginLeft: 4 },
                 ]}
                 accessibilityLabel="Exit Landscape Tilt Mode"
               >
@@ -2077,7 +2100,7 @@ export default function LiveTeacherScreen() {
               </AnimatedPressable>
               <AnimatedPressable
                 onPress={() => setPersonaPickerOpen(true)}
-                style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
+                style={[styles.circleBtn, { backgroundColor: isDark ? colors.surface : '#FFFFFF' }]}
                 accessibilityLabel="Teacher Settings & Persona"
               >
                 <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
@@ -2089,7 +2112,7 @@ export default function LiveTeacherScreen() {
             <View style={styles.header}>
               <AnimatedPressable
                 onPress={handleExitLiveTeacher}
-                style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
+                style={[styles.circleBtn, { backgroundColor: isDark ? colors.surface : '#FFFFFF' }]}
                 accessibilityLabel="Go back"
               >
                 <Ionicons name="chevron-back" size={20} color={colors.text} />
@@ -2110,7 +2133,7 @@ export default function LiveTeacherScreen() {
                   onPress={toggleTiltMode}
                   style={[
                     styles.circleBtn,
-                    { backgroundColor: tiltMode ? colors.coral : isDark ? '#252B3B' : '#FFFFFF' },
+                    { backgroundColor: tiltMode ? colors.coral : isDark ? colors.surface : '#FFFFFF' },
                   ]}
                   accessibilityLabel="Toggle Full-Screen Tilt / Landscape Mode"
                 >
@@ -2122,7 +2145,7 @@ export default function LiveTeacherScreen() {
                 </AnimatedPressable>
                 <AnimatedPressable
                   onPress={() => setPersonaPickerOpen(true)}
-                  style={[styles.circleBtn, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}
+                  style={[styles.circleBtn, { backgroundColor: isDark ? colors.surface : '#FFFFFF' }]}
                   accessibilityLabel="Switch AI Teacher Persona"
                 >
                   <Ionicons name="settings-outline" size={18} color={colors.text} />
@@ -2321,7 +2344,7 @@ export default function LiveTeacherScreen() {
                   width: 44,
                   height: 44,
                   borderRadius: 22,
-                  backgroundColor: handsFree ? colors.coral : isDark ? '#252B3B' : '#FFFFFF',
+                  backgroundColor: handsFree ? colors.coral : isDark ? colors.surface : '#FFFFFF',
                   alignItems: 'center',
                   justifyContent: 'center',
                   elevation: 3,
@@ -2341,7 +2364,7 @@ export default function LiveTeacherScreen() {
                   width: 44,
                   height: 44,
                   borderRadius: 22,
-                  backgroundColor: landscapeAskOpen ? colors.purple : isDark ? '#252B3B' : '#FFFFFF',
+                  backgroundColor: landscapeAskOpen ? colors.purple : isDark ? colors.surface : '#FFFFFF',
                   alignItems: 'center',
                   justifyContent: 'center',
                   elevation: 3,
@@ -2385,14 +2408,14 @@ export default function LiveTeacherScreen() {
                 onPress={toggleHandsFree}
                 style={[
                   styles.handsFreeBtn,
-                  { backgroundColor: handsFree ? colors.coral : isDark ? '#252B3B' : '#FFFFFF' },
+                  { backgroundColor: handsFree ? colors.coral : isDark ? colors.surface : '#FFFFFF' },
                 ]}
                 accessibilityLabel="Toggle hands-free voice interruption"
               >
                 <Ionicons name={handsFree ? 'ear' : 'ear-outline'} size={17} color={handsFree ? '#FFFFFF' : '#8E4A55'} />
               </AnimatedPressable>
 
-              <View style={[styles.inputPill, { backgroundColor: isDark ? '#252B3B' : '#FFFFFF' }]}>
+              <View style={[styles.inputPill, { backgroundColor: isDark ? colors.surface : '#FFFFFF' }]}>
                 <TextInput
                   value={liveInput}
                   onChangeText={setLiveInput}
