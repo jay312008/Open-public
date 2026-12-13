@@ -9,8 +9,10 @@ import {
   MascotState,
   mountMollyCanvas,
 } from './mollyCanvasEngine';
+import { mountLeoCanvas } from './leoCanvasEngine';
 
 export interface MollyCanvasMascotProps {
+  character?: 'molly' | 'leo';
   size?: number;
   initialState?: MascotState;
   state?: MascotState;
@@ -20,11 +22,12 @@ export interface MollyCanvasMascotProps {
 }
 
 /**
- * Cross-platform Pure Canvas 2D Animated Molly Mascot (Universal Visual Studio integration).
+ * Cross-platform Pure Canvas 2D Animated Companion Mascot (Universal Visual Studio integration).
  * - Web: native HTML5 <canvas> with 60fps requestAnimationFrame, 2nd-order spring physics, & window cursor eye tracking.
- * - Android / iOS: transparent WebView running the exact same pure Canvas 2D engine with touch eye tracking.
+ * - Android / iOS: transparent WebView Canvas running the exact same pure Canvas 2D engine with touch eye tracking.
  */
 export function MollyCanvasMascot({
+  character = 'molly',
   size = 128,
   initialState = 'wave',
   state: controlledState,
@@ -47,7 +50,10 @@ export function MollyCanvasMascot({
     if (Platform.OS !== 'web') return;
     const el = canvasRef.current as HTMLCanvasElement | null;
     if (!el) return;
-    const ctrl = mountMollyCanvas(el, activeState);
+    const ctrl =
+      character === 'leo'
+        ? mountLeoCanvas(el, activeState)
+        : mountMollyCanvas(el, activeState);
     controllerRef.current = ctrl;
 
     const handleMove = (e: PointerEvent) => {
@@ -64,7 +70,7 @@ export function MollyCanvasMascot({
       controllerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [character]);
 
   // Sync state changes to Web canvas or Native WebView
   useEffect(() => {
@@ -92,7 +98,7 @@ export function MollyCanvasMascot({
     <View style={{ alignItems: 'center' }}>
       <Pressable
         onPress={cycleNextState}
-        accessibilityLabel={`Animated Molly mascot (${activeState}). Tap to change animation.`}
+        accessibilityLabel={`Animated ${character} mascot (${activeState}). Tap to change animation.`}
         style={{ width: size, height: size }}
       >
         {Platform.OS === 'web' ? (
