@@ -434,12 +434,16 @@ async function speakWithInworld(
       });
       if (timeoutId) clearTimeout(timeoutId);
       if (!res.ok || token !== activeSpeechToken) {
-        if (token === activeSpeechToken) opts.onError?.();
+        if (token === activeSpeechToken) {
+          speakTextEngine(clean, { ...opts, inworldVoiceEnabled: false, naturalStudioVoice: false });
+        }
         return;
       }
       const data = (await res.json()) as { audioDataUrl?: string };
       if (!data.audioDataUrl) {
-        if (token === activeSpeechToken) opts.onError?.();
+        if (token === activeSpeechToken) {
+          speakTextEngine(clean, { ...opts, inworldVoiceEnabled: false, naturalStudioVoice: false });
+        }
         return;
       }
       audioPayload = { audioUrl: data.audioDataUrl, audioDataUrl: data.audioDataUrl };

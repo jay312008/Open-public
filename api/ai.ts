@@ -496,6 +496,59 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       });
       if (!ttsRes.ok) {
         const errText = await ttsRes.text();
+        // Automatic Natural Studio Voice fallback via AtlasCloud (xai/tts-v1) when Inworld has no credits (402) or fails
+        const atlasKey = getAtlasApiKey();
+        if (atlasKey) {
+          try {
+            const ttsModel = process.env.ATLAS_CLOUD_TTS_MODEL || DEFAULT_ATLAS_TTS_MODEL;
+            const genRes = await fetch(ATLAS_AUDIO_GEN_URL, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'User-Agent': 'Learnly-Gateway/1.0',
+                Authorization: `Bearer ${atlasKey}`,
+              },
+              body: JSON.stringify({ model: ttsModel, text, voice: 'ara', language: 'en' }),
+            });
+            if (genRes.ok) {
+              const genData = (await genRes.json()) as {
+                data?: { id?: string; outputs?: string[]; urls?: { get?: string } };
+                outputs?: string[];
+                audio_url?: string;
+              };
+              let audioUrl = genData.audio_url || genData.outputs?.[0] || genData.data?.outputs?.[0] || '';
+              if (!audioUrl) {
+                const pollUrl =
+                  genData.data?.urls?.get ||
+                  (genData.data?.id ? `https://api.atlascloud.ai/api/v1/model/prediction/${genData.data.id}` : '');
+                if (pollUrl) {
+                  for (let i = 0; i < 12; i++) {
+                    await new Promise((r) => setTimeout(r, 500));
+                    const pollRes = await fetch(pollUrl, {
+                      headers: { 'User-Agent': 'Learnly-Gateway/1.0', Authorization: `Bearer ${atlasKey}` },
+                    });
+                    if (!pollRes.ok) continue;
+                    const pj = (await pollRes.json()) as { data?: { outputs?: string[]; status?: string }; outputs?: string[] };
+                    audioUrl = pj.outputs?.[0] || pj.data?.outputs?.[0] || '';
+                    if (audioUrl) break;
+                    if (pj.data?.status === 'failed') break;
+                  }
+                }
+              }
+              if (audioUrl) {
+                res.status(200).json({
+                  audioDataUrl: audioUrl,
+                  voiceId: 'ara',
+                  provider: `${ttsModel} (fallback)`,
+                  fallbackFrom: `inworld-${ttsRes.status}`,
+                });
+                return;
+              }
+            }
+          } catch {
+            // Fall through to error response so client can fall back to Device TTS
+          }
+        }
         res.status(ttsRes.status).json({ error: `Inworld TTS error (${ttsRes.status}): ${errText.slice(0, 220)}` });
         return;
       }
