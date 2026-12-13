@@ -167,8 +167,8 @@ export default function PracticalLabScreen() {
     [guide]
   );
 
-  const generateCustomSimulation = async (targetGuide: PracticalGuide) => {
-    if (!requireCoins(consumeCredits, 2, 'Practical Lab Interactive Simulation', 'analyzer', router)) return;
+  const generateCustomSimulation = async (targetGuide: PracticalGuide, manual = false) => {
+    if (manual && !requireCoins(consumeCredits, 2, 'Practical Lab Interactive Simulation', 'analyzer', router)) return;
     setGeneratingSim(true);
     setSimFallbackNote(null);
     setGeneratedSimWidget(null);
@@ -292,11 +292,28 @@ export default function PracticalLabScreen() {
         }
       }
       const errMsg = !res.ok ? `Server returned ${res.status}` : 'Could not parse experiment guide';
-      Alert.alert('Analysis Unavailable', `${errMsg}. Showing the offline workspace instead.`);
+      Alert.alert('Analysis Unavailable', `${errMsg}. Tap Analyze again to retry.`);
       setGuide({
-        ...DEFAULT_PENDULUM_GUIDE,
-        experimentTitle: q || 'Uploaded Practical Experiment',
+        experimentTitle: q || `${sub} Practical Experiment`,
         subject: sub,
+        objective: `Investigate ${q || 'this practical experiment'} step by step and record accurate readings.`,
+        apparatus: [
+          { name: `${sub} Lab Apparatus`, purpose: 'Tap Analyze again when online to load the full AI apparatus list.' },
+        ],
+        procedure: [
+          `Set up the apparatus for ${q || 'your experiment'} cleanly and check zero-errors before taking readings.`,
+          'Vary the independent variable systematically and record at least 5 repeated measurements.',
+          'Enter your readings in the Data & Graph tab to plot the curve and compute the gradient.',
+        ],
+        tableSpec: {
+          mode: 'generic_y_vs_x',
+          xLabel: 'Independent Variable (x)',
+          yRawLabel: 'Measured Reading (y)',
+          yPlotLabel: 'Plotted Variable (y)',
+        },
+        precautions: ['Avoid parallax error by reading scales at eye level.', 'Repeat each reading and take the average.'],
+        sourcesOfError: ['Instrument zero error or human reaction/reading uncertainty.'],
+        guidedQuestions: [],
       });
     } catch {
       Alert.alert('Offline Mode', 'Loaded deterministic Practical Lab workspace. Connect online for AI manual OCR.');
@@ -521,7 +538,7 @@ export default function PracticalLabScreen() {
                     {simFallbackNote || 'Generate a custom interactive simulation for this practical experiment.'}
                   </Text>
                   <AnimatedPressable
-                    onPress={() => generateCustomSimulation(guide)}
+                    onPress={() => generateCustomSimulation(guide, true)}
                     style={[styles.revealBtn, { backgroundColor: colors.purple }]}
                   >
                     <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>

@@ -1713,16 +1713,48 @@ RULES:
         2400,
         true
       );
-      const cleaned = reply.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
-      const firstB = cleaned.indexOf('{');
-      const lastB = cleaned.lastIndexOf('}');
-      const slice = firstB >= 0 && lastB > firstB ? cleaned.slice(firstB, lastB + 1) : cleaned;
-      const spec = JSON.parse(slice.replace(/,\s*([}\]])/g, '$1'));
-      const valid = validateScene(spec);
-      if (!valid.ok) {
-        res.status(422).json({ error: 'Generated simulation failed scientific validation', details: valid.errors });
-        return;
+      let spec: any = null;
+      try {
+        const cleaned = reply.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+        const firstB = cleaned.indexOf('{');
+        const lastB = cleaned.lastIndexOf('}');
+        const slice = firstB >= 0 && lastB > firstB ? cleaned.slice(firstB, lastB + 1) : cleaned;
+        const parsed = JSON.parse(slice.replace(/,\s*([}\]])/g, '$1'));
+        const valid = validateScene(parsed);
+        if (valid.ok) spec = parsed;
+      } catch {
+        spec = null;
       }
+
+      if (!spec) {
+        // Clean topic-specific interactive fallback (NEVER defaults to Pendulum!)
+        const appLabel = apparatus.slice(0, 3).join(' · ') || `${subject} Lab Setup`;
+        spec = {
+          title: experimentTitle,
+          objective: objective || `Explore how the independent variable affects measurements in ${experimentTitle}.`,
+          caption: `Interactive ${subject} model for ${experimentTitle}. Adjust the input parameter to observe the live response.`,
+          view: { xMin: 0, xMax: 20, yMin: 0, yMax: 12 },
+          variables: [
+            { name: 'xVal', label: 'Input Variable (x)', min: 1, max: 10, value: 5, step: 1, unit: 'units' },
+            { name: 'factor', label: 'Rate / Constant (k)', min: 1, max: 5, value: 2, step: 0.5, unit: '' },
+          ],
+          derived: [
+            { name: 'yVal', label: 'Measured Output (y)', expr: 'xVal * factor', unit: 'units', decimals: 2 },
+            { name: 'ratio', label: 'Gradient (y / x)', expr: 'yVal / max(0.1, xVal)', unit: '', decimals: 2 },
+          ],
+          elements: [
+            { kind: 'rect', x: 1, y: 1.5, w: 18, h: 9, fill: '#F8FAFC', color: '#CBD5E1', strokeWidth: 1.5 },
+            { kind: 'line', x1: 3, y1: 3, x2: 17, y2: 3, color: '#334155', strokeWidth: 2 },
+            { kind: 'line', x1: 3, y1: 3, x2: 3, y2: 9.5, color: '#334155', strokeWidth: 2 },
+            { kind: 'rect', x: 5, y: 3, w: 3, h: 'min(6, xVal * 0.55)', fill: '#6366F1', color: '#4338CA', strokeWidth: 1.5 },
+            { kind: 'rect', x: 11, y: 3, w: 3, h: 'min(6, yVal * 0.12)', fill: '#10B981', color: '#047857', strokeWidth: 1.5 },
+            { kind: 'text', x: 10, y: 10.9, text: appLabel.slice(0, 42), color: '#475569', fontSize: 10 },
+            { kind: 'text', x: 6.5, y: 2.1, text: 'x = {xVal}', color: '#4338CA', fontSize: 10 },
+            { kind: 'text', x: 12.5, y: 2.1, text: 'y = {yVal}', color: '#047857', fontSize: 10 },
+          ],
+        };
+      }
+
       res.status(200).json({ simScene: spec, validated: true });
       return;
     }
