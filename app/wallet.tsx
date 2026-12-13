@@ -68,7 +68,7 @@ export default function CreditWalletScreen() {
       }
 
       if (data.mode === 'sandbox') {
-        applyPurchase(coins, `${label} (Preview Mode)`, planTier);
+        applyPurchase(coins, `${label} (Preview Mode)`, planTier, data.transId);
         setStatusBanner(`+${coins} Learnly Coins added (${label} — Sandbox Preview). Add Fapshi keys in Vercel to collect live MTN MoMo & Orange Money.`);
         return;
       }
@@ -96,7 +96,8 @@ export default function CreditWalletScreen() {
         applyPurchase(
           pendingCheckout.coins,
           `${pendingCheckout.label} (Mobile Money)`,
-          pendingCheckout.planTier ?? undefined
+          pendingCheckout.planTier ?? undefined,
+          pendingCheckout.transId
         );
         setStatusBanner(`Payment confirmed! +${pendingCheckout.coins} Learnly Coins added to your wallet.`);
         setPendingCheckout(null);

@@ -248,7 +248,7 @@ interface AppContextValue {
   ) => boolean;
   grantTestCredits: (amount: number, reason?: string) => void;
   claimDailyCoins: () => { ok: boolean; message: string };
-  applyPurchase: (coins: number, reason: string, newTier?: 'free' | 'scholar' | 'pro' | 'group_pass') => void;
+  applyPurchase: (coins: number, reason: string, newTier?: 'free' | 'scholar' | 'pro' | 'group_pass', txId?: string) => void;
   updateLearningMemory: (patch: Partial<LearningMemorySettings>) => void;
   logStudyActivity: (entry: string) => void;
 
@@ -532,6 +532,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
+  // Sync authoritative Cloud Coin Wallet from Supabase on load & auth state changes
+  useEffect(() => {
+    if (!hydrated) return;
+    let active = true;
+    const syncWallet = async () => {
+      const snap = await fetchCloudWallet();
+      if (!active || !snap) return;
+      creditsRef.current = snap.balance;
+      updateState((prev) => ({
+        ...prev,
+        profile: {
+          ...prev.profile,
+          credits: snap.balance,
+          planTier: snap.planTier,
+          lastDailyCoinClaimDate: snap.lastDailyClaimDate ?? prev.profile.lastDailyCoinClaimDate,
+        },
+        creditTransactions: snap.transactions.length > 0 ? snap.transactions : prev.creditTransactions,
+      }));
+    };
+    syncWallet();
+    const sub = supabase?.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        syncWallet();
+      }
+    });
+    return () => {
+      active = false;
+      sub?.data?.subscription?.unsubscribe();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
+
   const consumeCredits = useCallback(
     (
       amount: number,
@@ -555,6 +587,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           profile: { ...prev.profile, credits: prev.profile.credits - amount },
           creditTransactions: [tx, ...(prev.creditTransactions ?? [])].slice(0, 60),
         };
+      });
+      // Mirror deduction to Supabase authoritative wallet (reconciles if server balance differs)
+      spendCloudCoins(amount, reason, category).then((res) => {
+        if (res && typeof res.balance === 'number') {
+          creditsRef.current = res.balance;
+          updateState((prev) =>
+            prev.profile.credits === res.balance
+              ? prev
+              : { ...prev, profile: { ...prev.profile, credits: res.balance! } }
+          );
+        }
       });
       return true;
     },
@@ -590,15 +633,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         creditTransactions: [tx, ...(prev.creditTransactions ?? [])].slice(0, 60),
       };
     });
+    claimCloudDailyCoins().then((res) => {
+      if (res && typeof res.balance === 'number') {
+        creditsRef.current = res.balance;
+        updateState((prev) => ({
+          ...prev,
+          profile: {
+            ...prev.profile,
+            credits: res.balance!,
+            lastDailyCoinClaimDate: res.lastDailyClaimDate ?? prev.profile.lastDailyCoinClaimDate,
+          },
+        }));
+      }
+    });
     return { ok: true, message: `+${bonus} Learnly Coins added to your wallet!` };
   }, [state.profile.lastDailyCoinClaimDate, state.profile.planTier, updateState]);
 
   const applyPurchase = useCallback(
-    (coins: number, reason: string, newTier?: 'free' | 'scholar' | 'pro' | 'group_pass') => {
+    (coins: number, reason: string, newTier?: 'free' | 'scholar' | 'pro' | 'group_pass', txId?: string) => {
       creditsRef.current += coins;
       updateState((prev) => {
         const tx: CreditTransactionItem = {
-          id: `ct-pay-${Date.now()}`,
+          id: txId || `ct-pay-${Date.now()}`,
           delta: coins,
           reason,
           category: 'test-topup',
@@ -613,6 +669,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           },
           creditTransactions: [tx, ...(prev.creditTransactions ?? [])].slice(0, 60),
         };
+      });
+      creditCloudPurchase(coins, reason, newTier, txId).then((res) => {
+        if (res && typeof res.balance === 'number') {
+          creditsRef.current = res.balance;
+          updateState((prev) => ({
+            ...prev,
+            profile: {
+              ...prev.profile,
+              credits: res.balance!,
+              planTier: res.planTier ?? prev.profile.planTier,
+            },
+          }));
+        }
       });
     },
     [updateState]
