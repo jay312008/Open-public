@@ -459,11 +459,17 @@ export default function JourneyScreen() {
                 </Text>
                 {subjects.map((sub) => {
                   const subLevels = levels.filter((l) => l.subjectId === sub.id);
-                  const subTotal = subLevels.reduce((a, l) => a + l.lessons.length, 0);
-                  const subDone = subLevels.reduce(
+                  const levelTotal = subLevels.reduce((a, l) => a + l.lessons.length, 0);
+                  const levelDone = subLevels.reduce(
                     (a, l) => a + l.lessons.filter((x) => x.completed).length,
                     0
                   );
+                  const topicTotal = sub.topics?.length ?? 0;
+                  const topicDone = (sub.topics ?? []).filter((t) =>
+                    completedLessonIds.includes(t.id)
+                  ).length;
+                  const subTotal = levelTotal > 0 ? levelTotal : topicTotal;
+                  const subDone = levelTotal > 0 ? levelDone : topicDone;
                   const pct = subTotal > 0 ? Math.round((subDone / subTotal) * 100) : 0;
                   return (
                     <View
@@ -473,10 +479,18 @@ export default function JourneyScreen() {
                         { backgroundColor: colors.surface, borderColor: colors.border, gap: 8 },
                       ]}
                     >
-                      <View style={styles.rowBetween}>
-                        <Text style={[styles.cardTitle, { color: colors.text }]}>{sub.name}</Text>
-                        <Text style={[styles.cardSub, { color: colors.textSecondary }]}>
-                          {subDone}/{subTotal} lessons ({pct}%)
+                      <View style={[styles.rowBetween, { gap: 10 }]}>
+                        <Text
+                          style={[styles.cardTitle, { color: colors.text, flex: 1 }]}
+                          numberOfLines={2}
+                        >
+                          {sub.name}
+                        </Text>
+                        <Text
+                          style={[styles.cardSub, { color: colors.textSecondary, flexShrink: 0 }]}
+                          numberOfLines={1}
+                        >
+                          {subDone}/{subTotal} {levelTotal > 0 ? 'lessons' : 'topics'} ({pct}%)
                         </Text>
                       </View>
                       <View style={[styles.barTrack, { backgroundColor: colors.surfaceMuted }]}>

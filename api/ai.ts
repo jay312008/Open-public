@@ -2004,7 +2004,7 @@ Return ONLY raw valid JSON:
       const q = pool[variant % pool.length];
 
       const ytUrl =
-        `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true` +
+        `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoDuration=medium` +
         `&safeSearch=strict&relevanceLanguage=en&maxResults=12&q=${encodeURIComponent(q)}` +
         (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '') +
         `&key=${encodeURIComponent(ytKey)}`;
@@ -2025,6 +2025,7 @@ Return ONLY raw valid JSON:
           id?: { videoId?: string };
           snippet?: {
             title?: string;
+            description?: string;
             channelTitle?: string;
             thumbnails?: { high?: { url?: string }; medium?: { url?: string } };
           };
@@ -2039,10 +2040,23 @@ Return ONLY raw valid JSON:
           .replace(/&lt;/g, '<')
           .replace(/&gt;/g, '>');
 
-      const videos = (ytJson.items ?? [])
+      const topicWords = topic
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 4 && !['with', 'from', 'that', 'this', 'into'].includes(w));
+
+      const scored = (ytJson.items ?? [])
         .filter((it) => Boolean(it?.id?.videoId) && !excludeIds.has(String(it?.id?.videoId)))
-        .slice(0, 4)
         .map((it) => {
+          const hay = `${it.snippet?.title ?? ''} ${it.snippet?.description ?? ''}`.toLowerCase();
+          const score = topicWords.reduce((acc, w) => acc + (hay.includes(w) ? 1 : 0), 0);
+          return { it, score };
+        })
+        .sort((a, b) => b.score - a.score);
+
+      const videos = scored
+        .slice(0, 4)
+        .map(({ it }) => {
           const vid = it.id!.videoId!;
           return {
             videoId: vid,
