@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -71,9 +71,45 @@ export default function AuthScreen() {
   };
 
   useEffect(() => {
-    getCurrentAuthUser().then((u) => {
-      if (u) setAuthUser(u);
-    });
+    const handleWebCallback = async () => {
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && supabase) {
+        try {
+          const url = new URL(window.location.href);
+          const hashParams = new URLSearchParams(url.hash.replace(/^#/, ''));
+          const errDesc =
+            url.searchParams.get('error_description') ||
+            hashParams.get('error_description') ||
+            url.searchParams.get('error') ||
+            hashParams.get('error');
+          if (errDesc) {
+            setStatusMsg({ text: decodeURIComponent(errDesc.replace(/\+/g, ' ')), type: 'err' });
+            window.history.replaceState({}, document.title, url.pathname);
+            return;
+          }
+          const code = url.searchParams.get('code');
+          const accessToken = hashParams.get('access_token');
+          const refreshToken = hashParams.get('refresh_token');
+          if (code) {
+            const { error } = await supabase.auth.exchangeCodeForSession(code);
+            if (error) setStatusMsg({ text: error.message, type: 'err' });
+            window.history.replaceState({}, document.title, url.pathname);
+          } else if (accessToken && refreshToken) {
+            const { error } = await supabase.auth.setSession({
+              access_token: accessToken,
+              refresh_token: refreshToken,
+            });
+            if (error) setStatusMsg({ text: error.message, type: 'err' });
+            window.history.replaceState({}, document.title, url.pathname);
+          }
+        } catch {
+          // non-fatal
+        }
+      }
+      const u = await getCurrentAuthUser();
+      if (u) await hydrateAfterSignIn(u);
+    };
+
+    handleWebCallback();
     if (!supabase) return;
     const { data: sub } = supabase.auth.onAuthStateChange(async (_event, sess) => {
       if (sess?.user) {
