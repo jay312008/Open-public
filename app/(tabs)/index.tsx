@@ -223,12 +223,14 @@ export default function HomeScreen() {
             const pct = Math.max(8, Math.min(100, journeyPercent || (profile.xp % 100)));
             return (
               <View style={{ gap: 8 }}>
-                <View
+                <LinearGradient
+                  colors={isDark ? ['#24352D', '#1B2822'] : ['#8B7BF5', '#6E5CE6']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
                   style={[
                     styles.dualPill,
                     {
-                      backgroundColor: isDark ? 'rgba(22, 34, 28, 0.92)' : 'rgba(255, 255, 255, 0.96)',
-                      borderColor: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.06)',
+                      borderColor: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.28)',
                       shadowColor: colors.shadowColor,
                     },
                   ]}
@@ -249,17 +251,27 @@ export default function HomeScreen() {
                           width: 34,
                           height: 34,
                           borderRadius: 11,
-                          backgroundColor: isDark ? 'rgba(74, 222, 128, 0.14)' : colors.surfaceMint,
+                          backgroundColor: isDark ? 'rgba(99, 212, 103, 0.16)' : 'rgba(255, 255, 255, 0.20)',
                         },
                       ]}
                     >
-                      <Ionicons name="calendar-outline" size={19} color={colors.brandGreen} />
+                      <Ionicons
+                        name="calendar-outline"
+                        size={19}
+                        color={isDark ? '#63D467' : '#FFFFFF'}
+                      />
                     </View>
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={[styles.dualTitle, { color: colors.text, fontSize: 13 }]} numberOfLines={1}>
+                      <Text style={[styles.dualTitle, { color: '#FFFFFF', fontSize: 13 }]} numberOfLines={1}>
                         Timetable
                       </Text>
-                      <Text style={[styles.dualSub, { color: colors.textSecondary, fontSize: 11, lineHeight: 14 }]} numberOfLines={2}>
+                      <Text
+                        style={[
+                          styles.dualSub,
+                          { color: 'rgba(255,255,255,0.82)', fontSize: 11, lineHeight: 14 },
+                        ]}
+                        numberOfLines={2}
+                      >
                         {nextSlot
                           ? `${todayLabel} ·\n${nextSlot.timeRange.split('–')[0].trim()} ${nextSlot.subjectName}`
                           : `${todayLabel} ·\nTap to plan`}
@@ -268,11 +280,11 @@ export default function HomeScreen() {
                     <Ionicons
                       name={expandedPill === 'timetable' ? 'chevron-down' : 'chevron-forward'}
                       size={15}
-                      color={colors.textMuted}
+                      color="rgba(255,255,255,0.75)"
                     />
                   </AnimatedPressable>
 
-                  <View style={[styles.dualDivider, { backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : colors.border }]} />
+                  <View style={[styles.dualDivider, { backgroundColor: 'rgba(255,255,255,0.22)' }]} />
 
                   {/* Right: Your Journey */}
                   <AnimatedPressable
@@ -305,7 +317,7 @@ export default function HomeScreen() {
                               cx={ringSize / 2}
                               cy={ringSize / 2}
                               r={radius}
-                              stroke={isDark ? 'rgba(255,255,255,0.15)' : 'rgba(87,154,112,0.20)'}
+                              stroke="rgba(255,255,255,0.22)"
                               strokeWidth={strokeW}
                               fill="none"
                             />
@@ -313,7 +325,7 @@ export default function HomeScreen() {
                               cx={ringSize / 2}
                               cy={ringSize / 2}
                               r={radius}
-                              stroke={isDark ? '#22C55E' : colors.brandGreen}
+                              stroke="#63D467"
                               strokeWidth={strokeW}
                               strokeDasharray={`${circumference} ${circumference}`}
                               strokeDashoffset={dashOffset}
@@ -323,7 +335,7 @@ export default function HomeScreen() {
                             />
                           </Svg>
                           <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-                            <Text style={{ fontSize: 10.5, fontWeight: '900', color: isDark ? '#FFFFFF' : colors.text }}>
+                            <Text style={{ fontSize: 10.5, fontWeight: '900', color: '#FFFFFF' }}>
                               Lv.{profile.level}
                             </Text>
                           </View>
@@ -331,10 +343,16 @@ export default function HomeScreen() {
                       );
                     })()}
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={[styles.dualTitle, { color: colors.text, fontSize: 13 }]} numberOfLines={1}>
+                      <Text style={[styles.dualTitle, { color: '#FFFFFF', fontSize: 13 }]} numberOfLines={1}>
                         Your Journey
                       </Text>
-                      <Text style={[styles.dualSub, { color: colors.textSecondary, fontSize: 11, lineHeight: 14 }]} numberOfLines={2}>
+                      <Text
+                        style={[
+                          styles.dualSub,
+                          { color: 'rgba(255,255,255,0.82)', fontSize: 11, lineHeight: 14 },
+                        ]}
+                        numberOfLines={2}
+                      >
                         {journeyPlan
                           ? `${completedJourneyLessons}/${totalJourneyLessons} lessons ·\n${profile.streakDays}d streak · ${profile.xp} XP`
                           : `${pct}% done ·\n${profile.streakDays}d streak · ${profile.xp} XP`}
@@ -343,10 +361,10 @@ export default function HomeScreen() {
                     <Ionicons
                       name={expandedPill === 'journey' ? 'chevron-down' : 'chevron-forward'}
                       size={15}
-                      color={colors.textMuted}
+                      color="rgba(255,255,255,0.75)"
                     />
                   </AnimatedPressable>
-                </View>
+                </LinearGradient>
 
                 {/* Seamless Long-Press Dropdown Panel */}
                 {expandedPill === 'timetable' && (
