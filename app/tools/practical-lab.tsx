@@ -28,8 +28,10 @@ import {
 import { planPracticalVisualization } from '@/services/practical/VisualizationPlanner';
 import { YouTubeVideoSection } from '@/components/YouTubeVideoSection';
 import { formatMathText } from '@/lib/formatMathText';
+import { useRouter } from 'expo-router';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
+import { requireCoins } from '@/lib/coinGuard';
 
 const STORAGE_KEY = '@learnymol_practical_lab_state_v1';
 
@@ -119,7 +121,8 @@ function resolveGatewayBase(): string {
 
 export default function PracticalLabScreen() {
   const { colors, isDark } = useTheme();
-  const { profile, logStudyActivity } = useApp();
+  const router = useRouter();
+  const { profile, logStudyActivity, consumeCredits } = useApp();
 
   const [activeTab, setActiveTab] = useState<LabTab>('demo');
   const [promptText, setPromptText] = useState('');
@@ -236,6 +239,7 @@ export default function PracticalLabScreen() {
       return;
     }
 
+    if (!requireCoins(consumeCredits, 3, `Practical Lab: ${q || 'Manual OCR'}`, 'analyzer', router)) return;
     setAnalyzing(true);
     logStudyActivity(`Practical Lab: ${q || 'Uploaded practical manual'}`);
     try {

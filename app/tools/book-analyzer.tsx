@@ -9,6 +9,7 @@ import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
+import { requireCoins } from '@/lib/coinGuard';
 import { askMollyAI, MollyChatReply } from '@/lib/aiGateway';
 
 export default function BookAnalyzerScreen() {
@@ -34,7 +35,7 @@ export default function BookAnalyzerScreen() {
   const handleAnalyze = async () => {
     if (!canAnalyze || loading) return;
     setLoading(true);
-    consumeCredits(2, `Book Analyzer: ${fileName ?? 'Pasted Notes'}`, 'analyzer');
+    if (!requireCoins(consumeCredits, 4, `Book Analyzer: ${fileName ?? 'Pasted Notes'}`, 'analyzer', router)) return;
     const prompt = [
       `Analyze this study document${fileName ? ` ("${fileName}")` : ''} and produce:`,
       '1) A concise summary of core concepts,',

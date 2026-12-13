@@ -10,6 +10,7 @@ import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { RichText } from '@/components/RichText';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
+import { requireCoins } from '@/lib/coinGuard';
 import { askMollyAI, MollyChatReply } from '@/lib/aiGateway';
 
 export default function ImageAnalyzerScreen() {
@@ -58,7 +59,7 @@ export default function ImageAnalyzerScreen() {
     if (!imageUri || loading) return;
     setLoading(true);
     setErrorMsg(null);
-    consumeCredits(2, 'Image & Diagram Analyzer', 'analyzer');
+    if (!requireCoins(consumeCredits, 3, 'Image & Diagram Analyzer', 'analyzer', router)) return;
     const prompt = questionNote.trim()
       ? `Analyze the uploaded image carefully and answer: "${questionNote.trim()}". Provide a clear step-by-step explanation and relevant formula/diagram.`
       : 'Read, describe, and explain what is in this uploaded image step by step. If it contains a math/science problem or diagram, solve or explain it clearly.';

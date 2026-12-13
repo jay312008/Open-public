@@ -6,10 +6,15 @@ import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
+import { useRouter } from 'expo-router';
+import { useApp } from '@/store/AppContext';
+import { requireCoins } from '@/lib/coinGuard';
 import { generateExamPredictions } from '@/lib/aiGateway';
 
 export default function ExamPredictorScreen() {
   const { colors } = useTheme();
+  const router = useRouter();
+  const { consumeCredits } = useApp();
   const [examType, setExamType] = useState('GCE O-Level');
   const [subject, setSubject] = useState('Mathematics');
   const [topic, setTopic] = useState('Quadratic Equations');
@@ -18,6 +23,7 @@ export default function ExamPredictorScreen() {
   >([]);
 
   const handlePredict = async () => {
+    if (!requireCoins(consumeCredits, 2, 'AI Exam Predictor', 'quiz', router)) return;
     const res = await generateExamPredictions({ examType, subject, topic });
     setResults(res.data);
   };

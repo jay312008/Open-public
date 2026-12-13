@@ -68,7 +68,7 @@ interface PersistedState {
   activityLog: string[];
 }
 
-const DEFAULT_CREDITS = Number(process.env.EXPO_PUBLIC_DEFAULT_TEST_CREDITS ?? 250);
+const DEFAULT_CREDITS = Number(process.env.EXPO_PUBLIC_DEFAULT_TEST_CREDITS ?? 30);
 
 const INITIAL_PROFILE: StudentProfile = {
   id: 'user-me',
@@ -84,7 +84,8 @@ const INITIAL_PROFILE: StudentProfile = {
   level: 1,
   levelTitle: 'Curious Explorer',
   streakDays: 0,
-  credits: Number.isFinite(DEFAULT_CREDITS) ? DEFAULT_CREDITS : 250,
+  credits: Number.isFinite(DEFAULT_CREDITS) ? DEFAULT_CREDITS : 30,
+  planTier: 'free',
   followers: ['stu-amaka', 'stu-kevin'],
   following: ['stu-amaka'],
   selectedSubjects: ['Mathematics', 'Physics', 'Chemistry', 'Biology'],
@@ -173,8 +174,8 @@ const INITIAL_STATE: PersistedState = {
   creditTransactions: [
     {
       id: 'ct-welcome',
-      delta: Number.isFinite(DEFAULT_CREDITS) ? DEFAULT_CREDITS : 250,
-      reason: 'Welcome test credit grant (development sandbox)',
+      delta: Number.isFinite(DEFAULT_CREDITS) ? DEFAULT_CREDITS : 30,
+      reason: 'Welcome Learnly Coins bonus',
       category: 'test-topup',
       createdAt: 'Initial balance',
     },
@@ -246,6 +247,8 @@ interface AppContextValue {
     category?: CreditTransactionItem['category']
   ) => boolean;
   grantTestCredits: (amount: number, reason?: string) => void;
+  claimDailyCoins: () => { ok: boolean; message: string };
+  applyPurchase: (coins: number, reason: string, newTier?: 'free' | 'scholar' | 'pro' | 'group_pass') => void;
   updateLearningMemory: (patch: Partial<LearningMemorySettings>) => void;
   logStudyActivity: (entry: string) => void;
 
@@ -284,6 +287,8 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedState>(INITIAL_STATE);
+  const creditsRef = useRef<number>(state.profile.credits);
+  creditsRef.current = state.profile.credits;
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -530,13 +535,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const consumeCredits = useCallback(
     (
       amount: number,
-      reason = 'AI session credit usage',
+      reason = 'AI session coin usage',
       category: CreditTransactionItem['category'] = 'ai-chat'
     ): boolean => {
-      let ok = false;
+      if (amount <= 0) return true;
+      if (creditsRef.current < amount) return false;
+      creditsRef.current = Math.max(0, creditsRef.current - amount);
       updateState((prev) => {
         if (prev.profile.credits < amount) return prev;
-        ok = true;
         const tx: CreditTransactionItem = {
           id: `ct-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
           delta: -amount,
@@ -550,7 +556,64 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           creditTransactions: [tx, ...(prev.creditTransactions ?? [])].slice(0, 60),
         };
       });
-      return ok;
+      return true;
+    },
+    [updateState]
+  );
+
+  const claimDailyCoins = useCallback((): { ok: boolean; message: string } => {
+    const today = new Date().toISOString().slice(0, 10);
+    if (state.profile.lastDailyCoinClaimDate === today) {
+      return { ok: false, message: 'You already claimed your +5 daily Coins today. Come back tomorrow!' };
+    }
+    const isFree = !state.profile.planTier || state.profile.planTier === 'free';
+    if (isFree && creditsRef.current >= 30) {
+      return { ok: false, message: 'Free daily balance is capped at 30 Coins. Use your Coins or top up anytime!' };
+    }
+    const bonus = isFree ? Math.min(5, 30 - creditsRef.current) : 5;
+    creditsRef.current += bonus;
+    updateState((prev) => {
+      const tx: CreditTransactionItem = {
+        id: `ct-daily-${Date.now()}`,
+        delta: bonus,
+        reason: 'Daily study check-in Coins',
+        category: 'test-topup',
+        createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+      return {
+        ...prev,
+        profile: {
+          ...prev.profile,
+          credits: prev.profile.credits + bonus,
+          lastDailyCoinClaimDate: today,
+        },
+        creditTransactions: [tx, ...(prev.creditTransactions ?? [])].slice(0, 60),
+      };
+    });
+    return { ok: true, message: `+${bonus} Learnly Coins added to your wallet!` };
+  }, [state.profile.lastDailyCoinClaimDate, state.profile.planTier, updateState]);
+
+  const applyPurchase = useCallback(
+    (coins: number, reason: string, newTier?: 'free' | 'scholar' | 'pro' | 'group_pass') => {
+      creditsRef.current += coins;
+      updateState((prev) => {
+        const tx: CreditTransactionItem = {
+          id: `ct-pay-${Date.now()}`,
+          delta: coins,
+          reason,
+          category: 'test-topup',
+          createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        };
+        return {
+          ...prev,
+          profile: {
+            ...prev.profile,
+            credits: prev.profile.credits + coins,
+            planTier: newTier ?? prev.profile.planTier ?? 'free',
+          },
+          creditTransactions: [tx, ...(prev.creditTransactions ?? [])].slice(0, 60),
+        };
+      });
     },
     [updateState]
   );
@@ -1324,6 +1387,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       awardActivityXp,
       consumeCredits,
       grantTestCredits,
+      claimDailyCoins,
+      applyPurchase,
       updateLearningMemory,
       logStudyActivity,
       addCustomTopic,
@@ -1359,6 +1424,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       awardActivityXp,
       consumeCredits,
       grantTestCredits,
+      claimDailyCoins,
+      applyPurchase,
       updateLearningMemory,
       logStudyActivity,
       addCustomTopic,

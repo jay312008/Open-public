@@ -10,6 +10,7 @@ import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { MollyCharacter, MollyAnimationState } from '@/components/molly/MollyCharacter';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
+import { requireCoins } from '@/lib/coinGuard';
 import { getCompanionById } from '@/constants/assets';
 import { EssayGradeResult, generateQuizQuestions, gradeEssayAnswerAPI } from '@/lib/aiGateway';
 import { buildQuizResultFeedback, getAnswerReaction } from '@/services/quiz/QuizReactionEngine';
@@ -62,6 +63,7 @@ export default function QuizGeneratorScreen() {
     recordQuizCompletion,
     logStudyActivity,
     createPost,
+    consumeCredits,
   } = useApp();
   const companion = getCompanionById(profile.companionId);
   const dailyHandledRef = useRef(false);
@@ -205,6 +207,7 @@ export default function QuizGeneratorScreen() {
   };
 
   const handleGenerate = async () => {
+    if (!requireCoins(consumeCredits, 2, 'AI Quiz Generator', 'quiz', router)) return;
     if (!subject.trim() || !topic.trim() || loading) return;
     setLoading(true);
     setMcqAnswers({});

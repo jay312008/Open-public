@@ -1,5 +1,5 @@
-import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Alert, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppBackground } from '@/components/AppBackground';
@@ -7,43 +7,361 @@ import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
-import { FEATURE_CREDIT_RULES, SUBSCRIPTION_TIERS } from '@/constants/pricing';
+import {
+  FEATURE_CREDIT_RULES,
+  ONE_TIME_COIN_PACKS,
+  PlanTierId,
+  SUBSCRIPTION_TIERS,
+} from '@/constants/pricing';
+
+const PAYMENTS_API_BASE =
+  Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin
+    ? `${window.location.origin}/api/payments`
+    : 'https://learny-nu.vercel.app/api/payments';
+
+interface PendingCheckout {
+  transId: string;
+  label: string;
+  coins: number;
+  planTier?: PlanTierId | null;
+}
 
 export default function CreditWalletScreen() {
   const { colors } = useTheme();
-  const { profile, creditTransactions, grantTestCredits } = useApp();
+  const { profile, creditTransactions, claimDailyCoins, applyPurchase } = useApp();
+  const [storeTab, setStoreTab] = useState<'packs' | 'plans'>('plans');
+  const [busyItemId, setBusyItemId] = useState<string | null>(null);
+  const [pendingCheckout, setPendingCheckout] = useState<PendingCheckout | null>(null);
+  const [statusBanner, setStatusBanner] = useState<string | null>(null);
+
+  const currentTier = profile.planTier ?? 'free';
+  const currentTierLabel =
+    SUBSCRIPTION_TIERS.find((t) => t.id === currentTier)?.name ?? 'Free Starter';
+
+  const handleClaimDaily = () => {
+    const res = claimDailyCoins();
+    setStatusBanner(res.message);
+  };
+
+  const handleCheckout = async (itemId: string, label: string, coins: number, planTier?: PlanTierId) => {
+    if (busyItemId) return;
+    setBusyItemId(itemId);
+    setStatusBanner(null);
+    try {
+      const res = await fetch(`${PAYMENTS_API_BASE}?route=initiate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          itemId,
+          userId: profile.id,
+          email: profile.email || undefined,
+          redirectUrl:
+            Platform.OS === 'web' && typeof window !== 'undefined'
+              ? window.location.href
+              : 'https://learny-nu.vercel.app/wallet',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        Alert.alert('Checkout Unavailable', data?.error || 'Could not start payment. Please try again.');
+        return;
+      }
+
+      if (data.mode === 'sandbox') {
+        applyPurchase(coins, `${label} (Preview Mode)`, planTier);
+        setStatusBanner(`+${coins} Learnly Coins added (${label} — Sandbox Preview). Add Fapshi keys in Vercel to collect live MTN MoMo & Orange Money.`);
+        return;
+      }
+
+      if (data.link && data.transId) {
+        setPendingCheckout({ transId: data.transId, label, coins, planTier: planTier ?? null });
+        await Linking.openURL(data.link);
+      }
+    } catch {
+      Alert.alert('Network Error', 'Could not reach the payment server. Check your internet connection.');
+    } finally {
+      setBusyItemId(null);
+    }
+  };
+
+  const handleVerifyPending = async () => {
+    if (!pendingCheckout) return;
+    setBusyItemId('verify');
+    try {
+      const res = await fetch(
+        `${PAYMENTS_API_BASE}?route=status&transId=${encodeURIComponent(pendingCheckout.transId)}`
+      );
+      const data = await res.json();
+      if (String(data?.status).toUpperCase() === 'SUCCESSFUL') {
+        applyPurchase(
+          pendingCheckout.coins,
+          `${pendingCheckout.label} (Mobile Money)`,
+          pendingCheckout.planTier ?? undefined
+        );
+        setStatusBanner(`Payment confirmed! +${pendingCheckout.coins} Learnly Coins added to your wallet.`);
+        setPendingCheckout(null);
+      } else {
+        setStatusBanner(`Payment status: ${data?.status || 'PENDING'}. Complete the Mobile Money prompt on your phone, then tap Verify again.`);
+      }
+    } catch {
+      setStatusBanner('Could not check payment status right now. Please try again in a moment.');
+    } finally {
+      setBusyItemId(null);
+    }
+  };
 
   return (
     <AppBackground>
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <BrandHeader showBack title="Credit Wallet" />
+        <BrandHeader showBack title="Learnly Coins & Plans" />
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-          {/* Balance Card */}
+          {/* Hero Balance Card */}
           <View style={[styles.balanceCard, { backgroundColor: colors.mintDark }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Text style={styles.balanceLabel}>Available Test Credits</Text>
-              <View style={styles.sandboxPill}>
-                <Text style={styles.sandboxText}>SANDBOX MODE</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="sparkles" size={16} color="#E8F7EE" />
+                <Text style={styles.balanceLabel}>Learnly Coins Balance</Text>
+              </View>
+              <View style={styles.tierPill}>
+                <Text style={styles.tierText}>{currentTierLabel.toUpperCase()}</Text>
               </View>
             </View>
-            <Text style={styles.balanceNum}>{profile.credits}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+              <Text style={styles.balanceNum}>{profile.credits}</Text>
+              <Text style={{ color: '#E8F7EE', fontSize: 15, fontWeight: '800' }}>Coins</Text>
+            </View>
             <Text style={styles.balanceNote}>
-              No real payments or subscriptions are active. Test credits let you try AI features transparently.
+              Pay with MTN MoMo or Orange Money. Core notes, flashcards, timetable, novels & peer groups stay free forever.
             </Text>
-            <AnimatedPressable
-              onPress={() => grantTestCredits(100, 'Sandbox test credit top-up (+100)')}
-              style={styles.topupBtn}
-            >
-              <Ionicons name="add-circle-outline" size={18} color={colors.mintDark} />
-              <Text style={[styles.topupText, { color: colors.mintDark }]}>Add +100 Free Test Credits</Text>
+            <AnimatedPressable onPress={handleClaimDaily} style={styles.topupBtn}>
+              <Ionicons name="gift-outline" size={17} color={colors.mintDark} />
+              <Text style={[styles.topupText, { color: colors.mintDark }]}>Claim +5 Free Daily Coins</Text>
             </AnimatedPressable>
           </View>
 
-          {/* Token-Weighted Feature Credit Schedule */}
+          {statusBanner && (
+            <View
+              style={[
+                styles.banner,
+                { backgroundColor: colors.surfaceMint, borderColor: colors.mintDark },
+              ]}
+            >
+              <Ionicons name="information-circle" size={18} color={colors.mintDark} />
+              <Text style={{ flex: 1, color: colors.text, fontSize: 12.5, lineHeight: 18 }}>
+                {statusBanner}
+              </Text>
+            </View>
+          )}
+
+          {pendingCheckout && (
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: colors.surfaceCoralSoft, borderColor: colors.coral },
+              ]}
+            >
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                Confirm Mobile Money Payment
+              </Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 12.5 }}>
+                Finished approving {pendingCheckout.label} on MTN MoMo or Orange Money? Tap below to credit +{pendingCheckout.coins} Coins.
+              </Text>
+              <AnimatedPressable
+                onPress={handleVerifyPending}
+                style={[styles.payBtn, { backgroundColor: colors.coral }]}
+              >
+                {busyItemId === 'verify' ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.payBtnText}>Verify & Claim +{pendingCheckout.coins} Coins</Text>
+                )}
+              </AnimatedPressable>
+            </View>
+          )}
+
+          {/* Store Mode Toggle: Monthly Plans vs One-Time Coin Packs */}
+          <View style={[styles.segmentWrap, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <AnimatedPressable
+              onPress={() => setStoreTab('plans')}
+              style={[
+                styles.segmentBtn,
+                storeTab === 'plans' && { backgroundColor: colors.mintDark },
+              ]}
+            >
+              <Text
+                style={{
+                  color: storeTab === 'plans' ? '#FFFFFF' : colors.textSecondary,
+                  fontWeight: '800',
+                  fontSize: 13,
+                }}
+              >
+                Monthly Plans (Best Value)
+              </Text>
+            </AnimatedPressable>
+            <AnimatedPressable
+              onPress={() => setStoreTab('packs')}
+              style={[
+                styles.segmentBtn,
+                storeTab === 'packs' && { backgroundColor: colors.coral },
+              ]}
+            >
+              <Text
+                style={{
+                  color: storeTab === 'packs' ? '#FFFFFF' : colors.textSecondary,
+                  fontWeight: '800',
+                  fontSize: 13,
+                }}
+              >
+                One-Time Coin Packs
+              </Text>
+            </AnimatedPressable>
+          </View>
+
+          {/* MONTHLY PLANS */}
+          {storeTab === 'plans' && (
+            <View style={{ gap: 12 }}>
+              {SUBSCRIPTION_TIERS.map((tier) => {
+                const isCurrent = currentTier === tier.id;
+                const isBusy = busyItemId === tier.id;
+                return (
+                  <View
+                    key={tier.id}
+                    style={[
+                      styles.planCard,
+                      {
+                        borderWidth: tier.highlight ? 1.8 : 1,
+                        borderColor: tier.highlight ? colors.coral : colors.border,
+                        backgroundColor: tier.highlight ? colors.surfaceCoralSoft : colors.surface,
+                      },
+                    ]}
+                  >
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <Text style={{ fontSize: 16, fontWeight: '900', color: colors.text }}>{tier.name}</Text>
+                          {tier.badge && (
+                            <View style={{ backgroundColor: colors.coral, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
+                              <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>{tier.badge}</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>{tier.tagline}</Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={{ fontSize: 15, fontWeight: '900', color: colors.coral }}>{tier.priceXaf}</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted }}>{tier.priceUsd}</Text>
+                      </View>
+                    </View>
+
+                    <View style={{ gap: 6, marginTop: 4 }}>
+                      {tier.perks.map((perk) => (
+                        <View key={perk} style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                          <Ionicons name="checkmark-circle" size={15} color={colors.mintDark} />
+                          <Text style={{ fontSize: 12.5, color: colors.text, flex: 1, lineHeight: 17 }}>{perk}</Text>
+                        </View>
+                      ))}
+                    </View>
+
+                    {tier.amountXaf > 0 && (
+                      <AnimatedPressable
+                        onPress={() => handleCheckout(tier.id, tier.name, tier.monthlyCredits, tier.id)}
+                        disabled={Boolean(busyItemId)}
+                        style={[
+                          styles.payBtn,
+                          {
+                            backgroundColor: isCurrent ? colors.surfaceMuted : tier.highlight ? colors.coral : colors.mintDark,
+                            marginTop: 6,
+                          },
+                        ]}
+                      >
+                        {isBusy ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <>
+                            <Ionicons name="phone-portrait-outline" size={15} color={isCurrent ? colors.text : '#FFFFFF'} />
+                            <Text style={[styles.payBtnText, isCurrent && { color: colors.text }]}>
+                              {isCurrent ? 'Renew Plan with MoMo / OM' : `Activate ${tier.name} · ${tier.priceXaf}`}
+                            </Text>
+                          </>
+                        )}
+                      </AnimatedPressable>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          )}
+
+          {/* ONE-TIME COIN PACKS */}
+          {storeTab === 'packs' && (
+            <View style={{ gap: 12 }}>
+              <Text style={{ color: colors.textSecondary, fontSize: 12.5, paddingHorizontal: 2 }}>
+                No monthly subscription. Top up once with MTN MoMo or Orange Money — your Coins never expire.
+              </Text>
+              {ONE_TIME_COIN_PACKS.map((pack) => {
+                const isBusy = busyItemId === pack.id;
+                return (
+                  <View
+                    key={pack.id}
+                    style={[
+                      styles.planCard,
+                      {
+                        borderWidth: pack.highlight ? 1.8 : 1,
+                        borderColor: pack.highlight ? colors.coral : colors.border,
+                        backgroundColor: pack.highlight ? colors.surfaceCoralSoft : colors.surface,
+                      },
+                    ]}
+                  >
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Text style={{ fontSize: 16, fontWeight: '900', color: colors.text }}>{pack.name}</Text>
+                          {pack.bonusLabel && (
+                            <View style={{ backgroundColor: colors.mintDark, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
+                              <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>{pack.bonusLabel}</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text style={{ color: colors.mintDark, fontSize: 13.5, fontWeight: '900', marginTop: 2 }}>
+                          +{pack.coins} Learnly Coins
+                        </Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={{ fontSize: 16, fontWeight: '900', color: colors.coral }}>{pack.priceXaf}</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted }}>{pack.priceUsd}</Text>
+                      </View>
+                    </View>
+                    <Text style={{ color: colors.textSecondary, fontSize: 12.5, lineHeight: 17 }}>
+                      {pack.description}
+                    </Text>
+                    <AnimatedPressable
+                      onPress={() => handleCheckout(pack.id, `${pack.name} (+${pack.coins} Coins)`, pack.coins)}
+                      disabled={Boolean(busyItemId)}
+                      style={[
+                        styles.payBtn,
+                        { backgroundColor: pack.highlight ? colors.coral : colors.mintDark, marginTop: 4 },
+                      ]}
+                    >
+                      {isBusy ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <>
+                          <Ionicons name="wallet-outline" size={15} color="#FFFFFF" />
+                          <Text style={styles.payBtnText}>Buy Once · {pack.priceXaf} (MoMo / OM)</Text>
+                        </>
+                      )}
+                    </AnimatedPressable>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+
+          {/* Coin Cost Schedule */}
           <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Token-Weighted Credit Schedule</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Coin Cost per Feature</Text>
             <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-              1 credit ≈ 1,000–1,500 AI tokens. Core reading & peer features stay free forever.
+              Transparent pricing — you only spend Coins when AI generates new answers, vision OCR, or studio voice.
             </Text>
             {FEATURE_CREDIT_RULES.map((row) => (
               <View key={row.id} style={styles.ruleRow}>
@@ -54,7 +372,7 @@ export default function CreditWalletScreen() {
                 <View
                   style={[
                     styles.costBadge,
-                    { backgroundColor: row.credits === 0 ? colors.surfaceMint : 'rgba(255, 107, 74, 0.14)' },
+                    { backgroundColor: row.credits === 0 ? colors.surfaceMint : 'rgba(240, 120, 103, 0.16)' },
                   ]}
                 >
                   <Text
@@ -64,55 +382,21 @@ export default function CreditWalletScreen() {
                       fontSize: 11.5,
                     }}
                   >
-                    {row.credits === 0 ? 'FREE' : `${row.credits} cr`}
+                    {row.credits === 0 ? 'FREE' : `${row.credits} ${row.credits === 1 ? 'Coin' : 'Coins'}`}
                   </Text>
                 </View>
-              </View>
-            ))}
-          </View>
-
-          {/* Student Plans Preview */}
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Planned Student Tiers (Preview)</Text>
-            {SUBSCRIPTION_TIERS.map((tier) => (
-              <View
-                key={tier.id}
-                style={{
-                  borderRadius: 16,
-                  borderWidth: tier.highlight ? 1.5 : 1,
-                  borderColor: tier.highlight ? colors.coral : colors.border,
-                  backgroundColor: tier.highlight ? colors.surfaceCoralSoft : colors.surfaceMuted,
-                  padding: 12,
-                  gap: 5,
-                }}
-              >
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={{ fontSize: 14.5, fontWeight: '900', color: colors.text }}>{tier.name}</Text>
-                  <Text style={{ fontSize: 13, fontWeight: '900', color: colors.coral }}>
-                    {tier.priceUsd} · {tier.priceXaf}
-                  </Text>
-                </View>
-                {tier.perks.map((perk) => (
-                  <View key={perk} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Ionicons name="checkmark-circle" size={13} color={colors.mintDark} />
-                    <Text style={{ fontSize: 12, color: colors.textSecondary, flex: 1 }}>{perk}</Text>
-                  </View>
-                ))}
               </View>
             ))}
           </View>
 
           {/* Transaction Ledger */}
           <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Credit Activity</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Coin Activity</Text>
             {creditTransactions.length === 0 ? (
-              <Text style={{ color: colors.textSecondary, fontSize: 13 }}>No credit activity yet.</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 13 }}>No Coin activity yet.</Text>
             ) : (
               creditTransactions.map((tx) => (
-                <View
-                  key={tx.id}
-                  style={[styles.txRow, { borderTopColor: colors.borderSubtle }]}
-                >
+                <View key={tx.id} style={[styles.txRow, { borderTopColor: colors.borderSubtle }]}>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.txReason, { color: colors.text }]}>{tx.reason}</Text>
                     <Text style={{ color: colors.textMuted, fontSize: 11.5 }}>{tx.createdAt}</Text>
@@ -138,11 +422,11 @@ export default function CreditWalletScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { paddingHorizontal: 18, paddingBottom: 40, gap: 14 },
+  scroll: { paddingHorizontal: 18, paddingBottom: 44, gap: 14 },
   balanceCard: { borderRadius: 24, padding: 20, gap: 8 },
   balanceLabel: { color: '#E8F7EE', fontSize: 13, fontWeight: '700' },
-  sandboxPill: { backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  sandboxText: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '800' },
+  tierPill: { backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  tierText: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '900' },
   balanceNum: { color: '#FFFFFF', fontSize: 42, fontWeight: '900', letterSpacing: -1 },
   balanceNote: { color: '#E8F7EE', fontSize: 12.5, lineHeight: 18 },
   topupBtn: {
@@ -157,17 +441,52 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   topupText: { fontWeight: '800', fontSize: 13.5 },
-  card: { borderRadius: 20, borderWidth: 1, padding: 16, gap: 10 },
-  sectionTitle: { fontSize: 15.5, fontWeight: '800' },
-  ruleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  ruleLabel: { flex: 1, fontSize: 13, fontWeight: '600' },
-  costBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  txRow: {
+  banner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingTop: 10,
-    borderTopWidth: 1,
+    gap: 8,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
   },
-  txReason: { fontSize: 13.5, fontWeight: '700' },
+  segmentWrap: {
+    flexDirection: 'row',
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 4,
+    gap: 4,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  planCard: {
+    borderRadius: 20,
+    padding: 16,
+    gap: 8,
+  },
+  payBtn: {
+    borderRadius: 999,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  payBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 13,
+  },
+  card: { borderRadius: 20, borderWidth: 1, padding: 16, gap: 10 },
+  sectionTitle: { fontSize: 15.5, fontWeight: '900' },
+  ruleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 4 },
+  ruleLabel: { fontSize: 13, fontWeight: '700' },
+  costBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  txRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10, borderTopWidth: 1 },
+  txReason: { fontSize: 13, fontWeight: '700' },
 });

@@ -26,6 +26,8 @@ export interface StudentProfile {
   levelTitle: string;
   streakDays: number;
   credits: number;
+  planTier?: 'free' | 'scholar' | 'pro' | 'group_pass';
+  lastDailyCoinClaimDate?: string;
   followers: string[]; // user IDs
   likesNovels?: boolean;
   following: string[]; // user IDs

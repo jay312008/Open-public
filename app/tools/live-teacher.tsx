@@ -28,6 +28,7 @@ import { ScientificCalculatorModal } from '@/components/FloatingCalculator';
 import { BoardStepSkeleton, LiveBoardSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
+import { requireCoins } from '@/lib/coinGuard';
 import { askMollyAI, generateLiveLessonSteps } from '@/lib/aiGateway';
 import { formatMathText } from '@/lib/formatMathText';
 import { MathTextWithMatrices } from '@/components/MathMatrixBlock';
@@ -188,6 +189,7 @@ export default function LiveTeacherScreen() {
     updateProfile,
     saveConversation,
     conversations,
+    consumeCredits,
   } = useApp();
   const {
     replayId,
@@ -867,6 +869,8 @@ export default function LiveTeacherScreen() {
   };
 
   const handleStartLesson = async () => {
+    const lessonCoinCost = teacherConfig.inworldVoiceEnabled !== false ? 6 : 2;
+    if (!requireCoins(consumeCredits, lessonCoinCost, `Live Teacher Board (${lessonCoinCost === 6 ? 'Studio Voice' : 'Device Voice'})`, 'ai-chat', router)) return;
     const clean = topic.trim();
     if (!clean) {
       setTopicEditorOpen(true);

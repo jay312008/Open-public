@@ -23,6 +23,7 @@ import { CompanionAvatar } from '@/components/CompanionAvatar';
 import { StudentAvatar } from '@/components/StudentAvatar';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
+import { requireCoins } from '@/lib/coinGuard';
 import { askMollyAI, MollyChatReply } from '@/lib/aiGateway';
 import { formatMathText } from '@/lib/formatMathText';
 import { RichText } from '@/components/RichText';
@@ -244,7 +245,7 @@ export default function AskMollyScreen() {
     setLoading(true);
 
     logStudyActivity(`Asked ${companion.name}: ${promptToShow.slice(0, 60)}`);
-    consumeCredits(1, `Chat with ${companion.name}: ${promptToShow.slice(0, 32)}`, 'ai-chat');
+    if (!requireCoins(consumeCredits, 1, `Chat with ${companion.name}: ${promptToShow.slice(0, 32)}`, 'ai-chat', router)) return;
     const activeVis = activeVisualStateRef.current;
     const memContext = [
       learningMemory.shareContextWithAI
