@@ -127,3 +127,12 @@ export const COMPANION_REGISTRY: CompanionConfig[] = [
 export function getCompanionById(id: CompanionId): CompanionConfig {
   return COMPANION_REGISTRY.find((c) => c.id === id) ?? COMPANION_REGISTRY[0];
 }
+
+export const MollyPoseAssets = {
+  idle: require('../../assets/images/molly/molly_idle.webp') as ImageSourcePropType,
+  walk: require('../../assets/images/molly/molly_walk.webp') as ImageSourcePropType,
+  run: require('../../assets/images/molly/molly_run.webp') as ImageSourcePropType,
+  fly: require('../../assets/images/molly/molly_fly.webp') as ImageSourcePropType,
+  happy: require('../../assets/images/molly/molly_happy.webp') as ImageSourcePropType,
+  wave: require('../../assets/images/molly/molly_wave.webp') as ImageSourcePropType,
+};

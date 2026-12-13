@@ -6,6 +6,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
+import { MollyCanvasMascot } from '@/studio-animations/MollyCanvasMascot';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { LayeredFeatureCard } from '@/components/LayeredFeatureCard';
 import { StudentAvatar } from '@/components/StudentAvatar';
@@ -484,17 +485,17 @@ export default function HomeScreen() {
               style={StyleSheet.absoluteFill}
             />
 
-            {/* Independent Transparent Companion Character Layer (updates dynamically when companion changes) */}
-            <View pointerEvents="none" style={styles.mollyFgSlot}>
-              <Image
-                source={
-                  profile.companionId === 'molly'
-                    ? HomeCardAssets.askMollyFg
-                    : CompanionAssets[profile.companionId]
-                }
-                resizeMode="contain"
-                style={styles.mollyFgImg}
-              />
+            {/* Independent Transparent Companion Character Layer (Pure Canvas 2D Animated Molly with Spring Physics & Eye Tracking) */}
+            <View pointerEvents="box-none" style={[styles.mollyFgSlot, { zIndex: 4 }]}>
+              {profile.companionId === 'molly' ? (
+                <MollyCanvasMascot size={128} initialState="wave" tapToCycle />
+              ) : (
+                <Image
+                  source={CompanionAssets[profile.companionId]}
+                  resizeMode="contain"
+                  style={styles.mollyFgImg}
+                />
+              )}
             </View>
 
             <View style={styles.mollyContent}>
