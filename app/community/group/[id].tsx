@@ -8,6 +8,7 @@ import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
+import { computeMessageCoinCost, requireCoins } from '@/lib/coinGuard';
 import { useAITeachers } from '@/store/useAITeachers';
 import { askMollyAI } from '@/lib/aiGateway';
 import { RichText } from '@/components/RichText';
@@ -131,7 +132,7 @@ export default function StudyGroupWorkspaceScreen() {
       { id: `u-${Date.now()}`, sender: profile.displayName, role: 'student', text: clean, time: now },
     ]);
     setAiLoading(true);
-    consumeCredits(1, `Group AI (${group.name})`, 'group');
+    if (!requireCoins(consumeCredits, computeMessageCoinCost(clean), `Group AI (${group.name})`, 'group', router)) { setAiLoading(false); return; }
     try {
       const recentHistory = aiMessages.slice(-6).map((m) => ({
         role: (m.role === 'student' ? 'user' : 'assistant') as 'user' | 'assistant',

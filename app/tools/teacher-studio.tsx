@@ -19,7 +19,10 @@ import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { formatMathText } from '@/lib/formatMathText';
+import { useRouter } from 'expo-router';
 import { useTheme } from '@/theme/ThemeContext';
+import { useApp } from '@/store/AppContext';
+import { requireCoins } from '@/lib/coinGuard';
 
 const PROFILES_KEY = '@learnymol_teacher_profiles_v1';
 const LIBRARY_KEY = '@learnymol_teacher_library_v1';
@@ -133,6 +136,8 @@ function resolveGatewayBase(): string {
 
 export default function TeacherStudioScreen() {
   const { colors, isDark } = useTheme();
+  const router = useRouter();
+  const { consumeCredits } = useApp();
   const [activeTab, setActiveTab] = useState<StudioTab>('notes');
 
   // Saved Teaching Profiles
@@ -277,6 +282,7 @@ export default function TeacherStudioScreen() {
   };
 
   const handleSynthesizeNotes = async () => {
+    if (!requireCoins(consumeCredits, 4, 'Teacher Studio: Synthesize Notes', 'analyzer', router)) return;
     if (!topic.trim()) {
       Alert.alert('Topic Required', 'Enter the lesson topic before synthesizing notes.');
       return;
@@ -369,6 +375,7 @@ export default function TeacherStudioScreen() {
   };
 
   const handleGenerateScheme = async () => {
+    if (!requireCoins(consumeCredits, 4, 'Teacher Studio: Scheme of Work', 'analyzer', router)) return;
     setGeneratingSow(true);
     try {
       const res = await fetch(`${resolveGatewayBase()}?route=${encodeURIComponent('teacher-studio/scheme-of-work')}`, {
@@ -396,6 +403,7 @@ export default function TeacherStudioScreen() {
   };
 
   const handleGenerateExam = async () => {
+    if (!requireCoins(consumeCredits, 4, 'Teacher Studio: Exam Generator', 'quiz', router)) return;
     setGeneratingExam(true);
     try {
       const res = await fetch(`${resolveGatewayBase()}?route=${encodeURIComponent('teacher-studio/exam-generator')}`, {

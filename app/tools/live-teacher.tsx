@@ -971,6 +971,8 @@ export default function LiveTeacherScreen() {
   };
 
   const handleAskLiveQuestion = async (promptOverride?: string) => {
+    const qCost = teacherConfig.inworldVoiceEnabled !== false ? 2 : 1;
+    if (!requireCoins(consumeCredits, qCost, `Live Board Follow-up (${qCost === 2 ? 'Studio Voice' : 'Device Voice'})`, 'ai-chat', router)) return;
     unlockSpeechEngine();
     const q = (promptOverride ?? liveInput).trim();
     if (!q || answeringLive) return;

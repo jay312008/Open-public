@@ -466,7 +466,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         res.status(503).json({ error: 'Inworld API key (env: inworld) is not configured in Vercel.' });
         return;
       }
-      const text = String(body.text ?? '').trim().slice(0, 1800);
+      const text = String(body.text ?? '').trim().slice(0, 1200);
       if (!text) {
         res.status(400).json({ error: 'Missing text for Inworld TTS.' });
         return;
@@ -713,7 +713,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
     }
 
     if (route === 'chat') {
-      const question = String(body.question ?? '').trim();
+      const question = String(body.question ?? '').trim().slice(0, 6000);
       const subject = body.subject ? String(body.subject) : 'general studies';
       const companionName = body.companionName ? String(body.companionName).slice(0, 30) : 'Molly';
       const educationLevel = body.educationLevel ? String(body.educationLevel).slice(0, 40) : 'O-Level / Secondary';
@@ -724,14 +724,14 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
             ? rawImg
             : `data:image/jpeg;base64,${rawImg}`
           : undefined;
-      const learningContext = body.learningContext ? String(body.learningContext).slice(0, 800) : '';
+      const learningContext = body.learningContext ? String(body.learningContext).slice(0, 600) : '';
       const rawHistory = Array.isArray(body.history) ? body.history : [];
       const historyMsgs: ChatMessage[] = rawHistory
-        .slice(-10)
+        .slice(-6)
         .filter((m): m is { role: string; content: string } => Boolean(m && typeof m === 'object' && 'content' in m))
         .map((m) => ({
           role: m.role === 'assistant' ? 'assistant' : 'user',
-          content: String(m.content).slice(0, 700),
+          content: String(m.content).slice(0, 500),
         }));
 
       const userPrompt = [

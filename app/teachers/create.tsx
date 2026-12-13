@@ -9,6 +9,8 @@ import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
+import { useApp } from '@/store/AppContext';
+import { requireCoins } from '@/lib/coinGuard';
 import { useAITeachers } from '@/store/useAITeachers';
 import { askMollyAI } from '@/lib/aiGateway';
 import { SectionTour, SectionTourStep } from '@/tour/SectionTour';
@@ -28,6 +30,7 @@ const TEACHER_ICONS: (keyof typeof Ionicons.glyphMap)[] = [
 
 export default function CreateAITeacherScreen() {
   const { colors } = useTheme();
+  const { consumeCredits } = useApp();
   const { createTeacher } = useAITeachers();
   const router = useRouter();
 
@@ -137,6 +140,7 @@ export default function CreateAITeacherScreen() {
         return;
       }
 
+      if (!requireCoins(consumeCredits, 3, 'Teacher Knowledge Base Image OCR', 'analyzer', router)) { setExtractingKnowledge(false); return; }
       const aiRes = await askMollyAI(
         'Read this image carefully and extract all study notes, definitions, formulas, and key concepts clearly so an AI teacher can teach from them.',
         subjectName.trim() || 'Study Notes',

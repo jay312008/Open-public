@@ -11,6 +11,7 @@ import { ChatVisualWidget } from '@/components/chat/ChatVisualWidget';
 import { LessonSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
+import { requireCoins } from '@/lib/coinGuard';
 import { getCompanionById } from '@/constants/assets';
 import {
   EducationalDiagramAsset,
@@ -262,7 +263,7 @@ export default function LessonViewerScreen() {
   const handleGenerateNotes = async (mode: 'initial' | 'continue') => {
     if (loadingNotes) return;
     setLoadingNotes(true);
-    consumeCredits(1, `AI Notes: ${lesson.title}`, 'ai-chat');
+    if (!requireCoins(consumeCredits, 1, `AI Notes: ${lesson.title}`, 'ai-chat', router)) return;
     logStudyActivity(`Generated AI Notes for ${subject.name} — ${lesson.title}`);
     await startBackgroundNoteGeneration({
       lessonId: lesson.id,
@@ -278,7 +279,7 @@ export default function LessonViewerScreen() {
   const handleGenerateFlashcards = async (count: 10 | 20) => {
     if (loadingCards) return;
     setLoadingCards(true);
-    consumeCredits(1, `AI Flashcards (${count}): ${topic.title}`, 'quiz');
+    if (!requireCoins(consumeCredits, 1, `AI Flashcards (${count}): ${topic.title}`, 'quiz', router)) return;
     try {
       const res = await generateFlashcardsAPI({
         subject: subject.name,
@@ -306,7 +307,7 @@ export default function LessonViewerScreen() {
     }
     if (gradingEssay) return;
     setGradingEssay(true);
-    consumeCredits(1, `AI Essay Grading: ${topic.title}`, 'quiz');
+    if (!requireCoins(consumeCredits, 3, `AI Essay Grading: ${topic.title}`, 'quiz', router)) return;
     logStudyActivity(`Submitted written exercise: ${subject.name} — ${topic.title}`);
     try {
       const res = await gradeEssayAnswerAPI({

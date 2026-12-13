@@ -7,7 +7,10 @@ import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { ChatVisualWidget, ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
+import { useRouter } from 'expo-router';
 import { useTheme } from '@/theme/ThemeContext';
+import { useApp } from '@/store/AppContext';
+import { computeMessageCoinCost, requireCoins } from '@/lib/coinGuard';
 import { useAITeachers } from '@/store/useAITeachers';
 import { askMollyAI } from '@/lib/aiGateway';
 import { RichText } from '@/components/RichText';
@@ -25,6 +28,8 @@ interface TeacherMsg {
 export default function DedicatedTeacherDashboard() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
+  const router = useRouter();
+  const { consumeCredits } = useApp();
   const { teachers, addDocumentToTeacher, toggleRoadmapStep } = useAITeachers();
 
   const teacher = teachers.find((t) => t.id === id);
@@ -57,6 +62,10 @@ export default function DedicatedTeacherDashboard() {
   }
 
   const handleSend = async () => {
+    const cleanCheck = input.trim();
+    if (!cleanCheck) return;
+    const cCost = computeMessageCoinCost(cleanCheck);
+    if (!requireCoins(consumeCredits, cCost, `AI Teacher: ${teacher?.name ?? 'Chat'}`, 'ai-chat', router)) return;
     const clean = input.trim();
     if (!clean || loading) return;
     setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', text: clean }]);

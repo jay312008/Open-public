@@ -168,6 +168,7 @@ export default function PracticalLabScreen() {
   );
 
   const generateCustomSimulation = async (targetGuide: PracticalGuide) => {
+    if (!requireCoins(consumeCredits, 2, 'Practical Lab Interactive Simulation', 'analyzer', router)) return;
     setGeneratingSim(true);
     setSimFallbackNote(null);
     setGeneratedSimWidget(null);
