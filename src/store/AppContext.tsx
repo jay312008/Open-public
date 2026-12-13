@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase } from '@/lib/supabase';
+import { claimCloudDailyCoins, creditCloudPurchase, fetchCloudWallet, spendCloudCoins } from '@/lib/walletCloud';
 import { CompanionId } from '@/constants/assets';
 import { pullProfileFromCloud, syncProfileToCloud } from '@/lib/cloudSync';
 import {
