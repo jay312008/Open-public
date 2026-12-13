@@ -72,14 +72,18 @@ export default function CreateAITeacherScreen() {
         if (isTextLike) {
           extractedText = await blob.text();
         } else {
-          // For PDF or binary files, read raw text chunks if any, or store structured reference
           const buf = await blob.arrayBuffer();
           const raw = new TextDecoder('utf-8', { fatal: false }).decode(buf);
+          const isPdf = raw.startsWith('%PDF-') || /\.pdf$/i.test(fileName);
           const printable = raw.replace(/[^\x20-\x7E\n\r\t]/g, ' ').replace(/\s{3,}/g, ' ').trim();
-          extractedText =
-            printable.length > 80
-              ? printable.slice(0, 6000)
-              : `[Attached file: ${fileName} (${Math.round(blob.size / 1024)} KB). Use this topic/document as reference.]`;
+          if (isPdf || printable.length <= 80) {
+            setKnowledgeStatus(
+              `"${fileName}" is a compressed PDF. For best results, upload a photo/screenshot of the page or paste the text below.`
+            );
+            setExtractingKnowledge(false);
+            return;
+          }
+          extractedText = printable.slice(0, 6000);
         }
       } else {
         try {

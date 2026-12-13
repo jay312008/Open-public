@@ -286,7 +286,8 @@ export default function PracticalLabScreen() {
           return;
         }
       }
-      // Graceful offline / fallback update using the deterministic planner
+      const errMsg = !res.ok ? `Server returned ${res.status}` : 'Could not parse experiment guide';
+      Alert.alert('Analysis Unavailable', `${errMsg}. Showing the offline workspace instead.`);
       setGuide({
         ...DEFAULT_PENDULUM_GUIDE,
         experimentTitle: q || 'Uploaded Practical Experiment',
