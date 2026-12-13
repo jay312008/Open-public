@@ -248,27 +248,27 @@ export default function HomeScreen() {
                       style={[
                         styles.dualIconBox,
                         {
-                          width: 34,
-                          height: 34,
-                          borderRadius: 11,
+                          width: 40,
+                          height: 40,
+                          borderRadius: 12,
                           backgroundColor: isDark ? 'rgba(99, 212, 103, 0.16)' : 'rgba(255, 255, 255, 0.20)',
                         },
                       ]}
                     >
                       <Ionicons
                         name="calendar-outline"
-                        size={19}
+                        size={21}
                         color={isDark ? '#63D467' : '#FFFFFF'}
                       />
                     </View>
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={[styles.dualTitle, { color: '#FFFFFF', fontSize: 13 }]} numberOfLines={1}>
+                      <Text style={[styles.dualTitle, { color: '#FFFFFF', fontSize: 14 }]} numberOfLines={1}>
                         Timetable
                       </Text>
                       <Text
                         style={[
                           styles.dualSub,
-                          { color: 'rgba(255,255,255,0.82)', fontSize: 11, lineHeight: 14 },
+                          { color: 'rgba(255,255,255,0.85)', fontSize: 11.5, lineHeight: 15 },
                         ]}
                         numberOfLines={2}
                       >
@@ -279,7 +279,7 @@ export default function HomeScreen() {
                     </View>
                     <Ionicons
                       name={expandedPill === 'timetable' ? 'chevron-down' : 'chevron-forward'}
-                      size={15}
+                      size={16}
                       color="rgba(255,255,255,0.75)"
                     />
                   </AnimatedPressable>
@@ -296,8 +296,8 @@ export default function HomeScreen() {
                     accessibilityLabel="Your Journey. Tap to open, long press for progress summary"
                   >
                     {(() => {
-                      const ringSize = 42;
-                      const strokeW = 5;
+                      const ringSize = 46;
+                      const strokeW = 5.5;
                       const radius = (ringSize - strokeW) / 2;
                       const circumference = 2 * Math.PI * radius;
                       const xpInLevel = profile.xp % 250;
@@ -335,7 +335,7 @@ export default function HomeScreen() {
                             />
                           </Svg>
                           <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-                            <Text style={{ fontSize: 10.5, fontWeight: '900', color: '#FFFFFF' }}>
+                            <Text style={{ fontSize: 11, fontWeight: '900', color: '#FFFFFF' }}>
                               Lv.{profile.level}
                             </Text>
                           </View>
@@ -343,13 +343,13 @@ export default function HomeScreen() {
                       );
                     })()}
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={[styles.dualTitle, { color: '#FFFFFF', fontSize: 13 }]} numberOfLines={1}>
+                      <Text style={[styles.dualTitle, { color: '#FFFFFF', fontSize: 14 }]} numberOfLines={1}>
                         Your Journey
                       </Text>
                       <Text
                         style={[
                           styles.dualSub,
-                          { color: 'rgba(255,255,255,0.82)', fontSize: 11, lineHeight: 14 },
+                          { color: 'rgba(255,255,255,0.85)', fontSize: 11.5, lineHeight: 15 },
                         ]}
                         numberOfLines={2}
                       >
@@ -983,8 +983,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 24,
     borderWidth: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
+    paddingVertical: 18,
+    paddingHorizontal: 12,
+    minHeight: 108,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.1,
     shadowRadius: 14,
