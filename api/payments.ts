@@ -13,12 +13,12 @@
  */
 
 const ALLOWED_ITEMS: Record<string, { amountXaf: number; coins: number; planTier?: string; label: string }> = {
-  pocket_60: { amountXaf: 500, coins: 60, label: 'Pocket Pack (60 Coins)' },
-  exam_220: { amountXaf: 1500, coins: 220, label: 'Exam Pack (220 Coins)' },
-  term_650: { amountXaf: 4000, coins: 650, label: 'Term Vault (650 Coins)' },
-  scholar: { amountXaf: 2000, coins: 350, planTier: 'scholar', label: 'Scholar Plus (350 Coins/mo)' },
-  pro: { amountXaf: 4500, coins: 900, planTier: 'pro', label: 'Exam Pro (900 Coins/mo)' },
-  group_pass: { amountXaf: 8000, coins: 1800, planTier: 'group_pass', label: 'Group / Class Pass (1,800 Coins/mo)' },
+  mini_35: { amountXaf: 500, coins: 35, label: 'Mini Refill (35 Coins)' },
+  quick_115: { amountXaf: 1500, coins: 115, label: 'Quick Refill (115 Coins)' },
+  exam_280: { amountXaf: 3500, coins: 280, label: 'Exam Refill (280 Coins)' },
+  scholar: { amountXaf: 2000, coins: 300, planTier: 'scholar', label: 'Scholar Plus (250 + 50 Bonus Coins/mo)' },
+  pro: { amountXaf: 4500, coins: 800, planTier: 'pro', label: 'Exam Pro (600 + 200 VIP Bonus Coins/mo)' },
+  group_pass: { amountXaf: 8500, coins: 1600, planTier: 'group_pass', label: 'Group / Class Pass (1,200 + 400 Bonus Coins/mo)' },
 };
 
 export default async function handler(req: any, res: any) {

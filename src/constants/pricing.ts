@@ -6,7 +6,6 @@ export interface FeatureCreditRule {
   avgTokens: string;
   credits: number; // 0 = FREE (Learnly Coins)
   category: 'free' | 'light' | 'medium' | 'heavy';
-  estApiCostUsd?: string;
 }
 
 export interface SubscriptionTierSpec {
@@ -16,26 +15,27 @@ export interface SubscriptionTierSpec {
   priceUsd: string;
   priceXaf: string;
   amountXaf: number;
-  monthlyCredits: number;
+  baseCredits: number;
+  bonusCredits: number;
+  monthlyCredits: number; // baseCredits + bonusCredits
+  savingsLabel?: string;
   highlight?: boolean;
   badge?: string;
   perks: string[];
 }
 
 export interface OneTimeCoinPackSpec {
-  id: 'pocket_60' | 'exam_220' | 'term_650';
+  id: 'mini_35' | 'quick_115' | 'exam_280';
   name: string;
   coins: number;
   priceXaf: string;
   priceUsd: string;
   amountXaf: number;
-  bonusLabel?: string;
-  highlight?: boolean;
   description: string;
 }
 
 /**
- * Learnly Coins cost schedule — engineered for 75%–88%+ net profit margin
+ * Learnly Coins cost schedule — engineered for 79%–90%+ net profit margin
  * across Gemini Flash-Lite text, Gemini Flash vision, and Inworld Studio Voice TTS.
  */
 export const FEATURE_CREDIT_RULES: FeatureCreditRule[] = [
@@ -52,56 +52,55 @@ export const FEATURE_CREDIT_RULES: FeatureCreditRule[] = [
 ];
 
 /**
- * One-time Coin Packs (never expire — ideal for MTN MoMo / Orange Money pocket-money top-ups).
+ * One-Time Emergency Coin Refills (Decoy Tier — NO bonuses, NO VIP perks, higher cost/coin).
+ * Designed so students immediately recognize Monthly Subscriptions as 2x–2.6x better value.
  */
 export const ONE_TIME_COIN_PACKS: OneTimeCoinPackSpec[] = [
   {
-    id: 'pocket_60',
-    name: 'Pocket Pack',
-    coins: 60,
+    id: 'mini_35',
+    name: 'Mini Refill',
+    coins: 35,
     priceXaf: '500 FCFA',
     priceUsd: '$0.99',
     amountXaf: 500,
-    description: 'Quick homework help & revision before a class test.',
+    description: 'Emergency single-night refill. Standard rate (14.3 FCFA/Coin), no subscriber perks.',
   },
   {
-    id: 'exam_220',
-    name: 'Exam Pack',
-    coins: 220,
+    id: 'quick_115',
+    name: 'Quick Refill',
+    coins: 115,
     priceXaf: '1,500 FCFA',
     priceUsd: '$2.49',
     amountXaf: 1500,
-    bonusLabel: '+22% BONUS',
-    highlight: true,
-    description: 'Most popular one-time pack for mocks, past-paper OCR & quizzes.',
+    description: 'Pay-once refill (13.0 FCFA/Coin). No bonus coins or subscriber features.',
   },
   {
-    id: 'term_650',
-    name: 'Term Vault',
-    coins: 650,
-    priceXaf: '4,000 FCFA',
-    priceUsd: '$6.99',
-    amountXaf: 4000,
-    bonusLabel: '+35% BONUS',
-    description: 'Full GCE or university semester prep with zero monthly commitment.',
+    id: 'exam_280',
+    name: 'Exam Refill',
+    coins: 280,
+    priceXaf: '3,500 FCFA',
+    priceUsd: '$5.99',
+    amountXaf: 3500,
+    description: 'One-time exam top-up (12.5 FCFA/Coin). Standard access without Pro perks.',
   },
 ];
 
 /**
- * Monthly Subscription Tiers (USD + Cameroon FCFA).
- * Anchored against Pocket Pack for high conversion and >80% blended gross margin.
+ * Monthly Subscription Tiers (Hero — Base + VIP Bonus framing, Rollover, Streak Shield & 80%+ net profit).
  */
 export const SUBSCRIPTION_TIERS: SubscriptionTierSpec[] = [
   {
     id: 'free',
     name: 'Free Starter',
-    tagline: 'Try Learnly free every day',
+    tagline: 'Daily study essentials at zero cost',
     priceUsd: '$0 / mo',
     priceXaf: '0 FCFA / mo',
     amountXaf: 0,
+    baseCredits: 30,
+    bonusCredits: 0,
     monthlyCredits: 30,
     perks: [
-      '30 Welcome Coins + 5 Free Daily Check-In Coins (up to 30)',
+      '30 Welcome Coins + 5 Daily Check-In Coins (capped at 30 max)',
       'Unlimited saved notes, flashcards, timetable & free Novels',
       'Full Community Feed & Peer Study Groups',
       'Live Board with free Device Voice',
@@ -110,47 +109,57 @@ export const SUBSCRIPTION_TIERS: SubscriptionTierSpec[] = [
   {
     id: 'scholar',
     name: 'Scholar Plus',
-    tagline: 'Everything an exam student needs',
+    tagline: 'Nearly 3x more Coins than Quick Refill for just 500 FCFA more',
     priceUsd: '$3.49 / mo',
     priceXaf: '2,000 FCFA / mo',
     amountXaf: 2000,
-    monthlyCredits: 350,
+    baseCredits: 250,
+    bonusCredits: 50,
+    monthlyCredits: 300,
+    savingsLabel: 'SAVE 49% VS REFILLS',
     highlight: true,
-    badge: 'BEST VALUE',
+    badge: 'MOST POPULAR',
     perks: [
-      '350 Learnly Coins every month (+45% more value vs Pocket Pack)',
-      'All 8 AI Teacher personalities & Practice Step-by-Step Marking',
-      'Image Analyzer, Practical Lab OCR & Exam Predictor included',
-      'Natural Studio Voice access on Live Teacher Board',
+      '250 Base + 50 Subscriber Bonus Coins (300 Total / month)',
+      '25% Unused Coin Rollover while subscribed',
+      'Natural Studio Voice, all 8 AI Teachers, Image OCR & Exam Predictor',
+      '1 Streak Shield / month + Scholar Profile Badge',
     ],
   },
   {
     id: 'pro',
     name: 'Exam Pro',
-    tagline: 'For heavy GCE, Uni & Teacher Studio users',
+    tagline: 'Maximum Coins, VIP Bonus & Teacher Studio access',
     priceUsd: '$7.49 / mo',
     priceXaf: '4,500 FCFA / mo',
     amountXaf: 4500,
-    monthlyCredits: 900,
-    badge: 'POWER USER',
+    baseCredits: 600,
+    bonusCredits: 200,
+    monthlyCredits: 800,
+    savingsLabel: 'SAVE 57% VS REFILLS',
+    badge: 'VIP BONUS',
     perks: [
-      '900 Learnly Coins / month for intensive exam prep',
-      'Full Book Analyzer & Teacher Studio (Scheme of Work & Exams)',
-      'Host up to 5 AI Teachers in Private Study Groups',
-      'Priority AI speed & Studio Voice lessons',
+      '600 Base + 200 VIP Bonus Coins (800 Total / month)',
+      '25% Unused Coin Rollover while subscribed',
+      'Full Book Analyzer, Teacher Studio & up to 5 AI Teachers in Private Groups',
+      '3 Streak Shields / month + VIP Pro Badge + Priority AI Speed',
     ],
   },
   {
     id: 'group_pass',
     name: 'Group / Class Pass',
-    tagline: 'Split with up to 15 classmates (~530 FCFA each)',
-    priceUsd: '$12.99 / mo',
-    priceXaf: '8,000 FCFA / mo',
-    amountXaf: 8000,
-    monthlyCredits: 1800,
+    tagline: 'Split with up to 15 classmates (~565 FCFA each)',
+    priceUsd: '$13.99 / mo',
+    priceXaf: '8,500 FCFA / mo',
+    amountXaf: 8500,
+    baseCredits: 1200,
+    bonusCredits: 400,
+    monthlyCredits: 1600,
+    savingsLabel: 'SAVE 60% VS REFILLS',
+    badge: 'GROUP VIP',
     perks: [
-      '1,800 Shared Group Coins / month for your Study Group',
-      'Up to 15 students & 5 AI Teachers in one Private Room',
+      '1,200 Base + 400 Group Bonus Coins (1,600 Shared Coins / month)',
+      'Up to 15 classmates & 5 AI Teachers in one Private Study Room',
       'Daily Group Quizzes & shared AI revision notes',
     ],
   },

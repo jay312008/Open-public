@@ -253,6 +253,30 @@ export default function CreditWalletScreen() {
                       </View>
                     </View>
 
+                    {tier.bonusCredits > 0 && (
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          backgroundColor: colors.surfaceMint,
+                          borderRadius: 12,
+                          paddingHorizontal: 10,
+                          paddingVertical: 7,
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Ionicons name="sparkles" size={14} color={colors.mintDark} />
+                          <Text style={{ color: colors.mintDark, fontSize: 12, fontWeight: '900' }}>
+                            {tier.baseCredits} Base + {tier.bonusCredits} Bonus = {tier.monthlyCredits} Coins
+                          </Text>
+                        </View>
+                        {tier.savingsLabel && (
+                          <Text style={{ color: colors.coral, fontSize: 10, fontWeight: '900' }}>{tier.savingsLabel}</Text>
+                        )}
+                      </View>
+                    )}
+
                     <View style={{ gap: 6, marginTop: 4 }}>
                       {tier.perks.map((perk) => (
                         <View key={perk} style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
@@ -292,12 +316,21 @@ export default function CreditWalletScreen() {
             </View>
           )}
 
-          {/* ONE-TIME COIN PACKS */}
+          {/* ONE-TIME EMERGENCY COIN REFILLS (No bonus, decoy contrast to Monthly Plans) */}
           {storeTab === 'packs' && (
             <View style={{ gap: 12 }}>
-              <Text style={{ color: colors.textSecondary, fontSize: 12.5, paddingHorizontal: 2 }}>
-                No monthly subscription. Top up once with MTN MoMo or Orange Money — your Coins never expire.
-              </Text>
+              <AnimatedPressable
+                onPress={() => setStoreTab('plans')}
+                style={[
+                  styles.banner,
+                  { backgroundColor: colors.surfaceCoralSoft, borderColor: colors.coral },
+                ]}
+              >
+                <Ionicons name="trending-up" size={18} color={colors.coral} />
+                <Text style={{ flex: 1, color: colors.text, fontSize: 12.5, lineHeight: 17, fontWeight: '700' }}>
+                  Smart Tip: Quick Refill gives 115 Coins for 1,500 FCFA — Scholar Plus gives 300 Coins + Studio Voice + Rollover for just 500 FCFA more. Tap to switch!
+                </Text>
+              </AnimatedPressable>
               {ONE_TIME_COIN_PACKS.map((pack) => {
                 const isBusy = busyItemId === pack.id;
                 return (
@@ -306,32 +339,25 @@ export default function CreditWalletScreen() {
                     style={[
                       styles.planCard,
                       {
-                        borderWidth: pack.highlight ? 1.8 : 1,
-                        borderColor: pack.highlight ? colors.coral : colors.border,
-                        backgroundColor: pack.highlight ? colors.surfaceCoralSoft : colors.surface,
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                        backgroundColor: colors.surface,
                       },
                     ]}
                   >
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                       <View style={{ flex: 1 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Text style={{ fontSize: 16, fontWeight: '900', color: colors.text }}>{pack.name}</Text>
-                          {pack.bonusLabel && (
-                            <View style={{ backgroundColor: colors.mintDark, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
-                              <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>{pack.bonusLabel}</Text>
-                            </View>
-                          )}
-                        </View>
-                        <Text style={{ color: colors.mintDark, fontSize: 13.5, fontWeight: '900', marginTop: 2 }}>
+                        <Text style={{ fontSize: 16, fontWeight: '900', color: colors.text }}>{pack.name}</Text>
+                        <Text style={{ color: colors.textSecondary, fontSize: 13.5, fontWeight: '800', marginTop: 2 }}>
                           +{pack.coins} Learnly Coins
                         </Text>
                       </View>
                       <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={{ fontSize: 16, fontWeight: '900', color: colors.coral }}>{pack.priceXaf}</Text>
+                        <Text style={{ fontSize: 16, fontWeight: '900', color: colors.text }}>{pack.priceXaf}</Text>
                         <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted }}>{pack.priceUsd}</Text>
                       </View>
                     </View>
-                    <Text style={{ color: colors.textSecondary, fontSize: 12.5, lineHeight: 17 }}>
+                    <Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 17 }}>
                       {pack.description}
                     </Text>
                     <AnimatedPressable
@@ -339,15 +365,17 @@ export default function CreditWalletScreen() {
                       disabled={Boolean(busyItemId)}
                       style={[
                         styles.payBtn,
-                        { backgroundColor: pack.highlight ? colors.coral : colors.mintDark, marginTop: 4 },
+                        { backgroundColor: colors.surfaceMuted, marginTop: 4 },
                       ]}
                     >
                       {isBusy ? (
-                        <ActivityIndicator size="small" color="#FFFFFF" />
+                        <ActivityIndicator size="small" color={colors.text} />
                       ) : (
                         <>
-                          <Ionicons name="wallet-outline" size={15} color="#FFFFFF" />
-                          <Text style={styles.payBtnText}>Buy Once · {pack.priceXaf} (MoMo / OM)</Text>
+                          <Ionicons name="wallet-outline" size={15} color={colors.text} />
+                          <Text style={[styles.payBtnText, { color: colors.text }]}>
+                            Emergency Refill · {pack.priceXaf}
+                          </Text>
                         </>
                       )}
                     </AnimatedPressable>
