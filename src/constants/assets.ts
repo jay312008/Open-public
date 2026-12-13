@@ -136,3 +136,13 @@ export const MollyPoseAssets = {
   happy: require('../../assets/images/molly/molly_happy.webp') as ImageSourcePropType,
   wave: require('../../assets/images/molly/molly_wave.webp') as ImageSourcePropType,
 };
+
+export const LeoPoseAssets = {
+  idle: require('../../assets/images/companions/leo.png') as ImageSourcePropType,
+  happy: require('../../assets/images/companions/leo_happy.png') as ImageSourcePropType,
+  celebrate: require('../../assets/images/companions/leo_celebrate.png') as ImageSourcePropType,
+  thinking: require('../../assets/images/companions/leo_thinking.png') as ImageSourcePropType,
+  run: require('../../assets/images/leo/leo_run.webp') as ImageSourcePropType,
+  fly: require('../../assets/images/leo/leo_fly.webp') as ImageSourcePropType,
+  wave: require('../../assets/images/leo/leo_wave.webp') as ImageSourcePropType,
+};

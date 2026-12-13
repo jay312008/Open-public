@@ -503,10 +503,15 @@ export default function HomeScreen() {
               style={StyleSheet.absoluteFill}
             />
 
-            {/* Independent Transparent Companion Character Layer (Pure Canvas 2D Animated Molly with Spring Physics & Eye Tracking) */}
+            {/* Independent Transparent Companion Character Layer (Pure Canvas 2D Animated Companion with Spring Physics & Eye Tracking) */}
             <View pointerEvents="box-none" style={[styles.mollyFgSlot, { zIndex: 4 }]}>
-              {profile.companionId === 'molly' ? (
-                <MollyCanvasMascot size={128} initialState="wave" tapToCycle />
+              {profile.companionId === 'molly' || profile.companionId === 'leo' ? (
+                <MollyCanvasMascot
+                  character={profile.companionId}
+                  size={128}
+                  initialState="wave"
+                  tapToCycle
+                />
               ) : (
                 <Image
                   source={CompanionAssets[profile.companionId]}
