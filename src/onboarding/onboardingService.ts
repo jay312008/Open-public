@@ -22,6 +22,7 @@ export interface OnboardingDraftState {
   educationLevel: AcademicLevelId;
   courseCategory: CourseCategoryId;
   selectedSubjectIds: string[];
+  likesNovels?: boolean;
   authMethod: 'google' | 'email' | 'guest' | null;
   updatedAt: string;
 }

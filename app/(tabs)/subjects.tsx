@@ -116,6 +116,11 @@ export default function SubjectsScreen() {
   const [novels, setNovels] = useState<NovelItem[]>(STARTER_NOVELS);
   const [novelsLoading, setNovelsLoading] = useState(false);
 
+
+  const [subjectSearch, setSubjectSearch] = useState('');
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+
   useEffect(() => {
     if (levelFilter !== 'Novels') return;
     let cancelled = false;
@@ -133,9 +138,6 @@ export default function SubjectsScreen() {
       clearTimeout(t);
     };
   }, [levelFilter, search]);
-  const [subjectSearch, setSubjectSearch] = useState('');
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
   const [customModalOpen, setCustomModalOpen] = useState(false);
 
   useEffect(() => {
