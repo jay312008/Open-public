@@ -232,7 +232,6 @@ export default function StudyGroupWorkspaceScreen() {
         group.subject,
         activeTeacher?.name ?? 'AI Study Companion',
         profile.educationLevel,
-        undefined,
         recentHistory
       );
       setAiMessages((prev) => [
@@ -241,7 +240,7 @@ export default function StudyGroupWorkspaceScreen() {
           id: `a-${Date.now()}`,
           sender: activeTeacher?.name ?? 'AI Study Companion',
           role: 'ai',
-          text: res.text || 'Let us solve this step by step!',
+          text: res.data?.text || 'Let us solve this step by step!',
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);
@@ -994,7 +993,7 @@ export default function StudyGroupWorkspaceScreen() {
                         {m.sender} · {m.time}
                       </Text>
                       {m.role === 'ai' ? (
-                        <RichText text={m.text} color={colors.text} fontSize={13.5} lineHeight={20} />
+                        <RichText text={m.text} color={colors.text} style={{ fontSize: 13.5, lineHeight: 20 }} />
                       ) : (
                         <Text style={{ color: '#FFFFFF', fontSize: 13.5, lineHeight: 20 }}>{m.text}</Text>
                       )}
