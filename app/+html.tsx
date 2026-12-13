@@ -22,6 +22,9 @@ export default function RootHtml({ children }: { children: React.ReactNode }) {
                  (prevents the header drifting and a blank band under the composer when
                  the mobile browser toolbar or keyboard changes the viewport height). */
               html, body {
+                position: fixed;
+                inset: 0;
+                width: 100%;
                 height: 100%;
                 overflow: hidden;
                 overscroll-behavior: none;

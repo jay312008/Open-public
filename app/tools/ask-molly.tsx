@@ -757,8 +757,8 @@ export default function AskMollyScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  statusWrap: { paddingHorizontal: 14, paddingBottom: 6 },
+  safe: { flex: 1, overflow: 'hidden' },
+  statusWrap: { paddingHorizontal: 14, paddingBottom: 6, flexShrink: 0 },
   statusCard: {
     flexDirection: 'row',
     alignItems: 'center',
