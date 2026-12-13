@@ -228,11 +228,12 @@ export default function StudyGroupWorkspaceScreen() {
       const studentProfileCtx = `[Student Profile: Name=${profile.displayName}, Level=${profile.educationLevel}]`;
       const personalityLine = `[Teacher Personality: ${activeGroupPersonality.name}] ${activeGroupPersonality.systemDirective}`;
       const res = await askMollyAI(
-        `${personalityLine}\n${studentProfileCtx}\n[Study Group: ${group.name} (${group.subject})]\n${clean}`,
+        `${personalityLine}\n[Study Group: ${group.name} (${group.subject})]\n${clean}`,
         group.subject,
+        studentProfileCtx,
+        recentHistory,
         activeTeacher?.name ?? 'AI Study Companion',
-        profile.educationLevel,
-        recentHistory
+        profile.educationLevel
       );
       setAiMessages((prev) => [
         ...prev,

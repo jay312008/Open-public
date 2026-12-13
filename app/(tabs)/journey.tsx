@@ -20,7 +20,7 @@ const SECTIONS = ['Journey', 'Plan', 'Progress', 'Achievements'] as const;
 export default function JourneyScreen() {
   const { width } = useWindowDimensions();
   const { colors, reducedMotion } = useTheme();
-  const { profile, journeyPlan, badges, toggleDailyTask, subjects } = useApp();
+  const { profile, journeyPlan, badges, toggleDailyTask, subjects, completedLessonIds } = useApp();
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string; openPlanBuilder?: string }>();
 
