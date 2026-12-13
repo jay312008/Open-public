@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Image, LayoutAnimation, Platform, ScrollView, StyleSheet, Text, TextInput, UIManager, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Circle } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
@@ -281,25 +282,53 @@ export default function HomeScreen() {
                     style={[styles.dualHalf, { paddingHorizontal: 10, gap: 8 }]}
                     accessibilityLabel="Your Journey. Tap to open, long press for progress summary"
                   >
-                    <View
-                      style={[
-                        styles.journeyRing,
-                        {
-                          width: 36,
-                          height: 36,
-                          borderRadius: 18,
-                          borderWidth: 3,
-                          borderColor: isDark ? 'rgba(74, 222, 128, 0.22)' : 'rgba(87,154,112,0.18)',
-                          borderTopColor: colors.brandGreen,
-                          borderRightColor: colors.brandGreen,
-                          backgroundColor: isDark ? 'rgba(22, 34, 28, 0.85)' : 'rgba(87,154,112,0.08)',
-                        },
-                      ]}
-                    >
-                      <Text style={{ fontSize: 10.5, fontWeight: '900', color: isDark ? '#FFFFFF' : colors.brandGreen }}>
-                        Lv.{profile.level}
-                      </Text>
-                    </View>
+                    {(() => {
+                      const ringSize = 42;
+                      const strokeW = 5;
+                      const radius = (ringSize - strokeW) / 2;
+                      const circumference = 2 * Math.PI * radius;
+                      const xpInLevel = profile.xp % 250;
+                      const levelProgress = Math.max(0.06, Math.min(1, xpInLevel / 250));
+                      const dashOffset = circumference * (1 - levelProgress);
+                      return (
+                        <View
+                          style={{
+                            width: ringSize,
+                            height: ringSize,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Svg width={ringSize} height={ringSize}>
+                            <Circle
+                              cx={ringSize / 2}
+                              cy={ringSize / 2}
+                              r={radius}
+                              stroke={isDark ? 'rgba(255,255,255,0.15)' : 'rgba(87,154,112,0.20)'}
+                              strokeWidth={strokeW}
+                              fill="none"
+                            />
+                            <Circle
+                              cx={ringSize / 2}
+                              cy={ringSize / 2}
+                              r={radius}
+                              stroke={isDark ? '#22C55E' : colors.brandGreen}
+                              strokeWidth={strokeW}
+                              strokeDasharray={`${circumference} ${circumference}`}
+                              strokeDashoffset={dashOffset}
+                              strokeLinecap="round"
+                              fill="none"
+                              transform={`rotate(-90 ${ringSize / 2} ${ringSize / 2})`}
+                            />
+                          </Svg>
+                          <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+                            <Text style={{ fontSize: 10.5, fontWeight: '900', color: isDark ? '#FFFFFF' : colors.text }}>
+                              Lv.{profile.level}
+                            </Text>
+                          </View>
+                        </View>
+                      );
+                    })()}
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={[styles.dualTitle, { color: colors.text, fontSize: 13 }]} numberOfLines={1}>
                         Your Journey
