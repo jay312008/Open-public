@@ -1,7 +1,10 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
+
+const STALE_CHUNK_RX =
+  /Requiring unknown module|Loading chunk|ChunkLoadError|dynamically imported module/i;
 
 interface State {
   hasError: boolean;
@@ -22,9 +25,30 @@ export class AppErrorBoundary extends React.Component<
 
   componentDidCatch(error: unknown) {
     console.error('[LearnyMol ErrorBoundary]', error);
+    const msg = error instanceof Error ? error.message : String(error ?? '');
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && STALE_CHUNK_RX.test(msg)) {
+      try {
+        const key = '@learnymol_chunk_reload';
+        const last = Number(window.sessionStorage.getItem(key) || '0');
+        if (Date.now() - last > 15000) {
+          window.sessionStorage.setItem(key, String(Date.now()));
+          window.location.reload();
+        }
+      } catch {
+        // non-fatal
+      }
+    }
   }
 
   handleReset = () => {
+    if (
+      Platform.OS === 'web' &&
+      typeof window !== 'undefined' &&
+      STALE_CHUNK_RX.test(this.state.message)
+    ) {
+      window.location.reload();
+      return;
+    }
     this.setState({ hasError: false, message: '' });
   };
 

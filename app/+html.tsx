@@ -28,15 +28,12 @@ export default function RootHtml({ children }: { children: React.ReactNode }) {
               }
               #root {
                 position: fixed;
-                top: 0;
-                left: 0;
-                right: 0;
-                bottom: 0;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                overflow: hidden;
                 display: flex;
                 flex-direction: column;
-              }
-              @supports (height: 100dvh) {
-                #root { height: 100dvh; bottom: auto; }
               }
               @media (prefers-color-scheme: dark) {
                 html, body, #root {
