@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Platform, StyleProp, StyleSheet, Text, TextStyle, View } from 'react-native';
 import { useTheme } from '@/theme/ThemeContext';
 import { formatMathText } from '@/lib/formatMathText';
+import { MathExpressionText, SubscriptSafeText, tokenizeMathFractions } from '@/components/MathExpressionText';
 
 /**
  * Lightweight, dependency-free renderer for AI chat/lesson text.
@@ -91,17 +92,25 @@ interface InlineProps {
   boldColor?: string;
 }
 
-/** Splits on **bold** and `code`, formatting math in each plain segment. */
+/** Splits on **bold** and `code`, rendering stacked vertical fractions & clean subscripts. */
 function Inline({ text, baseStyle, codeBg, codeColor }: InlineProps) {
+  const formattedFull = formatMathText(text);
+  // If this line has no bold/code markdown and contains a real math fraction, render stacked vertical fraction!
+  if (!text.includes('**') && !text.includes('`') && tokenizeMathFractions(formattedFull).some((t) => t.kind === 'frac')) {
+    return <MathExpressionText text={formattedFull} style={baseStyle} />;
+  }
+
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter((p) => p !== '');
   return (
     <Text style={baseStyle}>
       {parts.map((part, idx) => {
         if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
           return (
-            <Text key={idx} style={styles.bold}>
-              {formatMathText(part.slice(2, -2))}
-            </Text>
+            <SubscriptSafeText
+              key={idx}
+              text={formatMathText(part.slice(2, -2))}
+              style={[baseStyle, styles.bold]}
+            />
           );
         }
         if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
@@ -112,7 +121,7 @@ function Inline({ text, baseStyle, codeBg, codeColor }: InlineProps) {
             </Text>
           );
         }
-        return <Text key={idx}>{formatMathText(part)}</Text>;
+        return <SubscriptSafeText key={idx} text={formatMathText(part)} style={baseStyle} />;
       })}
     </Text>
   );

@@ -71,6 +71,9 @@ export function formatMathText(input: unknown): string {
   if (input === null || input === undefined) return '';
   let s = String(input);
   if (!s) return '';
+  // Normalize exotic Unicode Mathematical Alphanumeric Symbols (e.g. 𝑥, 𝑦, 𝑎, 𝟐) into standard ASCII so handwriting fonts never render <0xF0> boxes.
+  s = s.replace(/[\u{1D400}-\u{1D7FF}]/gu, (ch) => ch.normalize('NFKC'));
+
   // Letter subscripts (ₙ ₑ ₓ ᵧ …) are missing from the handwriting font and render as <0xE1>/<0xE2> boxes: use plain `_x`.
   const SUB_LETTERS: Record<string, string> = {
     'ₐ': 'a', 'ₑ': 'e', 'ₕ': 'h', 'ᵢ': 'i', 'ⱼ': 'j', 'ₖ': 'k', 'ₗ': 'l',

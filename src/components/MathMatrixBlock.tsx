@@ -1,4 +1,5 @@
 import React from 'react';
+import { MathExpressionText } from './MathExpressionText';
 import { StyleSheet, Text, TextStyle, View } from 'react-native';
 import { HorizontalScrollHint } from './HorizontalScrollHint';
 
@@ -191,7 +192,7 @@ export function MathTextWithMatrices({
   fadeColor?: string;
 }) {
   if (!hasMatrixSyntax(text)) {
-    return <Text style={style}>{text}</Text>;
+    return <MathExpressionText text={text} style={style} />;
   }
 
   const flatStyle = StyleSheet.flatten(style) || {};
