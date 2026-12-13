@@ -56,6 +56,7 @@ export default function OnboardingScreen() {
   const [educationLevel, setEducationLevel] = useState<AcademicLevelId>('O-Level');
   const [courseCategory, setCourseCategory] = useState<CourseCategoryId>('Science');
   const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>([]);
+  const [likesNovels, setLikesNovels] = useState(false);
   const [authMethod, setAuthMethod] = useState<'google' | 'email' | 'guest' | null>(null);
   const [returnToSummary, setReturnToSummary] = useState(false);
 
@@ -93,6 +94,7 @@ export default function OnboardingScreen() {
       educationLevel,
       courseCategory,
       selectedSubjectIds,
+      likesNovels,
       authMethod,
       updatedAt: new Date().toISOString(),
     });
@@ -301,6 +303,8 @@ export default function OnboardingScreen() {
             subjects={availableSubjects}
             selectedSubjectIds={selectedSubjectIds}
             onToggleSubject={handleToggleSubject}
+            likesNovels={likesNovels}
+            onToggleNovels={() => setLikesNovels((v) => !v)}
             onContinue={() => {
               setReturnToSummary(false);
               setStep('summary');

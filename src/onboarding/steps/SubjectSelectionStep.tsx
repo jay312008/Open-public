@@ -14,6 +14,8 @@ export function SubjectSelectionStep({
   subjects,
   selectedSubjectIds,
   onToggleSubject,
+  likesNovels,
+  onToggleNovels,
   onContinue,
 }: {
   educationLevel: AcademicLevelId;
@@ -21,6 +23,8 @@ export function SubjectSelectionStep({
   subjects: SubjectItem[];
   selectedSubjectIds: string[];
   onToggleSubject: (id: string) => void;
+  likesNovels?: boolean;
+  onToggleNovels?: () => void;
   onContinue: () => void;
 }) {
   const { isDark } = useTheme();

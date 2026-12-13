@@ -16,6 +16,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { fetchFreeNovels, NovelItem, STARTER_NOVELS } from '@/services/content/novelsCatalog';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
@@ -32,7 +33,7 @@ import {
   getDownloadedSubjectsMap,
 } from '@/services/content/OfflineContentService';
 
-const LEVEL_FILTERS = ['My Subjects', 'O-Level', 'A-Level', 'University'] as const;
+const LEVEL_FILTERS = ['My Subjects', 'O-Level', 'A-Level', 'University', 'Novels'] as const;
 
 function getSubjectVisual(subjectId: string, subjectName = ''): {
   bg: ImageSourcePropType;
@@ -112,6 +113,26 @@ export default function SubjectsScreen() {
   const params = useLocalSearchParams<{ subject?: string }>();
 
   const [levelFilter, setLevelFilter] = useState<(typeof LEVEL_FILTERS)[number]>('My Subjects');
+  const [novels, setNovels] = useState<NovelItem[]>(STARTER_NOVELS);
+  const [novelsLoading, setNovelsLoading] = useState(false);
+
+  useEffect(() => {
+    if (levelFilter !== 'Novels') return;
+    let cancelled = false;
+    setNovelsLoading(true);
+    const t = setTimeout(() => {
+      fetchFreeNovels(search).then((items) => {
+        if (!cancelled) {
+          setNovels(items);
+          setNovelsLoading(false);
+        }
+      });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [levelFilter, search]);
   const [subjectSearch, setSubjectSearch] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -233,7 +254,7 @@ export default function SubjectsScreen() {
             {/* Level Filter Pills (matches Screenshot_20261127_124750_Chrome.jpg) */}
             <TourTarget id="my_subjects_area">
               <View style={styles.levelRow}>
-                {LEVEL_FILTERS.map((lvl) => {
+                {LEVEL_FILTERS.filter((lvl) => lvl !== 'Novels' || Boolean(profile.likesNovels)).map((lvl) => {
                   const active = levelFilter === lvl;
                   return (
                     <AnimatedPressable

@@ -27,6 +27,7 @@ export interface StudentProfile {
   streakDays: number;
   credits: number;
   followers: string[]; // user IDs
+  likesNovels?: boolean;
   following: string[]; // user IDs
   academicStream?: 'Science' | 'Arts' | 'Commercial' | 'General';
   selectedSubjectIds?: string[];
