@@ -20,7 +20,7 @@ import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { CompanionAvatar } from '@/components/CompanionAvatar';
 import { HorizontalScrollHint } from '@/components/HorizontalScrollHint';
-import { Interactive3DPendulumSim } from '@/components/visuals/Interactive3DPendulumSim';
+import { Interactive3DPendulumSim } from '@/components/practical/Interactive3DPendulumSim';
 import { ChatVisualWidget, ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
 import { PracticalDataWorkspace } from '@/components/practical/PracticalDataWorkspace';
 import { YouTubeVideoSection } from '@/components/YouTubeVideoSection';
@@ -41,7 +41,7 @@ import {
   UploadedManualPage,
 } from '@/services/practical/PracticalEngine';
 import { askMollyAI } from '@/lib/aiGateway';
-import { exportHtmlToPdf } from '@/lib/pdfExport';
+import { exportDocumentAsPdf } from '@/lib/pdfExport';
 import { formatMathText } from '@/lib/formatMathText';
 import { requireCoins } from '@/lib/coinGuard';
 import { playSound } from '@/services/sound/SoundManager';
@@ -498,7 +498,7 @@ export default function PracticalLabScreen() {
   const askMollyAboutPractical = async (customQ?: string) => {
     const q = (customQ ?? mollyInput).trim();
     if (!q || mollySending) return;
-    if (!requireCoins(consumeCredits, 1, 'Practical Helper: Ask Molly', 'ask_molly', router)) return;
+    if (!requireCoins(consumeCredits, 1, 'Practical Helper: Ask Molly', 'ai-chat', router)) return;
 
     const userTurn: PracticalChatTurn = {
       id: `u-${Date.now()}`,
@@ -527,14 +527,15 @@ export default function PracticalLabScreen() {
         .filter(Boolean)
         .join('\n');
 
-      const reply = await askMollyAI({
-        question: q,
-        subject: String(guide.subject),
-        educationLevel: profile.educationLevel || 'O-Level',
-        companionName: 'Molly',
+      const res = await askMollyAI(
+        q,
+        String(guide.subject),
         learningContext,
-        history: mollyChat.slice(-6).map((m) => ({ role: m.role, content: m.text })),
-      });
+        mollyChat.slice(-6).map((m) => ({ role: m.role, content: m.text })),
+        'Molly',
+        profile.educationLevel || 'O-Level'
+      );
+      const reply = res.data;
 
       const formattedReply = [
         reply.heading,
@@ -575,15 +576,18 @@ export default function PracticalLabScreen() {
       Alert.alert('Write Your Findings First', 'Enter your observations, conclusion, or evaluation so Molly can give specific feedback.');
       return;
     }
-    if (!requireCoins(consumeCredits, 2, 'Practical Report Review', 'ask_molly', router)) return;
+    if (!requireCoins(consumeCredits, 2, 'Practical Report Review', 'ai-chat', router)) return;
     setReviewingReport(true);
     try {
-      const reply = await askMollyAI({
-        question: `Please review my practical report for "${guide.experimentTitle}" (${guide.subject}). Separate feedback on: (1) My actual observations, (2) Whether my conclusion matches the scientific principle, (3) Sources of error & precautions, and (4) Concrete improvements.\n\nMy Observations: ${studentObservations || '(none)'}\nMy Conclusion: ${studentConclusion || '(none)'}\nMy Evaluation: ${studentEvaluation || '(none)'}`,
-        subject: String(guide.subject),
-        educationLevel: profile.educationLevel || 'O-Level',
-        companionName: 'Molly',
-      });
+      const res = await askMollyAI(
+        `Please review my practical report for "${guide.experimentTitle}" (${guide.subject}). Separate feedback on: (1) My actual observations, (2) Whether my conclusion matches the scientific principle, (3) Sources of error & precautions, and (4) Concrete improvements.\n\nMy Observations: ${studentObservations || '(none)'}\nMy Conclusion: ${studentConclusion || '(none)'}\nMy Evaluation: ${studentEvaluation || '(none)'}`,
+        String(guide.subject),
+        undefined,
+        undefined,
+        'Molly',
+        profile.educationLevel || 'O-Level'
+      );
+      const reply = res.data;
       setReportFeedback(
         [reply.heading, reply.text, ...(reply.steps?.map((s) => `• ${s.title}: ${s.detail}`) ?? []), reply.tip]
           .filter(Boolean)
@@ -601,25 +605,38 @@ export default function PracticalLabScreen() {
     if (exportingPdf) return;
     setExportingPdf(true);
     try {
-      const tableHtml = rows
+      const tableText = rows
         .map(
           (r, i) =>
-            `<tr><td>${i + 1}</td><td>${escapeHtml(r.xVal || '—')}</td><td>${escapeHtml(r.yRawVal || '—')}</td><td>${escapeHtml(r.yTrial2 || '—')}</td><td>${r.source === 'illustrative_sample' ? 'Sample (Learning Only)' : 'Student'}</td></tr>`
+            `Row ${i + 1} (${r.source === 'illustrative_sample' ? 'Sample - Learning Only' : 'Student'}): ${guide.tableSpec.xLabel} = ${r.xVal || '—'} | ${guide.tableSpec.yRawLabel} = ${r.yRawVal || '—'}${r.yTrial2 ? ` | Trial 2/Final = ${r.yTrial2}` : ''}`
         )
-        .join('');
-      const html = `
-        <h1>${escapeHtml(guide.experimentTitle)}</h1>
-        <p class="meta"><strong>Subject:</strong> ${escapeHtml(String(guide.subject))} · <strong>Level:</strong> ${escapeHtml(guide.academicLevel)} · <strong>Student:</strong> ${escapeHtml(profile.displayName)}</p>
-        <h2>1. Aim / Objective</h2><p>${escapeHtml(guide.objective)}</p>
-        <h2>2. Apparatus</h2><ul>${guide.apparatus.map((a) => `<li><strong>${escapeHtml(a.name)}</strong>: ${escapeHtml(a.purpose)}</li>`).join('')}</ul>
-        <h2>3. Procedure</h2><ol>${guide.procedure.map((p) => `<li>${escapeHtml(p.step)}</li>`).join('')}</ol>
-        <h2>4. Recorded Table</h2>
-        <table><thead><tr><th>#</th><th>${escapeHtml(guide.tableSpec.xLabel)}</th><th>${escapeHtml(guide.tableSpec.yRawLabel)}</th><th>Trial 2 / Final</th><th>Source</th></tr></thead><tbody>${tableHtml}</tbody></table>
-        <h2>5. Observations</h2><p>${escapeHtml(studentObservations || 'Not entered yet.')}</p>
-        <h2>6. Conclusion</h2><p>${escapeHtml(studentConclusion || 'Not entered yet.')}</p>
-        <h2>7. Evaluation & Precautions</h2><p>${escapeHtml(studentEvaluation || guide.precautions.join('; '))}</p>
-      `;
-      await exportHtmlToPdf({ title: guide.experimentTitle, html });
+        .join('\n');
+
+      await exportDocumentAsPdf({
+        title: guide.experimentTitle,
+        subtitle: `Practical Laboratory Report · Student: ${profile.displayName}`,
+        subject: String(guide.subject),
+        level: guide.academicLevel,
+        sections: [
+          { heading: '1. Aim / Objective', body: guide.objective },
+          {
+            heading: '2. Apparatus & Materials',
+            body: guide.apparatus.map((a) => `• ${a.name}: ${a.purpose}`).join('\n') || 'See manual.',
+          },
+          {
+            heading: '3. Procedure',
+            body: guide.procedure.map((p, i) => `${i + 1}. ${p.step}`).join('\n'),
+          },
+          { heading: '4. Recorded Table', body: tableText || 'No readings entered.' },
+          { heading: '5. Observations', body: studentObservations || 'Not entered yet.' },
+          { heading: '6. Conclusion', body: studentConclusion || 'Not entered yet.' },
+          {
+            heading: '7. Evaluation & Precautions',
+            body: studentEvaluation || guide.precautions.map((p) => `• ${p}`).join('\n'),
+          },
+        ],
+        footerNote: 'Generated by LearnyMol Practical Helper',
+      });
     } catch {
       Alert.alert('PDF Export Failed', 'Could not export the practical report PDF right now.');
     } finally {
