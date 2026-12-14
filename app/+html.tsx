@@ -40,7 +40,7 @@ export default function RootHtml({ children }: { children: React.ReactNode }) {
               }
               @media (prefers-color-scheme: dark) {
                 html, body, #root {
-                  background-color: #14171F;
+                  background-color: #151B19;
                 }
               }
             `,
