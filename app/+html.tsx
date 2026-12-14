@@ -8,13 +8,13 @@ export default function RootHtml({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, interactive-widget=resizes-content" />
-        <meta name="theme-color" content="#FBE4E1" />
+        <meta name="theme-color" content="#181E1C" />
         <ScrollViewStyleReset />
         <style
           dangerouslySetInnerHTML={{
             __html: `
               html, body, #root {
-                background-color: #FFF6F4;
+                background-color: #181E1C;
                 margin: 0;
                 padding: 0;
               }

@@ -5,17 +5,23 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Stack, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
+import * as SplashScreen from 'expo-splash-screen';
 import { ThemeProvider, useTheme } from '@/theme/ThemeContext';
 import { AppProvider, useApp } from '@/store/AppContext';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { RouteTransitionSkeleton } from '@/components/SkeletonLoader';
 import { FloatingCalculator } from '@/components/FloatingCalculator';
 import { AppUpdateSheet } from '@/components/AppUpdateSheet';
+import { AnimatedSplashScreen } from '@/components/AnimatedSplashScreen';
 import { TourProvider } from '@/tour/TourContext';
 import { CommunityCloudSync } from '@/components/CommunityCloudSync';
 import { ProductTourOverlay } from '@/tour/ProductTourOverlay';
 import { initNotifications, requestNotificationPermissions } from '@/services/notifications/NotificationService';
 import { updateDailyActivity } from '@/services/challenge/OfficialChallengeService';
+
+if (Platform.OS !== 'web') {
+  void SplashScreen.preventAutoHideAsync().catch(() => {});
+}
 
 if (Platform.OS === 'android') {
   try {
@@ -146,13 +152,14 @@ function RootNavigator() {
       <AppUpdateSheet />
       <ProductTourOverlay />
       <CommunityCloudSync />
+      <AnimatedSplashScreen ready={hydrated} />
     </View>
   );
 }
 
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#FFF6F4' }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#181E1C' }}>
       <SafeAreaProvider>
         <ThemeProvider>
           <AppErrorBoundary>

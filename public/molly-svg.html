@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Molly — Pure Vector 2-Bone SVG Mascot (Learnly)</title>
+<style>
+  :root {
+    --bg: #FFF9F5;
+    --surface: #FFFFFF;
+    --surface-muted: #F5EFEA;
+    --text: #1F2937;
+    --text-muted: #6B7280;
+    --border: rgba(31, 41, 55, 0.10);
+    --coral: #F07867;
+    --sage: #579A70;
+    --sage-dark: #3B7A57;
+    --stage-top: #E9F6EC;
+    --stage-bot: #FFF9F5;
+    --ground: #D9EBD9;
+    --ground-line: #B7D9BE;
+    --cloud: rgba(255,255,255,0.92);
+  }
+  body.dark {
+    --bg: #131917;
+    --surface: #1B2521;
+    --surface-muted: #24332D;
+    --text: #F3F7F4;
+    --text-muted: #9CB2A6;
+    --border: rgba(255, 255, 255, 0.10);
+    --stage-top: #18231F;
+    --stage-bot: #1F2E28;
+    --ground: #141E1A;
+    --ground-line: #2B4539;
+    --cloud: rgba(156,178,166,0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    transition: background 0.25s ease, color 0.25s ease;
+  }
+  .card {
+    width: 100%;
+    max-width: 720px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 28px;
+    box-shadow: 0 22px 60px rgba(15, 23, 42, 0.10);
+    overflow: hidden;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 22px;
+    border-bottom: 1px solid var(--border);
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .dot {
+    width: 11px; height: 11px; border-radius: 50%;
+    background: var(--sage);
+    box-shadow: 0 0 0 4px rgba(87, 154, 112, 0.18);
+  }
+  .title { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
+  .subtitle { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+  .top-actions { display: flex; gap: 8px; }
+  .mini-btn {
+    border: 1px solid var(--border);
+    background: var(--surface-muted);
+    color: var(--text);
+    font-size: 12px; font-weight: 700;
+    padding: 7px 12px; border-radius: 999px;
+    cursor: pointer;
+    transition: transform 0.15s ease;
+  }
+  .mini-btn:hover { transform: translateY(-1px); }
+  .stage-wrap {
+    position: relative;
+    width: 100%;
+    height: 440px;
+    background: linear-gradient(180deg, var(--stage-top) 0%, var(--stage-bot) 100%);
+    overflow: hidden;
+    cursor: pointer;
+    user-select: none;
+    touch-action: none;
+  }
+  svg#molly-svg { width: 100%; height: 100%; display: block; }
+  .badge-pill {
+    position: absolute; top: 14px; left: 16px;
+    background: rgba(255,255,255,0.86);
+    color: #1F2937;
+    font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+    padding: 6px 12px; border-radius: 999px;
+    border: 1px solid rgba(31,41,55,0.08);
+    pointer-events: none;
+  }
+  body.dark .badge-pill {
+    background: rgba(27,37,33,0.86); color: #E5F1E6; border-color: rgba(255,255,255,0.12);
+  }
+  .hint-pill {
+    position: absolute; top: 14px; right: 16px;
+    background: rgba(240, 120, 103, 0.14); color: var(--coral);
+    font-size: 11px; font-weight: 700;
+    padding: 6px 12px; border-radius: 999px;
+    pointer-events: none;
+  }
+  .controls {
+    padding: 18px 22px 22px;
+    display: flex; flex-direction: column; gap: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .state-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .state-btn {
+    border: 1.5px solid var(--border);
+    background: var(--surface-muted);
+    color: var(--text);
+    font-size: 13px; font-weight: 800;
+    padding: 9px 18px; border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .state-btn:hover { transform: translateY(-2px); }
+  .state-btn.active {
+    background: var(--sage); border-color: var(--sage-dark); color: #FFFFFF;
+    box-shadow: 0 8px 20px rgba(87, 154, 112, 0.28);
+    transform: translateY(-1px) scale(1.03);
+  }
+  .meta-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap;
+    font-size: 12px; color: var(--text-muted); font-weight: 600;
+  }
+  .slider-wrap { display: flex; align-items: center; gap: 8px; }
+  input[type="range"] { accent-color: var(--sage); cursor: pointer; }
+  .blink-lids { opacity: 0; }
+  .blink-lids.closed { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <div>
+        <div class="title">Molly — Pure Vector 2-Bone SVG Rig</div>
+        <div class="subtitle">100% Vector • Real Knee &amp; Elbow Bends • Grounded Kinematics • Cursor Eyes</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="mini-btn" id="flip-btn" type="button">Flip Facing</button>
+      <button class="mini-btn" id="theme-btn" type="button">Dark Stage</button>
+    </div>
+  </div>
+
+  <div class="stage-wrap" id="stage">
+    <div class="badge-pill" id="state-badge">STATE: WAVE</div>
+    <div class="hint-pill">Move cursor for eye tracking • Click Molly to bounce</div>
+
+    <svg id="molly-svg" viewBox="0 0 680 440" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pure Vector Animated Molly Mascot">
+      <defs>
+        <!-- Rich Multi-Stop Studio Gradients matching official Molly -->
+        <radialGradient id="fur-main" cx="42%" cy="32%" r="68%">
+          <stop offset="0%" stop-color="#8A5A3C" />
+          <stop offset="55%" stop-color="#653C24" />
+          <stop offset="100%" stop-color="#442514" />
+        </radialGradient>
+        <radialGradient id="fur-back" cx="45%" cy="35%" r="68%">
+          <stop offset="0%" stop-color="#6D462E" />
+          <stop offset="100%" stop-color="#361D0F" />
+        </radialGradient>
+        <radialGradient id="belly-grad" cx="50%" cy="38%" r="62%">
+          <stop offset="0%" stop-color="#F7DFC4" />
+          <stop offset="70%" stop-color="#E5BE96" />
+          <stop offset="100%" stop-color="#C89B71" />
+        </radialGradient>
+        <radialGradient id="muzzle-grad" cx="48%" cy="35%" r="65%">
+          <stop offset="0%" stop-color="#FCE8D0" />
+          <stop offset="68%" stop-color="#E9C39D" />
+          <stop offset="100%" stop-color="#CCA078" />
+        </radialGradient>
+        <linearGradient id="sweater-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#FDF5E6" />
+          <stop offset="65%" stop-color="#F1E2C8" />
+          <stop offset="100%" stop-color="#DFCAA9" />
+        </linearGradient>
+        <linearGradient id="sweater-back" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#DDD0B8" />
+          <stop offset="100%" stop-color="#BEA988" />
+        </linearGradient>
+        <linearGradient id="cap-grad" x1="20%" y1="0%" x2="80%" y2="100%">
+          <stop offset="0%" stop-color="#87DF4E" />
+          <stop offset="55%" stop-color="#5DB936" />
+          <stop offset="100%" stop-color="#3B8722" />
+        </linearGradient>
+        <linearGradient id="cap-brim" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#6ECB3E" />
+          <stop offset="100%" stop-color="#357A1F" />
+        </linearGradient>
+        <linearGradient id="pack-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#6DC840" />
+          <stop offset="100%" stop-color="#357A20" />
+        </linearGradient>
+        <linearGradient id="glove-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#FFFFFF" />
+          <stop offset="100%" stop-color="#DCE2E8" />
+        </linearGradient>
+        <linearGradient id="paw-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#F3B89C" />
+          <stop offset="100%" stop-color="#D38C6E" />
+        </linearGradient>
+        <radialGradient id="nose-grad" cx="35%" cy="30%" r="65%">
+          <stop offset="0%" stop-color="#FF9EA5" />
+          <stop offset="60%" stop-color="#EA6B75" />
+          <stop offset="100%" stop-color="#B9444E" />
+        </radialGradient>
+        <linearGradient id="hp-band" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#FFFFFF" />
+          <stop offset="100%" stop-color="#CBD5E1" />
+        </linearGradient>
+        <radialGradient id="shadow-grad" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#0F172A" stop-opacity="0.32" />
+          <stop offset="70%" stop-color="#0F172A" stop-opacity="0.12" />
+          <stop offset="100%" stop-color="#0F172A" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="fly-glow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#579A70" stop-opacity="0.32" />
+          <stop offset="100%" stop-color="#579A70" stop-opacity="0" />
+        </radialGradient>
+        <clipPath id="clip-eye-L"><ellipse cx="-4" cy="-10" rx="14.5" ry="15.5" /></clipPath>
+        <clipPath id="clip-eye-R"><ellipse cx="34" cy="-13" rx="12" ry="14" /></clipPath>
+      </defs>
+
+      <!-- PARALLAX CLOUDS -->
+      <g id="clouds" opacity="0.92">
+        <g id="cloud-1"><path d="M84,88 C84,74 98,66 110,70 C116,56 138,54 146,68 C158,66 168,76 168,88 Z" fill="var(--cloud)" /></g>
+        <g id="cloud-2"><path d="M446,66 C446,54 458,46 470,50 C476,38 496,36 504,48 C514,46 524,56 524,66 Z" fill="var(--cloud)" /></g>
+        <g id="cloud-3"><path d="M276,114 C276,104 286,98 296,101 C301,91 318,90 324,100 C333,98 341,106 341,114 Z" fill="var(--cloud)" /></g>
+      </g>
+
+      <!-- GROUND PLANE + PARALLAX ROAD DASHES -->
+      <rect x="0" y="364" width="680" height="76" fill="var(--ground)" />
+      <line x1="0" y1="364" x2="680" y2="364" stroke="var(--ground-line)" stroke-width="2" />
+      <g id="road-dashes" stroke="var(--ground-line)" stroke-width="3" stroke-linecap="round" opacity="0.85"></g>
+
+      <g id="fx-back"></g>
+      <ellipse id="ground-shadow" cx="340" cy="374" rx="64" ry="13" fill="url(#shadow-grad)" />
+      <circle id="fly-aura" cx="340" cy="240" r="105" fill="url(#fly-glow)" opacity="0" />
+
+      <!-- CHARACTER ROOT (ground contact at y = 372, hip neutral at y = 304) -->
+      <g id="char-flip" transform="translate(340, 304)">
+        <g id="hip-root">
+
+          <!-- 1. TAIL (spring wag) -->
+          <g transform="translate(-38, -2)">
+            <g id="b-tail">
+              <path d="M0,0 C-18,2 -32,10 -44,4 C-34,16 -18,20 2,12 Z" fill="url(#fur-back)" />
+            </g>
+          </g>
+
+          <!-- 2. BACKPACK (damped spring bounce) -->
+          <g transform="translate(-38, -56)">
+            <g id="b-pack">
+              <rect x="-36" y="-34" width="44" height="68" rx="18" fill="url(#pack-grad)" stroke="#2A6319" stroke-width="2" />
+              <path d="M-34,-12 C-22,-16 -6,-16 4,-10" fill="none" stroke="#2A6319" stroke-width="2" />
+              <rect x="-32" y="2" width="32" height="24" rx="8" fill="#52AD32" stroke="#2A6319" stroke-width="1.6" />
+              <!-- Leaf logo on backpack pocket -->
+              <path d="M-16,20 L-16,12 M-16,15 C-22,13 -22,7 -16,9 C-16,12 -16,15 -16,15 Z M-16,15 C-10,13 -10,7 -16,9 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.2" stroke-linecap="round" />
+            </g>
+          </g>
+
+          <!-- 3. BACK ARM (2-Bone: Upper Arm + Forearm + Gloved Hand, 78% depth shaded) -->
+          <g transform="translate(30, -76)">
+            <g id="b-arm-b-u">
+              <rect x="-11" y="-8" width="22" height="36" rx="11" fill="url(#sweater-back)" stroke="#A79476" stroke-width="1.5" />
+              <!-- Elbow joint at (0, 24) -->
+              <g transform="translate(0, 24)">
+                <g id="b-arm-b-f">
+                  <rect x="-10" y="-6" width="20" height="32" rx="10" fill="url(#sweater-back)" stroke="#A79476" stroke-width="1.5" />
+                  <!-- Green cuff -->
+                  <rect x="-10.5" y="19" width="21" height="8" rx="4" fill="#46962B" />
+                  <!-- Gloved hand -->
+                  <g transform="translate(0, 32)">
+                    <ellipse cx="0" cy="4" rx="11" ry="10.5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.3" />
+                    <ellipse cx="8" cy="1" rx="4.5" ry="3.2" transform="rotate(-24 8 1)" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.2" />
+                  </g>
+                </g>
+              </g>
+            </g>
+          </g>
+
+          <!-- 4. BACK LEG (2-Bone: Thigh + Shin + Paw, 78% depth shaded) -->
+          <g transform="translate(16, 4)">
+            <g id="b-leg-b-t">
+              <rect x="-14" y="-10" width="28" height="40" rx="14" fill="url(#fur-back)" />
+              <!-- Knee joint at (0, 28) -->
+              <g transform="translate(0, 28)">
+                <g id="b-leg-b-s">
+                  <rect x="-12" y="-8" width="24" height="36" rx="12" fill="url(#fur-back)" />
+                  <!-- Ankle + Paw at (0, 28) -->
+                  <g transform="translate(0, 28)">
+                    <g id="b-foot-b">
+                      <path d="M-12,-2 C-12,-7 18,-8 25,0 C28,4 26,8 20,8 L-10,8 C-14,8 -15,3 -12,-2 Z" fill="#C47E62" stroke="#8F5640" stroke-width="1.4" />
+                    </g>
+                  </g>
+                </g>
+              </g>
+            </g>
+          </g>
+
+          <!-- 5. TORSO (Plump furry lower belly + cream knit sweater + backpack straps) -->
+          <g transform="translate(0, -44)">
+            <g id="b-torso">
+              <!-- Brown furry lower torso / hips -->
+              <ellipse cx="0" cy="24" rx="46" ry="36" fill="url(#fur-main)" />
+              <!-- Cream furry belly patch -->
+              <ellipse cx="6" cy="25" rx="30" ry="23" fill="url(#belly-grad)" />
+              <!-- Cream knit sweater -->
+              <path d="M-43,-24 C-45,-48 45,-48 44,-22 L46,12 C46,24 -45,24 -45,12 Z" fill="url(#sweater-grad)" stroke="#D4BF9D" stroke-width="1.8" />
+              <!-- Sweater bottom ribbed hem -->
+              <path d="M-44,8 Q0,17 45,8 L45,16 Q0,25 -44,16 Z" fill="#E6D4B5" stroke="#CBB38E" stroke-width="1.2" />
+              <!-- Green collar trim -->
+              <path d="M-24,-39 Q2,-27 26,-38" fill="none" stroke="#53AD32" stroke-width="6.5" stroke-linecap="round" />
+              <!-- Green backpack straps over shoulders -->
+              <path d="M-29,-38 C-21,-18 -20,0 -27,12" fill="none" stroke="#4CA32E" stroke-width="9" stroke-linecap="round" />
+              <path d="M27,-38 C32,-20 33,-2 28,10" fill="none" stroke="#4CA32E" stroke-width="8" stroke-linecap="round" />
+            </g>
+          </g>
+
+          <!-- 6. FRONT LEG (2-Bone: Thigh + Shin + Paw) -->
+          <g transform="translate(-14, 6)">
+            <g id="b-leg-f-t">
+              <rect x="-15" y="-10" width="30" height="40" rx="15" fill="url(#fur-main)" />
+              <!-- Knee joint at (0, 28) -->
+              <g transform="translate(0, 28)">
+                <g id="b-leg-f-s">
+                  <rect x="-12.5" y="-8" width="25" height="36" rx="12.5" fill="url(#fur-main)" />
+                  <!-- Ankle + Paw at (0, 28) -->
+                  <g transform="translate(0, 28)">
+                    <g id="b-foot-f">
+                      <path d="M-12,-2 C-12,-7 19,-8 26,0 C29,4 27,8 21,8 L-10,8 C-14,8 -15,3 -12,-2 Z" fill="url(#paw-grad)" stroke="#A8694F" stroke-width="1.5" />
+                      <!-- Cute toe dividers -->
+                      <path d="M16,2 L21,7 M10,3 L14,7" stroke="#A8694F" stroke-width="1.3" stroke-linecap="round" />
+                    </g>
+                  </g>
+                </g>
+              </g>
+            </g>
+          </g>
+
+          <!-- 7. HEAD (Pivot at neck (0, -90) with lag follow-through + cursor eyes + snapping blink) -->
+          <g transform="translate(2, -92)">
+            <g id="b-head">
+              <!-- Head fur base -->
+              <ellipse cx="4" cy="-16" rx="58" ry="50" fill="url(#fur-main)" />
+              <!-- Soft cheek / muzzle highlight -->
+              <ellipse cx="18" cy="4" rx="34" ry="24" fill="url(#muzzle-grad)" />
+
+              <!-- Smiling Mouth + Buck Teeth -->
+              <path d="M2,11 Q18,32 34,10 Q18,16 2,11 Z" fill="#3B1510" />
+              <path d="M10,20 Q18,28 27,20 Q18,15 10,20 Z" fill="#F07878" />
+              <!-- Two cute white buck teeth -->
+              <rect x="13" y="12.5" width="5.2" height="6.8" rx="1.6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.7" />
+              <rect x="18.6" y="12.5" width="5.2" height="6.8" rx="1.6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="0.7" />
+
+              <!-- Snout puffs & glossy pink nose -->
+              <ellipse cx="12" cy="7" rx="11" ry="8" fill="#FCE7CE" />
+              <ellipse cx="26" cy="6" rx="10" ry="7.5" fill="#F6D7B6" />
+              <ellipse cx="21" cy="1" rx="8.5" ry="6.2" fill="url(#nose-grad)" />
+              <ellipse cx="19" cy="-1" rx="3.2" ry="1.8" fill="#FFFFFF" opacity="0.65" />
+
+              <!-- Whiskers -->
+              <g stroke="#E9CBB0" stroke-width="1.6" stroke-linecap="round" opacity="0.85">
+                <line x1="-12" y1="6" x2="-34" y2="11" />
+                <line x1="-11" y1="11" x2="-31" y2="20" />
+                <line x1="40" y1="4" x2="60" y2="7" />
+                <line x1="39" y1="9" x2="58" y2="16" />
+              </g>
+
+              <!-- Expressive Eyebrows -->
+              <path d="M-16,-31 Q-4,-38 8,-31" fill="none" stroke="#3A2011" stroke-width="3.2" stroke-linecap="round" />
+              <path d="M24,-33 Q34,-40 44,-33" fill="none" stroke="#3A2011" stroke-width="3" stroke-linecap="round" />
+
+              <!-- EYES (Clipped Sclera + Cursor-Tracking Pupils) -->
+              <g clip-path="url(#clip-eye-L)">
+                <ellipse cx="-4" cy="-10" rx="14.5" ry="15.5" fill="#FFFFFF" />
+                <g id="pupil-L">
+                  <circle cx="-2" cy="-9" r="10.2" fill="#4A2511" />
+                  <circle cx="-2" cy="-9" r="6.8" fill="#180B05" />
+                  <circle cx="2" cy="-13" r="3.4" fill="#FFFFFF" />
+                  <circle cx="-5.5" cy="-5" r="1.5" fill="#FFFFFF" opacity="0.75" />
+                </g>
+              </g>
+              <g clip-path="url(#clip-eye-R)">
+                <ellipse cx="34" cy="-13" rx="12" ry="14" fill="#FFFFFF" />
+                <g id="pupil-R">
+                  <circle cx="35.5" cy="-12" r="8.4" fill="#4A2511" />
+                  <circle cx="35.5" cy="-12" r="5.6" fill="#180B05" />
+                  <circle cx="38.5" cy="-15.5" r="2.8" fill="#FFFFFF" />
+                  <circle cx="32.5" cy="-8.5" r="1.3" fill="#FFFFFF" opacity="0.75" />
+                </g>
+              </g>
+
+              <!-- Crisp Snapping Eyelids (zero ghosting) -->
+              <g id="eyelids" class="blink-lids">
+                <ellipse cx="-4" cy="-10" rx="15" ry="16" fill="#653C24" />
+                <path d="M-17,-9 Q-4,-1 9,-10" fill="none" stroke="#2D160A" stroke-width="3.2" stroke-linecap="round" />
+                <ellipse cx="34" cy="-13" rx="12.5" ry="14.5" fill="#653C24" />
+                <path d="M23,-12 Q34,-5 45,-13" fill="none" stroke="#2D160A" stroke-width="3" stroke-linecap="round" />
+              </g>
+
+              <!-- Happy Squint Eyes -->
+              <g id="happy-eyes" opacity="0">
+                <ellipse cx="-4" cy="-10" rx="15" ry="16" fill="#653C24" />
+                <path d="M-16,-9 Q-4,-22 8,-9" fill="none" stroke="#2D160A" stroke-width="3.6" stroke-linecap="round" />
+                <ellipse cx="34" cy="-13" rx="12.5" ry="14.5" fill="#653C24" />
+                <path d="M24,-12 Q34,-23 44,-12" fill="none" stroke="#2D160A" stroke-width="3.4" stroke-linecap="round" />
+              </g>
+
+              <!-- Round Black Glasses with subtle lens gloss -->
+              <g>
+                <circle cx="-4" cy="-10" r="21" fill="rgba(255,255,255,0.09)" stroke="#23201E" stroke-width="3.6" />
+                <circle cx="34" cy="-13" r="18.5" fill="rgba(255,255,255,0.09)" stroke="#23201E" stroke-width="3.6" />
+                <path d="M16,-14 Q20,-19 24,-15" fill="none" stroke="#23201E" stroke-width="3.2" stroke-linecap="round" />
+                <line x1="-25" y1="-10" x2="-44" y2="-4" stroke="#23201E" stroke-width="3.4" stroke-linecap="round" />
+                <path d="M-15,-22 Q-10,-26 -4,-25" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.55" />
+                <path d="M25,-24 Q30,-27 35,-26" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" opacity="0.55" />
+              </g>
+
+              <!-- Green Leaf Baseball Cap -->
+              <g>
+                <!-- Cap dome -->
+                <path d="M-46,-36 C-48,-76 26,-86 42,-48 C22,-44 -20,-34 -46,-36 Z" fill="url(#cap-grad)" stroke="#2E6F1B" stroke-width="2" />
+                <!-- Cap curved brim -->
+                <path d="M-40,-34 C-12,-56 36,-62 58,-44 C64,-38 56,-28 42,-30 C20,-36 -12,-34 -40,-34 Z" fill="url(#cap-brim)" stroke="#2A6518" stroke-width="1.8" />
+                <!-- White Twin-Leaf Emblem on Cap -->
+                <path d="M6,-55 L6,-66 M6,-60 C-5,-64 -5,-74 5,-69 C6,-66 6,-60 6,-60 Z M6,-60 C17,-64 17,-74 7,-69 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" />
+              </g>
+
+              <!-- White & Green Leaf Headphones -->
+              <g>
+                <!-- Headband arc -->
+                <path d="M-48,-10 C-54,-46 -32,-74 -4,-74" fill="none" stroke="url(#hp-band)" stroke-width="9" stroke-linecap="round" />
+                <path d="M-48,-10 C-54,-46 -32,-74 -4,-74" fill="none" stroke="#94A3B8" stroke-width="1.4" stroke-linecap="round" />
+                <!-- Earcup outer white shell -->
+                <ellipse cx="-48" cy="0" rx="16" ry="23" transform="rotate(-12 -48 0)" fill="url(#hp-band)" stroke="#94A3B8" stroke-width="1.8" />
+                <!-- Earcup inner green disc -->
+                <ellipse cx="-50" cy="0" rx="11.5" ry="17.5" transform="rotate(-12 -50 0)" fill="url(#cap-grad)" />
+                <!-- Leaf logo on earcup -->
+                <path d="M-50,9 L-50,-3 M-50,2 C-57,0 -57,-8 -50,-5 Z M-50,2 C-43,0 -43,-8 -50,-5 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.3" stroke-linecap="round" />
+              </g>
+            </g>
+          </g>
+
+          <!-- 8. FRONT ARM (2-Bone: Upper Arm + Forearm + Gloved Hand) -->
+          <g transform="translate(-32, -74)">
+            <g id="b-arm-f-u">
+              <rect x="-12" y="-9" width="24" height="38" rx="12" fill="url(#sweater-grad)" stroke="#D4BF9D" stroke-width="1.6" />
+              <!-- Elbow joint at (0, 26) -->
+              <g transform="translate(0, 26)">
+                <g id="b-arm-f-f">
+                  <rect x="-11" y="-6" width="22" height="34" rx="11" fill="url(#sweater-grad)" stroke="#D4BF9D" stroke-width="1.6" />
+                  <!-- Green ribbed cuff -->
+                  <rect x="-11.5" y="21" width="23" height="9" rx="4.5" fill="#52B133" stroke="#367C1E" stroke-width="1.2" />
+                  <!-- White gloved hand -->
+                  <g transform="translate(0, 35)">
+                    <ellipse cx="0" cy="4" rx="12" ry="11" fill="url(#glove-grad)" stroke="#94A3B8" stroke-width="1.4" />
+                    <ellipse cx="9" cy="1" rx="5" ry="3.4" transform="rotate(-24 9 1)" fill="url(#glove-grad)" stroke="#94A3B8" stroke-width="1.3" />
+                  </g>
+                </g>
+              </g>
+            </g>
+          </g>
+
+        </g>
+      </g>
+
+      <g id="fx-front"></g>
+    </svg>
+  </div>
+
+  <div class="controls">
+    <div class="state-row" id="state-buttons">
+      <button class="state-btn" data-state="idle" type="button">Idle</button>
+      <button class="state-btn" data-state="walk" type="button">Walk</button>
+      <button class="state-btn" data-state="run" type="button">Run</button>
+      <button class="state-btn" data-state="fly" type="button">Fly</button>
+      <button class="state-btn" data-state="happy" type="button">Happy</button>
+      <button class="state-btn active" data-state="wave" type="button">Wave</button>
+    </div>
+    <div class="meta-row">
+      <span>Engine: Pure Vector 2-Bone Skeletal SVG (Zero Cutouts • Natural Knee/Elbow Bends)</span>
+      <div class="slider-wrap">
+        <label for="speed-slider">Speed</label>
+        <input id="speed-slider" type="range" min="0.4" max="1.8" step="0.1" value="1.0" />
+        <span id="speed-val">1.0x</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const stage = document.getElementById('stage');
+  const badge = document.getElementById('state-badge');
+  const charFlip = document.getElementById('char-flip');
+  const hipRoot = document.getElementById('hip-root');
+  const shadow = document.getElementById('ground-shadow');
+  const flyAura = document.getElementById('fly-aura');
+  const roadDashes = document.getElementById('road-dashes');
+  const fxBack = document.getElementById('fx-back');
+  const fxFront = document.getElementById('fx-front');
+  const eyelids = document.getElementById('eyelids');
+  const happyEyes = document.getElementById('happy-eyes');
+  const pupilL = document.getElementById('pupil-L');
+  const pupilR = document.getElementById('pupil-R');
+
+  const B = {
+    tail: document.getElementById('b-tail'),
+    pack: document.getElementById('b-pack'),
+    torso: document.getElementById('b-torso'),
+    head: document.getElementById('b-head'),
+    armFU: document.getElementById('b-arm-f-u'),
+    armFF: document.getElementById('b-arm-f-f'),
+    armBU: document.getElementById('b-arm-b-u'),
+    armBF: document.getElementById('b-arm-b-f'),
+    legFT: document.getElementById('b-leg-f-t'),
+    legFS: document.getElementById('b-leg-f-s'),
+    footF: document.getElementById('b-foot-f'),
+    legBT: document.getElementById('b-leg-b-t'),
+    legBS: document.getElementById('b-leg-b-s'),
+    footB: document.getElementById('b-foot-b'),
+  };
+
+  const clouds = [
+    { el: document.getElementById('cloud-1'), x: 0, speed: 12 },
+    { el: document.getElementById('cloud-2'), x: 0, speed: 8 },
+    { el: document.getElementById('cloud-3'), x: 0, speed: 16 },
+  ];
+
+  const dashes = [];
+  for (let i = 0; i < 11; i++) {
+    const line = document.createElementNS(SVG_NS, 'line');
+    line.setAttribute('y1', '390');
+    line.setAttribute('y2', '390');
+    roadDashes.appendChild(line);
+    dashes.push({ el: line, w: 34 });
+  }
+
+  const particles = [];
+  let state = 'wave';
+  let facing = 1;
+  let speedMul = 1.0;
+  let phase = 0;
+  let worldOff = 0;
+  let fxClock = 0;
+
+  let tPtrX = 0, tPtrY = 0, cPtrX = 0, cPtrY = 0;
+  let popY = 1, popVel = 0;
+  let packY = 0, packVel = 0, prevHipY = 0;
+  let blinkT = 2.4, blinking = false;
+
+  // Smoothly cross-faded 2-bone pose state
+  const C = {
+    hipY: 0, bodyRot: 0, sqY: 1,
+    headRot: 0, tail: 0,
+    armFU: 0, armFF: 0, armBU: 0, armBF: 0,
+    legFT: 0, legFS: 0, footF: 0,
+    legBT: 0, legBS: 0, footB: 0,
+    flyAura: 0, happyA: 0,
+  };
+
+  function pop() {
+    popY = 0.84;
+    popVel = 3.0;
+    spawnStars(5);
+  }
+  function setState(next) {
+    state = next;
+    badge.textContent = 'STATE: ' + next.toUpperCase();
+    document.querySelectorAll('.state-btn').forEach(b => b.classList.toggle('active', b.dataset.state === next));
+    pop();
+  }
+
+  document.getElementById('state-buttons').addEventListener('click', (e) => {
+    const btn = e.target.closest('.state-btn');
+    if (btn) setState(btn.dataset.state);
+  });
+  document.getElementById('flip-btn').addEventListener('click', () => { facing *= -1; pop(); });
+  document.getElementById('theme-btn').addEventListener('click', (e) => {
+    document.body.classList.toggle('dark');
+    e.target.textContent = document.body.classList.contains('dark') ? 'Light Stage' : 'Dark Stage';
+  });
+  const slider = document.getElementById('speed-slider');
+  const sval = document.getElementById('speed-val');
+  slider.addEventListener('input', () => {
+    speedMul = parseFloat(slider.value);
+    sval.textContent = speedMul.toFixed(1) + 'x';
+  });
+  stage.addEventListener('pointermove', (e) => {
+    const r = stage.getBoundingClientRect();
+    tPtrX = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.5) * 2));
+    tPtrY = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height - 0.45) * 2));
+  });
+  stage.addEventListener('pointerleave', () => { tPtrX = 0; tPtrY = 0; });
+  stage.addEventListener('click', pop);
+
+  function spawnDust() {
+    const c = document.createElementNS(SVG_NS, 'circle');
+    c.setAttribute('fill', 'var(--ground-line)');
+    fxBack.appendChild(c);
+    particles.push({
+      el: c, kind: 'dust',
+      x: 340 - facing * 22 + (Math.random() - 0.5) * 14,
+      y: 368 + (Math.random() - 0.5) * 6,
+      vx: -facing * (65 + Math.random() * 50),
+      vy: -(16 + Math.random() * 22),
+      r: 4.5 + Math.random() * 5, life: 0, maxLife: 0.45
+    });
+  }
+  function spawnWind() {
+    const l = document.createElementNS(SVG_NS, 'line');
+    l.setAttribute('stroke', '#579A70');
+    l.setAttribute('stroke-width', '2.4');
+    l.setAttribute('stroke-linecap', 'round');
+    fxBack.appendChild(l);
+    particles.push({
+      el: l, kind: 'wind',
+      x: facing === 1 ? 660 : 20,
+      y: 80 + Math.random() * 230,
+      vx: -facing * (340 + Math.random() * 140),
+      vy: 0, len: 34 + Math.random() * 44, life: 0, maxLife: 0.85
+    });
+  }
+  function spawnStars(n) {
+    const cols = ['#F07867', '#579A70', '#F59E0B', '#60A5FA'];
+    for (let i = 0; i < n; i++) {
+      const p = document.createElementNS(SVG_NS, 'path');
+      p.setAttribute('d', 'M0,-7 L1.8,-1.8 L7,0 L1.8,1.8 L0,7 L-1.8,1.8 L-7,0 L-1.8,-1.8 Z');
+      p.setAttribute('fill', cols[i % cols.length]);
+      fxFront.appendChild(p);
+      const a = -Math.PI * 0.85 + Math.random() * Math.PI * 0.7;
+      const spd = 65 + Math.random() * 85;
+      particles.push({
+        el: p, kind: 'star',
+        x: 340 + (Math.random() - 0.5) * 70,
+        y: 170 + (Math.random() - 0.5) * 30,
+        vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 35,
+        rot: Math.random() * 360, life: 0, maxLife: 0.7
+      });
+    }
+  }
+
+  const lerp = (a, b, t) => a + (b - a) * Math.min(1, t);
+  const rad = (d) => d * Math.PI / 180;
+  const L1 = 28, L2 = 28; // Thigh & shin lengths for grounded kinematics
+  let lastTs = performance.now();
+
+  function frame(ts) {
+    const rawDt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    const dt = rawDt * speedMul;
+    phase += dt;
+    fxClock += dt;
+
+    // Target 2-bone pose (positive leg angle = swings BACKWARD, negative = swings FORWARD;
+    // knee ALWAYS bends backward >= 0; elbow ALWAYS bends forward <= 0!)
+    const T = {
+      hipY: 0, bodyRot: 0, sqY: 1,
+      headRot: 0, tail: 0,
+      armFU: 6, armFF: -14, armBU: -4, armBF: -12,
+      legFT: 0, legFS: 0, footF: 0,
+      legBT: 0, legBS: 0, footB: 0,
+      flyAura: 0, happyA: 0,
+    };
+    let scrollSpeed = 0;
+
+    if (state === 'idle') {
+      const b = Math.sin(phase * 2.6);
+      T.hipY = b * 2.5;
+      T.sqY = 1 + b * 0.018;
+      T.headRot = Math.sin(phase * 1.3) * 3;
+      T.armFU = 8 + b * 3;
+      T.armFF = -18 - b * 3;
+      T.armBU = -6 - b * 3;
+      T.armBF = -14;
+      T.tail = Math.sin(phase * 3.2) * 8;
+    } else if (state === 'walk') {
+      const w = phase * 5.8;
+      // Front leg stride: swings forward (-26deg) to back (+24deg), knee bends backward during swing!
+      const sF = Math.sin(w);
+      const sB = Math.sin(w + Math.PI);
+      T.legFT = sF * 25;
+      T.legFS = Math.max(0, Math.cos(w) * 34 + 6);
+      T.footF = -(T.legFT + T.legFS) * 0.45;
+      T.legBT = sB * 25;
+      T.legBS = Math.max(0, Math.cos(w + Math.PI) * 34 + 6);
+      T.footB = -(T.legBT + T.legBS) * 0.45;
+
+      // Grounded hip kinematics: lowest foot reaches ground cleanly
+      const reachF = L1 * Math.cos(rad(T.legFT)) + L2 * Math.cos(rad(T.legFT + T.legFS));
+      const reachB = L1 * Math.cos(rad(T.legBT)) + L2 * Math.cos(rad(T.legBT + T.legBS));
+      T.hipY = (L1 + L2) - Math.max(reachF, reachB);
+      T.sqY = 1 - Math.abs(Math.sin(w)) * 0.025;
+      T.bodyRot = 5 + Math.cos(w * 2) * 1.8;
+      // Contralateral arms with natural forward elbow bend!
+      T.armFU = -sF * 26;
+      T.armFF = -22 - Math.max(0, sF) * 20;
+      T.armBU = -sB * 26;
+      T.armBF = -22 - Math.max(0, sB) * 20;
+      T.headRot = -3 + Math.sin(w * 2 - 0.5) * 2.5;
+      T.tail = Math.sin(w * 2) * 14;
+      scrollSpeed = 115;
+    } else if (state === 'run') {
+      const r = phase * 9.8;
+      const sF = Math.sin(r);
+      const sB = Math.sin(r + Math.PI);
+      T.legFT = sF * 42;
+      T.legFS = Math.max(4, Math.cos(r) * 58 + 18);
+      T.footF = -(T.legFT + T.legFS) * 0.3;
+      T.legBT = sB * 42;
+      T.legBS = Math.max(4, Math.cos(r + Math.PI) * 58 + 18);
+      T.footB = -(T.legBT + T.legBS) * 0.3;
+
+      T.hipY = -8 - Math.abs(Math.sin(r)) * 12;
+      T.sqY = 1 + Math.abs(Math.sin(r)) * 0.04 - 0.02;
+      T.bodyRot = 15 + Math.sin(r * 2) * 2.5;
+      // Classic bent-elbow pumping run arms!
+      T.armFU = -sF * 44;
+      T.armFF = -58 - Math.max(0, sF) * 18;
+      T.armBU = -sB * 44;
+      T.armBF = -58 - Math.max(0, sB) * 18;
+      T.headRot = -10 + Math.cos(r * 2 - 0.5) * 3;
+      T.tail = -16 + Math.sin(r * 2) * 16;
+      scrollSpeed = 265;
+      if (fxClock > 0.14) { fxClock = 0; spawnDust(); }
+    } else if (state === 'fly') {
+      const f = phase * 4.0;
+      T.hipY = -56 + Math.sin(f) * 14;
+      T.bodyRot = 24 + Math.sin(f * 0.9) * 4;
+      // Superhero glide: back arm stretched forward, front arm swept back smoothly!
+      T.armBU = -118 + Math.sin(f * 2.2) * 10;
+      T.armBF = -12;
+      T.armFU = 48 + Math.sin(f * 2.2) * 12;
+      T.armFF = -24;
+      T.legFT = 28 + Math.sin(f * 1.6) * 8;
+      T.legFS = 26 + Math.sin(f * 1.6) * 6;
+      T.footF = 18;
+      T.legBT = 38 - Math.sin(f * 1.6) * 8;
+      T.legBS = 32 - Math.sin(f * 1.6) * 6;
+      T.footB = 20;
+      T.headRot = -18 + Math.sin(f) * 3.5;
+      T.tail = -18 + Math.sin(f * 3) * 12;
+      T.flyAura = 0.92;
+      scrollSpeed = 290;
+      if (fxClock > 0.15) { fxClock = 0; spawnWind(); }
+    } else if (state === 'happy') {
+      const h = phase * 7.2;
+      const j = Math.max(0, Math.sin(h));
+      T.hipY = -j * 36;
+      T.sqY = j > 0.2 ? 1.05 : 0.94;
+      T.bodyRot = Math.sin(h * 0.5) * 5;
+      // Celebratory V-arms with natural curved elbows!
+      T.armFU = 130 + Math.sin(h * 2) * 12;
+      T.armFF = 16;
+      T.armBU = -132 - Math.sin(h * 2) * 12;
+      T.armBF = -16;
+      T.legFT = j * 14;
+      T.legFS = j * 28;
+      T.legBT = -j * 10;
+      T.legBS = j * 24;
+      T.headRot = Math.sin(h * 0.5) * 6;
+      T.tail = Math.sin(h * 3) * 22;
+      T.happyA = 1;
+      if (fxClock > 0.34) { fxClock = 0; spawnStars(2); }
+    } else {
+      // WAVE: natural bent-elbow wave! Far shoulder lifts slightly (-72deg), elbow bends up (-72deg) and waves!
+      const wv = phase * 3.0;
+      T.hipY = Math.sin(wv) * 3;
+      T.sqY = 1 + Math.sin(wv) * 0.015;
+      T.bodyRot = -2 + Math.sin(wv * 0.5) * 1.8;
+      T.armBU = -82 + Math.sin(phase * 8.8) * 8;
+      T.armBF = -68 + Math.sin(phase * 8.8 - 0.6) * 26;
+      T.armFU = 12 + Math.sin(wv) * 4;
+      T.armFF = -24;
+      T.headRot = 4 + Math.sin(wv) * 3.5;
+      T.tail = Math.sin(phase * 4.2) * 12;
+    }
+
+    // Smooth Rive-style bone cross-fade
+    const k = 1 - Math.exp(-13 * rawDt);
+    for (const key of Object.keys(C)) C[key] = lerp(C[key], T[key], k);
+
+    // Damped spring physics (tap pop + backpack secondary lag)
+    popVel += ((1 - popY) * 200 - popVel * 13) * rawDt;
+    popY += popVel * rawDt;
+    const popX = 1 / Math.max(0.78, Math.min(1.24, popY));
+
+    const hipVel = (C.hipY - prevHipY) / Math.max(0.004, rawDt);
+    prevHipY = C.hipY;
+    packVel += ((-packY) * 150 - packVel * 11 - hipVel * 0.14) * rawDt;
+    packY = Math.max(-10, Math.min(10, packY + packVel * rawDt));
+
+    // Cursor eye tracking
+    cPtrX = lerp(cPtrX, tPtrX, 1 - Math.exp(-10 * rawDt));
+    cPtrY = lerp(cPtrY, tPtrY, 1 - Math.exp(-10 * rawDt));
+    const ex = cPtrX * facing * 4.4;
+    const ey = cPtrY * 3.6;
+    pupilL.setAttribute('transform', `translate(${ex.toFixed(2)}, ${ey.toFixed(2)})`);
+    pupilR.setAttribute('transform', `translate(${(ex * 0.85).toFixed(2)}, ${(ey * 0.85).toFixed(2)})`);
+
+    // Snapping eye blinks
+    blinkT -= rawDt;
+    if (blinkT <= 0) {
+      blinking = !blinking;
+      blinkT = blinking ? 0.11 : 2.6 + Math.random() * 2.2;
+    }
+    eyelids.classList.toggle('closed', blinking && C.happyA < 0.5);
+    happyEyes.setAttribute('opacity', C.happyA > 0.55 ? '1' : '0');
+
+    // Apply all locked hierarchical bone transforms
+    charFlip.setAttribute('transform', `translate(340, 304) scale(${facing}, 1)`);
+    hipRoot.setAttribute(
+      'transform',
+      `translate(0, ${C.hipY.toFixed(2)}) rotate(${C.bodyRot.toFixed(2)}) scale(${(popX / C.sqY).toFixed(3)}, ${(popY * C.sqY).toFixed(3)})`
+    );
+    B.tail.setAttribute('transform', `rotate(${C.tail.toFixed(2)})`);
+    B.pack.setAttribute('transform', `translate(0, ${packY.toFixed(2)}) rotate(${(-packY * 0.8).toFixed(2)})`);
+    B.head.setAttribute('transform', `rotate(${(C.headRot + cPtrX * facing * 4.2).toFixed(2)})`);
+    B.armFU.setAttribute('transform', `rotate(${C.armFU.toFixed(2)})`);
+    B.armFF.setAttribute('transform', `rotate(${C.armFF.toFixed(2)})`);
+    B.armBU.setAttribute('transform', `rotate(${C.armBU.toFixed(2)})`);
+    B.armBF.setAttribute('transform', `rotate(${C.armBF.toFixed(2)})`);
+    B.legFT.setAttribute('transform', `rotate(${C.legFT.toFixed(2)})`);
+    B.legFS.setAttribute('transform', `rotate(${C.legFS.toFixed(2)})`);
+    B.footF.setAttribute('transform', `rotate(${C.footF.toFixed(2)})`);
+    B.legBT.setAttribute('transform', `rotate(${C.legBT.toFixed(2)})`);
+    B.legBS.setAttribute('transform', `rotate(${C.legBS.toFixed(2)})`);
+    B.footB.setAttribute('transform', `rotate(${C.footB.toFixed(2)})`);
+
+    // Sync ground shadow + flying aura
+    const lift = Math.max(0, -C.hipY);
+    const sh = Math.max(0.42, 1 - lift * 0.008);
+    shadow.setAttribute('rx', (64 * sh).toFixed(1));
+    shadow.setAttribute('ry', (13 * sh).toFixed(1));
+    shadow.setAttribute('opacity', Math.max(0.26, 1 - lift * 0.01).toFixed(2));
+    flyAura.setAttribute('opacity', C.flyAura.toFixed(2));
+    flyAura.setAttribute('cy', (250 + C.hipY).toFixed(1));
+
+    // Directional parallax (scroll LEFT when facing RIGHT)
+    const dir = -facing;
+    worldOff = (worldOff + dir * scrollSpeed * dt) % 74;
+    dashes.forEach((d, i) => {
+      const x = (i * 74 + worldOff + 740) % 814 - 50;
+      d.el.setAttribute('x1', x.toFixed(1));
+      d.el.setAttribute('x2', (x + d.w).toFixed(1));
+    });
+    clouds.forEach((c) => {
+      c.x += dir * (c.speed + scrollSpeed * 0.15) * dt;
+      if (c.x < -560) c.x += 1160;
+      if (c.x > 600) c.x -= 1160;
+      c.el.setAttribute('transform', `translate(${c.x.toFixed(1)}, 0)`);
+    });
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) { p.el.remove(); particles.splice(i, 1); continue; }
+      const pr = p.life / p.maxLife;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.kind === 'dust') {
+        p.el.setAttribute('cx', p.x.toFixed(1)); p.el.setAttribute('cy', p.y.toFixed(1));
+        p.el.setAttribute('r', (p.r * (1 + pr * 0.9)).toFixed(1));
+        p.el.setAttribute('opacity', ((1 - pr) * 0.7).toFixed(2));
+      } else if (p.kind === 'wind') {
+        p.el.setAttribute('x1', p.x.toFixed(1)); p.el.setAttribute('y1', p.y.toFixed(1));
+        p.el.setAttribute('x2', (p.x + p.len).toFixed(1)); p.el.setAttribute('y2', p.y.toFixed(1));
+        p.el.setAttribute('opacity', ((1 - pr) * 0.55).toFixed(2));
+      } else {
+        p.vy += 180 * dt; p.rot += 180 * dt;
+        const sc = 1 - pr * 0.7;
+        p.el.setAttribute('transform', `translate(${p.x.toFixed(1)},${p.y.toFixed(1)}) rotate(${p.rot.toFixed(0)}) scale(${sc.toFixed(2)})`);
+        p.el.setAttribute('opacity', (1 - pr).toFixed(2));
+      }
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  window.__setMollyState = setState;
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
