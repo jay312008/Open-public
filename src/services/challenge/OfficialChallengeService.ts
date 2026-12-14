@@ -246,17 +246,26 @@ export async function loadDailyActivity(): Promise<DailyActivityState> {
 
 export async function updateDailyActivity(
   updater: (cur: DailyActivityState) => DailyActivityState
-): Promise<{ next: DailyActivityState; newlyAwardedXp: number; milestoneLabels: string[] }> {
+): Promise<{ next: DailyActivityState; newlyAwardedXp: number; newlyAwardedCoins: number; milestoneLabels: string[] }> {
   const cur = await loadDailyActivity();
   const next = updater({ ...cur, claimedMilestones: [...cur.claimedMilestones] });
 
   let newlyAwardedXp = 0;
+  let newlyAwardedCoins = 0;
   const milestoneLabels: string[] = [];
 
   // 1. Active app time: +2 XP per active minute gained
   const gainedMin = Math.max(0, next.activeMinutes - cur.activeMinutes);
   if (gainedMin > 0) {
     newlyAwardedXp += gainedMin * 2;
+  }
+
+  // 1b. 1-Hour Daily App Milestone (60 active minutes) -> +50 XP & +2 free Coins
+  if (next.activeMinutes >= 60 && !next.claimedMilestones.includes('active_60m')) {
+    next.claimedMilestones.push('active_60m');
+    newlyAwardedXp += 50;
+    newlyAwardedCoins += 2;
+    milestoneLabels.push('1 Hour in Learnly Today (+50 XP & +2 Free Coins)');
   }
 
   // 2. Talk to Molly for 10 minutes -> +60 XP
@@ -281,5 +290,5 @@ export async function updateDailyActivity(
   }
 
   await AsyncStorage.setItem(ACTIVITY_KEY, JSON.stringify(next)).catch(() => {});
-  return { next, newlyAwardedXp, milestoneLabels };
+  return { next, newlyAwardedXp, newlyAwardedCoins, milestoneLabels };
 }

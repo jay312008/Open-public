@@ -2123,7 +2123,11 @@ ${recentActivity.length ? recentActivity.slice(0, 14).join('; ') : 'Starting fre
           );
           if (cRes.ok) {
             const rows = (await cRes.json()) as { payload?: Record<string, unknown> }[];
-            if (rows?.[0]?.payload && Array.isArray((rows[0].payload as { sections?: unknown[] }).sections)) {
+            if (
+              rows?.[0]?.payload &&
+              Array.isArray((rows[0].payload as { sections?: unknown[] }).sections) &&
+              (rows[0].payload as { cacheVersion?: number }).cacheVersion === 2
+            ) {
               res.status(200).json(rows[0].payload);
               return;
             }
@@ -2230,6 +2234,9 @@ FORMATTING & ORGANIZATION RULES (CRITICAL — ESPECIALLY FOR MATH, PHYSICS & CHE
         }
         if (wikiContext && parsed && typeof parsed === 'object') {
           parsed.referenceSource = 'Wikipedia Open Knowledge';
+        }
+        if (parsed && typeof parsed === 'object') {
+          parsed.cacheVersion = 2;
         }
         // 3. Best-effort save into Shared Supabase Cache so future students load in 0.2s for $0
         if (mode === 'initial' && sbUrl && sbKey && parsed && Array.isArray(parsed.sections) && parsed.sections.length > 0) {

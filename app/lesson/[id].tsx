@@ -303,18 +303,30 @@ export default function LessonViewerScreen() {
 
   const fs = (base: number) => Math.round(base * fontScale * 10) / 10;
 
-  const handleComplete = () => {
-    const res = completeJourneyLesson(lesson.id);
-    logStudyActivity(`Completed lesson: ${subject.name} — ${lesson.title}`);
-    if (res.alreadyCompleted) {
-      Alert.alert('Already Completed', 'You already earned XP for this lesson.');
-    } else {
-      Alert.alert(
-        'Lesson Complete',
-        `You earned +${res.awardedXp} XP! Your Learning Journey road and stats have been updated.`
-      );
-    }
-  };
+  const { pushNotification } = useApp();
+
+  // Automatic 20-minute active Notes reading milestone (replaces manual Done button)
+  useEffect(() => {
+    if (isCompleted || activeTab !== 'notes') return;
+    let activeSeconds = 0;
+    const timer = setInterval(() => {
+      activeSeconds += 10;
+      if (activeSeconds >= 1200) {
+        clearInterval(timer);
+        const res = completeJourneyLesson(lesson.id);
+        if (!res.alreadyCompleted) {
+          logStudyActivity(`Read ${subject.name} — ${lesson.title} for 20 minutes (+${res.awardedXp} XP)`);
+          pushNotification({
+            title: `20-Minute Reading Milestone (+${res.awardedXp} XP)!`,
+            body: `You've been studying ${lesson.title} (${subject.name}) for 20 minutes. Keep going!`,
+            category: 'achievement',
+            route: `/lesson/${lesson.id}`,
+          });
+        }
+      }
+    }, 10_000);
+    return () => clearInterval(timer);
+  }, [isCompleted, activeTab, lesson.id, lesson.title, subject.name, completeJourneyLesson, logStudyActivity, pushNotification]);
 
   const handleGenerateNotes = async (mode: 'initial' | 'continue') => {
     if (loadingNotes) return;
@@ -1272,22 +1284,27 @@ export default function LessonViewerScreen() {
             </>
           )}
 
-          <AnimatedPressable
-            onPress={handleComplete}
+          <View
             style={[
               styles.completeBtn,
-              { backgroundColor: isCompleted ? colors.surfaceMint : colors.mintDark },
+              {
+                backgroundColor: isCompleted ? colors.surfaceMint : colors.surface,
+                borderWidth: 1,
+                borderColor: isCompleted ? colors.mintDark : colors.border,
+              },
             ]}
           >
             <Ionicons
-              name={isCompleted ? 'checkmark-done' : 'star'}
+              name={isCompleted ? 'checkmark-done' : 'time-outline'}
               size={18}
-              color={isCompleted ? colors.mintDark : '#FFFFFF'}
+              color={isCompleted ? colors.mintDark : colors.brandGreen}
             />
-            <Text style={[styles.ctaText, { color: isCompleted ? colors.mintDark : '#FFFFFF' }]}>
-              {isCompleted ? 'Lesson Completed (+50 XP Earned)' : 'Mark Lesson Complete (+50 XP)'}
+            <Text style={[styles.ctaText, { color: isCompleted ? colors.mintDark : colors.text }]}>
+              {isCompleted
+                ? 'Reading Milestone Earned (+50 XP)'
+                : 'Read for 20 min to earn +50 XP automatically'}
             </Text>
-          </AnimatedPressable>
+          </View>
         </ScrollView>
       </SafeAreaView>
     </AppBackground>

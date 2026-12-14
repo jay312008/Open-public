@@ -37,7 +37,7 @@ if (Platform.OS === 'android') {
 
 function RootNavigator() {
   const { isDark, colors } = useTheme();
-  const { hydrated, awardActivityXp, pushNotification } = useApp();
+  const { hydrated, awardActivityXp, applyPurchase, pushNotification } = useApp();
   const router = useRouter();
   const pathname = usePathname();
   const pathnameRef = useRef(pathname);
@@ -76,7 +76,7 @@ function RootNavigator() {
     );
   }, [hydrated, pathname, awardActivityXp, pushNotification]);
 
-  // Activity-based XP heartbeat: +2 XP per active foreground minute + tracks 10m Molly chat milestone
+  // Activity-based XP heartbeat: +2 XP per active foreground minute + 10m Molly + 60m (+50 XP & +2 Coins)
   useEffect(() => {
     if (!hydrated) return;
     const interval = setInterval(() => {
@@ -87,22 +87,25 @@ function RootNavigator() {
         ...cur,
         activeMinutes: cur.activeMinutes + 1,
         mollyMinutes: cur.mollyMinutes + (isMollyScreen ? 1 : 0),
-      })).then(({ newlyAwardedXp, milestoneLabels }) => {
+      })).then(({ newlyAwardedXp, newlyAwardedCoins, milestoneLabels }) => {
         if (newlyAwardedXp > 0) {
           awardActivityXp(newlyAwardedXp, milestoneLabels[0] || 'Active study time');
-          if (milestoneLabels.length > 0) {
-            pushNotification({
-              title: `Daily Study Milestone (+${newlyAwardedXp} XP)!`,
-              body: milestoneLabels.join(' · '),
-              category: 'achievement',
-              route: '/leaderboard',
-            });
-          }
+        }
+        if (newlyAwardedCoins > 0) {
+          applyPurchase(newlyAwardedCoins, '1-Hour Daily Study Bonus (+2 Coins)');
+        }
+        if (milestoneLabels.length > 0) {
+          pushNotification({
+            title: `Daily Study Milestone (+${newlyAwardedXp} XP${newlyAwardedCoins > 0 ? ` & +${newlyAwardedCoins} Coins` : ''})!`,
+            body: milestoneLabels.join(' · '),
+            category: 'achievement',
+            route: '/leaderboard',
+          });
         }
       });
     }, 60_000);
     return () => clearInterval(interval);
-  }, [hydrated, awardActivityXp, pushNotification]);
+  }, [hydrated, awardActivityXp, applyPurchase, pushNotification]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
