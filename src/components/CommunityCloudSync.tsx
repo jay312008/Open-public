@@ -5,11 +5,13 @@ import { getCloudUid, newKnown, pullCloud, pushLocalChanges } from '@/lib/commun
 import { isSupabaseConfigured } from '@/lib/supabase';
 
 function computeCommunityFingerprint(
-  posts: { id: string; likes?: number; comments?: unknown[] }[],
+  posts: { id: string; likes?: string[] | number; comments?: unknown[] }[],
   groups: { id: string; members?: number; joined?: boolean; messages?: unknown[] }[],
   following: string[]
 ): string {
-  const p = posts.map((x) => `${x.id}:${x.likes ?? 0}:${x.comments?.length ?? 0}`).join(',');
+  const p = posts
+    .map((x) => `${x.id}:${Array.isArray(x.likes) ? x.likes.length : (x.likes ?? 0)}:${x.comments?.length ?? 0}`)
+    .join(',');
   const g = groups.map((x) => `${x.id}:${x.members ?? 0}:${x.joined ? 1 : 0}:${x.messages?.length ?? 0}`).join(',');
   const f = [...following].sort().join(',');
   return `${p}|${g}|${f}`;

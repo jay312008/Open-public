@@ -218,8 +218,12 @@ async function synthesizeAtlasAudio(
   try {
     const mp3Res = await fetch(audioUrl);
     if (mp3Res.ok) {
-      const buf = Buffer.from(await mp3Res.arrayBuffer());
-      audioDataUrl = `data:audio/mpeg;base64,${buf.toString('base64')}`;
+      const bytes = new Uint8Array(await mp3Res.arrayBuffer());
+      let binary = '';
+      for (let b = 0; b < bytes.length; b++) {
+        binary += String.fromCharCode(bytes[b]);
+      }
+      audioDataUrl = `data:audio/mpeg;base64,${btoa(binary)}`;
     }
   } catch {
     // Non-fatal; client still has direct audioUrl
