@@ -146,3 +146,15 @@ export const LeoPoseAssets = {
   fly: require('../../assets/images/leo/leo_fly.webp') as ImageSourcePropType,
   wave: require('../../assets/images/leo/leo_wave.webp') as ImageSourcePropType,
 };
+
+export const MollyRigAssets = {
+  head: require('../../assets/images/molly_rig/head.webp') as ImageSourcePropType,
+  torso: require('../../assets/images/molly_rig/torso.webp') as ImageSourcePropType,
+  backpack: require('../../assets/images/molly_rig/backpack.webp') as ImageSourcePropType,
+  arm: require('../../assets/images/molly_rig/arm.webp') as ImageSourcePropType,
+  armBack: require('../../assets/images/molly_rig/arm_back.webp') as ImageSourcePropType,
+  leg: require('../../assets/images/molly_rig/leg.webp') as ImageSourcePropType,
+  legBack: require('../../assets/images/molly_rig/leg_back.webp') as ImageSourcePropType,
+  tail: require('../../assets/images/molly_rig/tail.webp') as ImageSourcePropType,
+};
+
