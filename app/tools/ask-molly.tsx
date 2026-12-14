@@ -83,6 +83,19 @@ function nowTime(): string {
   return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
+function coerceDisplayText(val: unknown): string | undefined {
+  if (!val) return undefined;
+  if (typeof val === 'string') return val.trim() || undefined;
+  if (typeof val === 'object') {
+    const obj = val as Record<string, unknown>;
+    if (typeof obj.text === 'string' && obj.text.trim()) return obj.text.trim();
+    if (obj.value !== undefined) {
+      return `${String(obj.value)}${obj.unit ? ` ${String(obj.unit)}` : ''}`.trim();
+    }
+  }
+  return String(val);
+}
+
 function buildRichMessage(
   _question: string,
   reply: MollyChatReply,
@@ -92,13 +105,18 @@ function buildRichMessage(
     heading:
       reply.heading ??
       (reply.steps ? `Sure, ${firstName}! Let's break it down step by step.` : undefined),
-    definition: reply.definition,
+    definition: coerceDisplayText(reply.definition),
     text: reply.text,
-    equation: reply.equation,
-    steps: reply.steps,
-    finalAnswer: reply.finalAnswer,
-    example: reply.example,
-    tip: reply.tip,
+    equation: coerceDisplayText(reply.equation),
+    steps: reply.steps?.map((st) => ({
+      title: coerceDisplayText(st.title) ?? '',
+      detail: coerceDisplayText(st.detail) ?? '',
+      calculation: coerceDisplayText(st.calculation),
+      intermediateResult: coerceDisplayText(st.intermediateResult),
+    })),
+    finalAnswer: coerceDisplayText(reply.finalAnswer),
+    example: coerceDisplayText(reply.example),
+    tip: coerceDisplayText(reply.tip),
     widgets: reply.widgets && reply.widgets.length > 0 ? reply.widgets : undefined,
   };
 }
