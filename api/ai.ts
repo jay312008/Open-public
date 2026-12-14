@@ -2110,52 +2110,125 @@ FORMATTING & ORGANIZATION RULES (CRITICAL — ESPECIALLY FOR MATH, PHYSICS & CHE
       const subject = String(body.subject ?? 'Physics');
       const level = String(body.level ?? 'O-Level');
       const promptText = String(body.promptText ?? '').trim();
-      const imageBase64 = typeof body.imageBase64 === 'string' && body.imageBase64.length > 40 ? body.imageBase64 : '';
+      const rawPages = Array.isArray(body.pages) ? (body.pages as Record<string, unknown>[]) : [];
+      const legacyImg = typeof body.imageBase64 === 'string' && body.imageBase64.length > 40 ? body.imageBase64 : '';
 
-      const sysMsg = `You are Molly, a senior Cameroon GCE ${level} practical laboratory teacher.
-Analyze the student's practical manual question or uploaded photograph carefully.
-RULES:
-1. NEVER use raw LaTeX backslashes (no \\frac, \\sqrt, no $ signs) and NEVER use ** markdown. Use clean Unicode (×, ÷, ², ³, √, ±, θ, π, →).
-2. NEVER invent unreadable instructions or fabricate student observations. If an image is unclear, set "unclearWarning" explaining what to re-photograph.
-3. Return ONLY raw valid JSON matching this schema:
+      const pageItems: { pageNumber: number; name: string; imageBase64?: string; textContent?: string }[] = [];
+      if (rawPages.length > 0) {
+        rawPages.slice(0, 4).forEach((p, idx) => {
+          const img = typeof p.imageBase64 === 'string' && p.imageBase64.length > 40 ? p.imageBase64 : undefined;
+          const txt = typeof p.textContent === 'string' && p.textContent.trim() ? p.textContent.trim().slice(0, 4000) : undefined;
+          if (img || txt) {
+            pageItems.push({
+              pageNumber: Number(p.pageNumber) || idx + 1,
+              name: String(p.name || `Page ${idx + 1}`),
+              imageBase64: img,
+              textContent: txt,
+            });
+          }
+        });
+      } else if (legacyImg) {
+        pageItems.push({ pageNumber: 1, name: 'Page 1', imageBase64: legacyImg });
+      }
+
+      const sysMsg = `You are Molly, a senior Cameroon GCE ${level} practical laboratory teacher in LearnyMol.
+${buildIdentitySecurityGuard('Molly')}
+Your job is to carefully analyze uploaded practical manual pages (photos, diagrams, handwritten readings, tables, or PDF text) or a student's described practical exercise across Physics, Chemistry, Biology, ICT / Computer Science, or Food & Nutrition.
+
+CRITICAL RULES:
+1. DOCUMENT LAYOUT & ACCURACY: Read table headers, columns, units, diagram labels, equations, and handwritten readings in their exact spatial context. Preserve "pageRef" (e.g. "Page 1", "Page 2") on apparatus, procedure steps, and questions.
+2. NEVER FABRICATE OBSERVATIONS OR BLURRY TEXT: If any handwritten number, table cell, reagent concentration, or instruction is blurry, cut off, or ambiguous, DO NOT guess silently — add an entry to "uncertainItems" AND set "unclearWarning" asking the student to confirm it.
+3. SUBJECT-SPECIFIC ADAPTATION:
+   - Physics: use "pendulum_t2_vs_l" (only for simple pendulum), "repeated_trials" (for time/length/current/voltage trials), or "generic_y_vs_x", with SI units, formulas, and graphRequirement.
+   - Chemistry: use "titration_burette" for volumetric/acid-base/redox titrations, OR "qualitative_observation" for salt analysis/cation/anion/organic tests. Include colour changes, reagents, ionic/chemical equations, and safety warnings!
+   - Biology: use "qualitative_observation" for food tests, microscopy, osmosis, or specimen drawings; include biological drawing rules & labels.
+   - ICT / Computer Science: use "qualitative_observation" (Columns: Step/Input, Expected Output/Formula/Query, Verification) for spreadsheets, databases, algorithms, flowcharts, and coding practicals.
+   - Food & Nutrition: use "qualitative_observation" or "generic_y_vs_x" for ingredients, cooking/food tests, meal planning, nutritional calculations, and sensory evaluation.
+4. SAFETY: If the practical involves strong acids/alkalis, heating/flames, mains electricity, sharp scalpels, or biological pathogens, set safetyWarning.isHazardous = true and safetyWarning.requiresSupervision = true with a clear safety warning.
+5. ONLY include sections in "requiredSections" that genuinely apply to this experiment (subset of: "aim","principle","variables","apparatus","procedure","observation","table","calculations","graph","questions","precautions","conclusion","evaluation").
+6. NEVER use raw LaTeX backslashes (no \\frac, \\sqrt, no $ signs) and NEVER use ** markdown. Use clean Unicode (×, ÷, ², ³, √, ±, θ, π, →, cm³).
+
+Return ONLY raw valid JSON matching this EXACT schema:
 {
   "experimentTitle": string,
   "subject": string,
+  "academicLevel": string,
   "objective": string,
-  "apparatus": [{ "name": string, "purpose": string }],
-  "procedure": string[],
-  "tableSpec": { "mode": "pendulum_t2_vs_l" | "generic_y_vs_x", "xLabel": string, "yRawLabel": string, "yPlotLabel": string },
+  "scientificPrinciples": string[],
+  "variables": { "independent": string, "dependent": string, "controlled": string[] },
+  "safetyWarning": { "isHazardous": boolean, "requiresSupervision": boolean, "level": "low"|"moderate"|"high", "message": string },
+  "requiredSections": string[],
+  "apparatus": [{ "name": string, "purpose": string, "pageRef": string }],
+  "procedure": [{ "step": string, "whyItMatters": string, "pageRef": string }],
+  "expectedObservations": string[],
+  "measurementsToRecord": string[],
+  "howResultsAreUsed": string,
+  "tableSpec": {
+    "mode": "pendulum_t2_vs_l" | "titration_burette" | "repeated_trials" | "generic_y_vs_x" | "qualitative_observation",
+    "xLabel": string,
+    "xUnit": string,
+    "yRawLabel": string,
+    "yRawUnit": string,
+    "yPlotLabel": string,
+    "yPlotUnit": string,
+    "supportsRepeatedTrials": boolean,
+    "calculatedColLabel": string,
+    "calculatedColExpr": string
+  },
+  "formulas": [{ "id": string, "name": string, "formula": string, "expression": string, "unit": string, "symbols": string, "explanation": string }],
+  "graphRequirement": { "required": boolean, "xAxis": string, "yAxis": string, "expectedShape": "straight_line"|"curve"|"none", "gradientMeaning": string, "interceptMeaning": string },
   "precautions": string[],
   "sourcesOfError": string[],
-  "guidedQuestions": [{ "question": string, "hint": string, "modelGuidance": string }],
+  "commonMistakes": string[],
+  "guidedQuestions": [{ "question": string, "hint": string, "modelGuidance": string, "pageRef": string }],
+  "conclusionGuidance": string,
+  "evaluationGuidance": string,
+  "uncertainItems": [{ "id": string, "field": string, "extractedText": string, "reason": string, "pageRef": string, "confirmed": false }],
   "unclearWarning": string
 }`;
 
-      const userContent: unknown = imageBase64
+      const hasImages = pageItems.some((p) => Boolean(p.imageBase64));
+      const textBlock = [
+        `Subject: ${subject} (Cameroon GCE ${level}).`,
+        promptText ? `Student notes/request: ${promptText}` : '',
+        ...pageItems
+          .filter((p) => p.textContent)
+          .map((p) => `--- ${p.name} (Page ${p.pageNumber}) ---\n${p.textContent}`),
+        pageItems.length === 0 && !promptText
+          ? 'Simple Pendulum experiment to determine acceleration due to gravity g.'
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      const userContent: MessageContent = hasImages
         ? [
-            {
-              type: 'text',
-              text: `Subject: ${subject} (${level}). Student notes/question: ${promptText || 'Analyze this uploaded practical manual page and guide me step-by-step.'}`,
-            },
-            {
-              type: 'image_url',
-              image_url: { url: imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}` },
-            },
+            { type: 'text', text: textBlock || `Analyze these ${pageItems.length} practical manual page(s) carefully.` },
+            ...pageItems
+              .filter((p) => Boolean(p.imageBase64))
+              .map((p) => ({
+                type: 'image_url' as const,
+                image_url: {
+                  url: p.imageBase64!.startsWith('data:')
+                    ? p.imageBase64!
+                    : `data:image/jpeg;base64,${p.imageBase64!}`,
+                },
+              })),
           ]
-        : `Subject: ${subject} (${level}). Practical question / manual text:\n${promptText || 'Simple Pendulum experiment to determine acceleration due to gravity g.'}`;
+        : textBlock;
 
       const msgs: ChatMessage[] = [
         { role: 'system', content: sysMsg },
-        { role: 'user', content: userContent as MessageContent },
+        { role: 'user', content: userContent },
       ];
-      const reply = imageBase64
-        ? (await callNvidiaVision(msgs, 2400)) || (await callNvidia(msgs, 2400, true))
-        : await callNvidia(msgs, 2400, true);
+      const reply = hasImages
+        ? (await callNvidiaVision(msgs, 3400)) || (await callNvidia(msgs, 3400, true))
+        : await callNvidia(msgs, 3400, true);
       const cleaned = reply.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
       const firstB = cleaned.indexOf('{');
       const lastB = cleaned.lastIndexOf('}');
       const slice = firstB >= 0 && lastB > firstB ? cleaned.slice(firstB, lastB + 1) : cleaned;
-      res.status(200).json(JSON.parse(slice.replace(/,\s*([}\]])/g, '$1')));
+      res.status(200).json(scrubModelLeakage(JSON.parse(slice.replace(/,\s*([}\]])/g, '$1'))));
       return;
     }
 

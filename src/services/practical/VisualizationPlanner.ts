@@ -185,6 +185,89 @@ export function planPracticalVisualization(input: {
     };
   }
 
+  // 4b. Ohm's Law / DC Electric Circuit -> Engine B (2D Interactive Circuit Simulation)
+  if (/ohm|circuit|resistor|ammeter|voltmeter|current.*voltage|potential difference|emf/.test(combined)) {
+    return {
+      engine: 'engine_b_sim_2d',
+      engineLabel: "Engine B · 2D Interactive Ohm's Law Circuit",
+      reason: 'Students can vary supply voltage V and resistance R to observe live current I = V / R and power P = V × I.',
+      simType: 'hooke_2d',
+      assetId: 'phys_dc_circuit',
+      simWidget: {
+        type: 'sim_scene',
+        title: "Interactive Ohm's Law DC Circuit (V = I × R)",
+        caption: 'Adjust supply voltage V and resistance R to observe live ammeter current I and resistor power dissipation P.',
+        simScene: {
+          title: "Ohm's Law Circuit Lab",
+          objective: 'Verify I = V / R and observe how current varies linearly with voltage at constant resistance.',
+          view: { xMin: 0, xMax: 20, yMin: 0, yMax: 12 },
+          variables: [
+            { name: 'V', label: 'Voltage V', min: 1, max: 12, value: 6, step: 1, unit: 'V' },
+            { name: 'R', label: 'Resistance R', min: 2, max: 20, value: 6, step: 2, unit: 'Ω' },
+          ],
+          derived: [
+            { name: 'I', label: 'Current I', expr: 'V / R', unit: 'A', decimals: 2 },
+            { name: 'P', label: 'Power P', expr: 'V * (V / R)', unit: 'W', decimals: 2 },
+          ],
+          elements: [
+            { kind: 'rect', x: 3, y: 2.5, w: 14, h: 7, fill: 'none', color: '#334155', strokeWidth: 2.2 },
+            { kind: 'rect', x: 1.8, y: 4.7, w: 2.4, h: 2.6, fill: '#FEF3C7', color: '#D97706', strokeWidth: 2 },
+            { kind: 'text', x: 3, y: 6.2, text: '{V}V', color: '#B45309', fontSize: 10 },
+            { kind: 'rect', x: 8, y: 8.4, w: 4, h: 2.2, fill: '#EDE9FE', color: '#7C3AED', strokeWidth: 2 },
+            { kind: 'text', x: 10, y: 9.8, text: 'R={R}Ω', color: '#5B21B6', fontSize: 10 },
+            { kind: 'circle', cx: 17, cy: 6, r: 1.3, fill: '#DCFCE7', color: '#15803D', strokeWidth: 2 },
+            { kind: 'text', x: 17, y: 6.3, text: 'A', color: '#15803D', fontSize: 11 },
+            { kind: 'text', x: 10, y: 5.8, text: 'I = {I} A', color: '#15803D', fontSize: 11.5 },
+            { kind: 'text', x: 10, y: 4.0, text: 'P = {P} W', color: '#EA580C', fontSize: 10.5 },
+          ],
+        },
+      },
+      validated: true,
+      validationNotes: ["Validated Ohm's Law I = V / R and electrical power P = V × I with safe positive resistance R ≥ 2 Ω."],
+    };
+  }
+
+  // 4c. Convex Lens / Focal Length -> Engine B (2D Interactive Optics Bench)
+  if (/convex lens|focal length|magnifying|1\/f\s*=\s*1\/u|image distance/.test(combined)) {
+    return {
+      engine: 'engine_b_sim_2d',
+      engineLabel: 'Engine B · 2D Interactive Convex Lens Bench',
+      reason: 'Varying object distance u and focal length f demonstrates real image formation via 1/f = 1/u + 1/v.',
+      simType: 'snell_2d',
+      assetId: 'phys_optics_bench',
+      simWidget: {
+        type: 'sim_scene',
+        title: 'Convex Lens Focal Length Lab (1/f = 1/u + 1/v)',
+        caption: 'Adjust object distance u (u > f) and focal length f to measure real image distance v and magnification m.',
+        simScene: {
+          title: 'Converging Lens Ray Bench',
+          objective: 'Measure image distance v for varying object distance u to determine focal length f.',
+          view: { xMin: -50, xMax: 60, yMin: -16, yMax: 16 },
+          variables: [
+            { name: 'u', label: 'Object u', min: 18, max: 45, value: 30, step: 3, unit: 'cm' },
+            { name: 'f', label: 'Focal f', min: 8, max: 15, value: 12, step: 1, unit: 'cm' },
+          ],
+          derived: [
+            { name: 'v', label: 'Image v', expr: '(u * f) / max(1, u - f)', unit: 'cm', decimals: 1 },
+            { name: 'm', label: 'Magnif. m', expr: '((u * f) / max(1, u - f)) / u', unit: '×', decimals: 2 },
+          ],
+          elements: [
+            { kind: 'line', x1: -48, y1: 0, x2: 58, y2: 0, color: '#64748B', dashed: true, strokeWidth: 1.5 },
+            { kind: 'line', x1: 0, y1: -12, x2: 0, y2: 12, color: '#0284C7', strokeWidth: 3.5 },
+            { kind: 'arrow', x1: '-u', y1: 0, x2: '-u', y2: 7, color: '#EF4444', strokeWidth: 2.5 },
+            { kind: 'arrow', x1: 'min(54, v)', y1: 0, x2: 'min(54, v)', y2: '-min(13, 7 * m)', color: '#7C3AED', strokeWidth: 2.5 },
+            { kind: 'line', x1: '-u', y1: 7, x2: 0, y2: 7, color: '#F59E0B', strokeWidth: 1.8 },
+            { kind: 'line', x1: 0, y1: 7, x2: 'min(54, v)', y2: '-min(13, 7 * m)', color: '#F59E0B', strokeWidth: 1.8 },
+            { kind: 'text', x: -24, y: 12, text: 'u={u}cm', color: '#EF4444', fontSize: 10 },
+            { kind: 'text', x: 26, y: 12, text: 'v={v}cm · m={m}×', color: '#7C3AED', fontSize: 10 },
+          ],
+        },
+      },
+      validated: true,
+      validationNotes: ['Validated thin lens equation 1/f = 1/u + 1/v with u > f for real inverted images on screen.'],
+    };
+  }
+
   // 5. Asset-Based Canvas Engine (Engine A) ONLY when a verified prebuilt asset actually matches
   const matchedAssets = findAssetsByQuery(combined, input.subject);
   if (matchedAssets.length > 0) {

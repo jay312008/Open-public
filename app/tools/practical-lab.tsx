@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,107 +11,70 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
-import { HorizontalScrollHint } from '@/components/HorizontalScrollHint';
 import { CompanionAvatar } from '@/components/CompanionAvatar';
-import { playSound } from '@/services/sound/SoundManager';
-import { ChatVisualWidget } from '@/components/chat/ChatVisualWidget';
-import { Interactive3DPendulumSim } from '@/components/practical/Interactive3DPendulumSim';
-import {
-  PracticalDataWorkspace,
-  PracticalMeasurementRow,
-} from '@/components/practical/PracticalDataWorkspace';
-import { planPracticalVisualization } from '@/services/practical/VisualizationPlanner';
+import { HorizontalScrollHint } from '@/components/HorizontalScrollHint';
+import { Interactive3DPendulumSim } from '@/components/visuals/Interactive3DPendulumSim';
+import { ChatVisualWidget, ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
+import { PracticalDataWorkspace } from '@/components/practical/PracticalDataWorkspace';
 import { YouTubeVideoSection } from '@/components/YouTubeVideoSection';
+import { planPracticalVisualization } from '@/services/practical/VisualizationPlanner';
+import {
+  DEFAULT_PENDULUM_GUIDE_V2,
+  deletePracticalSession,
+  loadPracticalSessions,
+  PracticalChatTurn,
+  PracticalGuide,
+  PracticalMeasurementRow,
+  PracticalSectionKey,
+  PracticalSession,
+  PracticalStage,
+  PracticalSubjectCategory,
+  savePracticalSession,
+  UncertainExtractionItem,
+  UploadedManualPage,
+} from '@/services/practical/PracticalEngine';
+import { askMollyAI } from '@/lib/aiGateway';
+import { exportHtmlToPdf } from '@/lib/pdfExport';
 import { formatMathText } from '@/lib/formatMathText';
-import { useRouter } from 'expo-router';
+import { requireCoins } from '@/lib/coinGuard';
+import { playSound } from '@/services/sound/SoundManager';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
-import { requireCoins } from '@/lib/coinGuard';
 
-const STORAGE_KEY = '@learnymol_practical_lab_state_v1';
-
-interface PracticalGuide {
-  experimentTitle: string;
-  subject: string;
-  objective: string;
-  apparatus: { name: string; purpose: string }[];
-  procedure: string[];
-  tableSpec: {
-    mode: 'pendulum_t2_vs_l' | 'generic_y_vs_x';
-    xLabel: string;
-    yRawLabel: string;
-    yPlotLabel: string;
-  };
-  precautions: string[];
-  sourcesOfError: string[];
-  guidedQuestions: { question: string; hint: string; modelGuidance: string }[];
-  unclearWarning?: string;
-}
-
-const DEFAULT_PENDULUM_GUIDE: PracticalGuide = {
-  experimentTitle: 'Simple Pendulum — Determination of Acceleration Due to Gravity (g)',
-  subject: 'Physics',
-  objective: 'Investigate how the period T of a simple pendulum depends on length L and determine g from a graph of T² against L.',
-  apparatus: [
-    { name: 'Retort stand, boss & clamp', purpose: 'Holds the split cork firmly to provide a fixed pivot point.' },
-    { name: 'Inextensible string & spherical bob', purpose: 'Forms the oscillating simple pendulum of measurable length L.' },
-    { name: 'Metre rule', purpose: 'Measures length L from the point of suspension to the center of mass of the bob.' },
-    { name: 'Stopwatch', purpose: 'Times 20 complete oscillations to minimize human reaction-time error.' },
-  ],
-  procedure: [
-    'Clamp the string between two halves of a split cork so the pivot point is sharp and fixed.',
-    'Measure length L = 0.40 m from the bottom of the cork to the center of the bob using a metre rule.',
-    'Displace the bob through a small angle (θ ≤ 15°) and release it smoothly without spin.',
-    'Start the stopwatch as the bob passes the equilibrium mark and time 20 complete oscillations (t₂₀).',
-    'Calculate T = t₂₀ / 20 and T². Repeat for L = 0.60, 0.80, 1.00, and 1.20 m.',
-    'Plot a graph of T² (y-axis) against L (x-axis), find the gradient m, and calculate g = 4π² / m.',
-  ],
-  tableSpec: {
-    mode: 'pendulum_t2_vs_l',
-    xLabel: 'Length L (m)',
-    yRawLabel: 'Time 20 osc (s)',
-    yPlotLabel: 'T² (s²)',
-  },
-  precautions: [
-    'Keep the angular displacement small (≤ 15°) so simple harmonic motion holds accurately.',
-    'Time at least 20 oscillations and count from zero as the bob crosses the center equilibrium mark.',
-    'Close windows or shield the setup from air draughts so the bob swings in a single vertical plane.',
-  ],
-  sourcesOfError: [
-    'Human reaction time when starting and stopping the stopwatch.',
-    'Conical (elliptical) motion instead of straight-plane oscillation.',
-    'Parallax error when measuring length L on the metre rule.',
-  ],
-  guidedQuestions: [
-    {
-      question: 'Why do we time 20 oscillations instead of just 1 oscillation?',
-      hint: 'Think about how human reaction time (~0.2 s) affects the percentage error.',
-      modelGuidance: 'Timing 20 oscillations divides the stopwatch reaction-time error by 20, making the measured period T much more accurate.',
-    },
-    {
-      question: 'What does the gradient of the T² against L graph represent?',
-      hint: 'Square both sides of T = 2π√(L / g) and compare with y = mx.',
-      modelGuidance: 'Squaring gives T² = (4π² / g) × L. Therefore the gradient m = 4π² / g, so g = 4π² / gradient.',
-    },
-  ],
-};
-
-const QUICK_PRESETS = [
-  { label: 'Pendulum 3D', subject: 'Physics', prompt: 'Simple Pendulum experiment to determine acceleration due to gravity g' },
-  { label: 'Hooke Spring', subject: 'Physics', prompt: "Hooke's Law helical spring force vs extension practical" },
-  { label: 'Titration Lab', subject: 'Chemistry', prompt: 'Acid-Base Titration using 50 cm³ burette and conical flask with phenolphthalein' },
-  { label: 'Ohm Circuit', subject: 'Physics', prompt: "Ohm's Law DC circuit with ammeter, voltmeter, and resistor" },
-  { label: 'Snell Optics', subject: 'Physics', prompt: "Refraction of light through a rectangular glass block (Snell's Law)" },
-  { label: 'Food Tests', subject: 'Biology', prompt: 'Biochemical food tests for starch, reducing sugars, proteins, and lipids' },
+const SUBJECTS: PracticalSubjectCategory[] = [
+  'Physics',
+  'Chemistry',
+  'Biology',
+  'ICT / Computer Science',
+  'Food & Nutrition',
 ];
 
-type LabTab = 'demo' | 'procedure' | 'data' | 'qa';
+const QUICK_PRESETS: { label: string; subject: PracticalSubjectCategory; prompt: string }[] = [
+  { label: 'Simple Pendulum (g)', subject: 'Physics', prompt: 'Simple Pendulum practical to determine acceleration due to gravity g' },
+  { label: "Ohm's Law Circuit", subject: 'Physics', prompt: "Ohm's Law DC circuit practical to determine unknown resistance R from V against I graph" },
+  { label: 'Convex Lens (f)', subject: 'Physics', prompt: 'Determine focal length f of a converging convex lens using 1/f = 1/u + 1/v' },
+  { label: "Hooke's Law Spring", subject: 'Physics', prompt: "Hooke's Law helical spring extension practical to find spring constant k" },
+  { label: 'Acid-Base Titration', subject: 'Chemistry', prompt: 'Acid-base volumetric titration of 0.1 mol/dm³ HCl against NaOH using phenolphthalein indicator' },
+  { label: 'Salt Qualitative Analysis', subject: 'Chemistry', prompt: 'Qualitative analysis to identify unknown cations (Fe²⁺, Cu²⁺, Zn²⁺) and anions (SO₄²⁻, Cl⁻, CO₃²⁻)' },
+  { label: 'Food Tests (Biology)', subject: 'Biology', prompt: 'Biochemical food tests for starch (iodine), reducing sugars (Benedict), proteins (Biuret), and lipids' },
+  { label: 'Spreadsheet & SQL', subject: 'ICT / Computer Science', prompt: 'ICT practical: Design a student marks spreadsheet with SUM, AVERAGE, IF grade formulas and SQL query' },
+  { label: 'Meal Plan & Nutrition', subject: 'Food & Nutrition', prompt: 'Plan and evaluate a balanced high-iron meal for an adolescent student and calculate energy (kcal)' },
+];
+
+const STAGES: { id: PracticalStage; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'upload', label: '1. Manual', icon: 'document-text-outline' },
+  { id: 'explain', label: '2. Explain', icon: 'school-outline' },
+  { id: 'visual', label: '3. Visual', icon: 'cube-outline' },
+  { id: 'workspace', label: '4. Data', icon: 'stats-chart-outline' },
+  { id: 'report', label: '5. Report', icon: 'checkmark-done-outline' },
+];
 
 function resolveGatewayBase(): string {
   const configured = process.env.EXPO_PUBLIC_AI_GATEWAY_URL ?? '';
@@ -119,54 +83,134 @@ function resolveGatewayBase(): string {
   return 'https://learny-nu.vercel.app/api/ai';
 }
 
+function emptyRows(): PracticalMeasurementRow[] {
+  return [
+    { id: 'r-1', xVal: '', yRawVal: '', yTrial2: '', source: 'student' },
+    { id: 'r-2', xVal: '', yRawVal: '', yTrial2: '', source: 'student' },
+    { id: 'r-3', xVal: '', yRawVal: '', yTrial2: '', source: 'student' },
+  ];
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 export default function PracticalLabScreen() {
   const { colors, isDark } = useTheme();
   const router = useRouter();
   const { profile, logStudyActivity, consumeCredits } = useApp();
+  const userId = profile.email || profile.username || 'guest';
 
-  const [activeTab, setActiveTab] = useState<LabTab>('demo');
+  const [sessions, setSessions] = useState<PracticalSession[]>([]);
+  const [sessionId, setSessionId] = useState<string>(() => `prac-${Date.now()}`);
+  const [stage, setStage] = useState<PracticalStage>('upload');
+  const [subject, setSubject] = useState<PracticalSubjectCategory>('Physics');
   const [promptText, setPromptText] = useState('');
-  const [subject, setSubject] = useState('Physics');
-  const [uploadedImages, setUploadedImages] = useState<{ uri: string; base64?: string }[]>([]);
+  const [manualPages, setManualPages] = useState<UploadedManualPage[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
-  const [guide, setGuide] = useState<PracticalGuide>(DEFAULT_PENDULUM_GUIDE);
-  const [generatedSimWidget, setGeneratedSimWidget] = useState<import('@/components/chat/ChatVisualWidget').ChatWidgetSpec | null>(null);
+
+  const [guide, setGuide] = useState<PracticalGuide>(DEFAULT_PENDULUM_GUIDE_V2);
+  const [rows, setRows] = useState<PracticalMeasurementRow[]>(emptyRows);
+  const [studentObservations, setStudentObservations] = useState('');
+  const [studentConclusion, setStudentConclusion] = useState('');
+  const [studentEvaluation, setStudentEvaluation] = useState('');
+  const [completedSections, setCompletedSections] = useState<PracticalSectionKey[]>([]);
+
+  // Visual Engine state
+  const [generatedSimWidget, setGeneratedSimWidget] = useState<ChatWidgetSpec | null>(null);
   const [generatingSim, setGeneratingSim] = useState(false);
   const [simFallbackNote, setSimFallbackNote] = useState<string | null>(null);
-  const [labDiagramWidget, setLabDiagramWidget] = useState<import('@/components/chat/ChatVisualWidget').ChatWidgetSpec | null>(null);
+  const [labDiagramWidget, setLabDiagramWidget] = useState<ChatWidgetSpec | null>(null);
   const [generatingDiagram, setGeneratingDiagram] = useState(false);
+
+  // Molly Contextual Practical Chat state (reuses existing askMollyAI)
+  const [mollyChat, setMollyChat] = useState<PracticalChatTurn[]>([]);
+  const [mollyInput, setMollyInput] = useState('');
+  const [mollySending, setMollySending] = useState(false);
+
+  // Report & Q&A state
   const [revealedHints, setRevealedHints] = useState<Record<number, boolean>>({});
-  const [rows, setRows] = useState<PracticalMeasurementRow[]>([
-    { id: 'r-1', xVal: '', yRawVal: '', source: 'student' },
-    { id: 'r-2', xVal: '', yRawVal: '', source: 'student' },
-    { id: 'r-3', xVal: '', yRawVal: '', source: 'student' },
+  const [reviewingReport, setReviewingReport] = useState(false);
+  const [reportFeedback, setReportFeedback] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+
+  // Restore saved practical sessions for current user
+  useEffect(() => {
+    let active = true;
+    loadPracticalSessions(userId).then((list) => {
+      if (!active) return;
+      setSessions(list);
+      if (list.length > 0) {
+        const latest = list[0];
+        setSessionId(latest.id);
+        setStage(latest.currentStage || 'upload');
+        setSubject(latest.subject || 'Physics');
+        setPromptText(latest.promptText || '');
+        setManualPages(latest.manualPages || []);
+        setGuide(latest.guide || DEFAULT_PENDULUM_GUIDE_V2);
+        setRows(latest.rows?.length ? latest.rows : emptyRows());
+        setStudentObservations(latest.studentObservations || '');
+        setStudentConclusion(latest.studentConclusion || '');
+        setStudentEvaluation(latest.studentEvaluation || '');
+        setMollyChat(latest.mollyChat || []);
+        setCompletedSections(latest.completedSections || []);
+      }
+      setHydrated(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  // Auto-save active session (debounced 500ms) so students never lose progress
+  useEffect(() => {
+    if (!hydrated) return;
+    const t = setTimeout(() => {
+      const currentSession: PracticalSession = {
+        id: sessionId,
+        userId,
+        updatedAt: Date.now(),
+        currentStage: stage,
+        completedSections,
+        promptText,
+        subject,
+        manualPages: manualPages.map(({ base64: _b, ...rest }) => rest),
+        guide,
+        rows,
+        studentObservations,
+        studentConclusion,
+        studentEvaluation,
+        mollyChat: mollyChat.slice(-20),
+      };
+      void savePracticalSession(currentSession).then((updated) => setSessions(updated));
+    }, 500);
+    return () => clearTimeout(t);
+  }, [
+    hydrated,
+    sessionId,
+    userId,
+    stage,
+    completedSections,
+    promptText,
+    subject,
+    manualPages,
+    guide,
+    rows,
+    studentObservations,
+    studentConclusion,
+    studentEvaluation,
+    mollyChat,
   ]);
-
-  // Restore saved practical progress on mount
-  useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((raw) => {
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (parsed?.guide?.experimentTitle) setGuide(parsed.guide);
-        if (Array.isArray(parsed?.rows) && parsed.rows.length > 0) setRows(parsed.rows);
-      })
-      .catch(() => {});
-  }, []);
-
-  // Persist practical progress automatically
-  useEffect(() => {
-    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ guide, rows })).catch(() => {});
-  }, [guide, rows]);
 
   const vizPlan = useMemo(
     () =>
       planPracticalVisualization({
         experimentTitle: guide.experimentTitle,
-        subject: guide.subject,
+        subject: String(guide.subject),
         objective: guide.objective,
       }),
-    [guide]
+    [guide.experimentTitle, guide.subject, guide.objective]
   );
 
   const generateCustomSimulation = async (targetGuide: PracticalGuide, manual = false) => {
@@ -197,13 +241,23 @@ export default function PracticalLabScreen() {
           return;
         }
       }
-      setSimFallbackNote('Custom simulation validation did not pass for this topic — tap Retry or follow the step-by-step apparatus guide below.');
+      setSimFallbackNote('Custom simulation validation did not pass for this topic — tap Retry or use the Labeled Apparatus Illustration below.');
     } catch {
-      setSimFallbackNote('Could not reach Engine B simulation server right now. Check your connection and tap Retry.');
+      setSimFallbackNote('Could not reach simulation engine right now. Check your connection and tap Retry.');
     } finally {
       setGeneratingSim(false);
     }
   };
+
+  useEffect(() => {
+    setLabDiagramWidget(null);
+    if (vizPlan.needsCodeGeneration) {
+      void generateCustomSimulation(guide);
+    } else {
+      setGeneratedSimWidget(null);
+      setSimFallbackNote(null);
+    }
+  }, [vizPlan.needsCodeGeneration, guide.experimentTitle]);
 
   const generateLabDiagram = async () => {
     if (generatingDiagram) return;
@@ -227,7 +281,7 @@ export default function PracticalLabScreen() {
             type: 'generated_image',
             title: `${guide.experimentTitle} — Apparatus Diagram`,
             imageUrl: data.imageUrl,
-            caption: `Labeled laboratory setup for ${guide.subject}. Tap to zoom.`,
+            caption: `Illustrative apparatus setup for ${guide.subject} (for visual guidance; use calibrated instruments for exact measurements).`,
           });
           return;
         }
@@ -240,305 +294,925 @@ export default function PracticalLabScreen() {
     }
   };
 
-  // Automatically invoke Engine B Code-Generation whenever no prebuilt visual matches!
-  useEffect(() => {
-    setLabDiagramWidget(null);
-    if (vizPlan.needsCodeGeneration) {
-      generateCustomSimulation(guide);
-    } else {
-      setGeneratedSimWidget(null);
-      setSimFallbackNote(null);
-    }
-  }, [vizPlan.needsCodeGeneration, guide.experimentTitle]);
-
+  // Upload handlers: Camera, Multi-Page Gallery, and PDF
   const pickImage = async (fromCamera: boolean) => {
     const perm = fromCamera
       ? await ImagePicker.requestCameraPermissionsAsync()
       : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission Needed', 'Allow camera or photo library access to upload your practical manual page.');
+      Alert.alert('Permission Needed', 'Allow camera or photo library access to upload your practical manual pages.');
       return;
     }
     const result = fromCamera
       ? await ImagePicker.launchCameraAsync({ quality: 0.55, base64: true })
-      : await ImagePicker.launchImageLibraryAsync({ quality: 0.55, base64: true });
-    if (!result.canceled && result.assets?.[0]?.uri) {
-      setUploadedImages((prev) => [
-        ...prev.slice(-3),
-        { uri: result.assets[0].uri, base64: result.assets[0].base64 ?? undefined },
-      ]);
+      : await ImagePicker.launchImageLibraryAsync({
+          quality: 0.55,
+          base64: true,
+          allowsMultipleSelection: true,
+          selectionLimit: 4,
+        });
+    if (!result.canceled && result.assets?.length) {
+      setManualPages((prev) => {
+        const baseNum = prev.length;
+        const added: UploadedManualPage[] = result.assets.slice(0, 4 - prev.length).map((a, idx) => ({
+          id: `pg-${Date.now()}-${idx}`,
+          pageNumber: baseNum + idx + 1,
+          name: a.fileName || `Page ${baseNum + idx + 1}`,
+          kind: 'image',
+          uri: a.uri,
+          base64: a.base64 ?? undefined,
+        }));
+        return [...prev, ...added].slice(0, 4);
+      });
     }
   };
 
-  const runAnalysis = async (overridePrompt?: string, overrideSubject?: string) => {
+  const pickPdfManual = async () => {
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'text/plain'],
+        copyToCacheDirectory: true,
+      });
+      if (res.canceled || !res.assets?.[0]) return;
+      const file = res.assets[0];
+      let extractedText = `Uploaded PDF manual: ${file.name}.`;
+      try {
+        if (Platform.OS === 'web' && file.file) {
+          const raw = await file.file.text();
+          // Extract readable ASCII/UTF-8 text runs from PDF/text
+          const readable = raw
+            .replace(/[^\x20-\x7E\n\r]/g, ' ')
+            .replace(/\s{3,}/g, ' ')
+            .trim();
+          if (readable.length > 40) extractedText = readable.slice(0, 3800);
+        }
+      } catch {
+        // Keep filename metadata if binary PDF stream cannot be decoded client-side
+      }
+      setManualPages((prev) => [
+        ...prev.slice(0, 3),
+        {
+          id: `pdf-${Date.now()}`,
+          pageNumber: prev.length + 1,
+          name: file.name || `Manual PDF ${prev.length + 1}`,
+          kind: 'pdf',
+          uri: file.uri,
+          extractedText,
+        },
+      ]);
+      Alert.alert(
+        'PDF Attached',
+        `"${file.name}" attached as Page ${manualPages.length + 1}. You can also snap photos of any diagram/table pages for best visual OCR, then tap Analyze Practical.`
+      );
+    } catch {
+      Alert.alert('Upload Failed', 'Could not open the PDF picker on this device.');
+    }
+  };
+
+  const runAnalysis = async (overridePrompt?: string, overrideSubject?: PracticalSubjectCategory) => {
     const q = (overridePrompt ?? promptText).trim();
     const sub = overrideSubject ?? subject;
-    if (!q && uploadedImages.length === 0) {
-      Alert.alert('Upload or Describe Practical', 'Take a photo of your practical manual page or type the experiment name.');
+    if (!q && manualPages.length === 0) {
+      Alert.alert('Upload or Describe Practical', 'Upload a manual photo/PDF or type the experiment name first.');
       return;
     }
 
-    if (!requireCoins(consumeCredits, 3, `Practical Lab: ${q || 'Manual OCR'}`, 'analyzer', router)) return;
+    if (!requireCoins(consumeCredits, 3, `Practical Helper: ${q || 'Manual Analysis'}`, 'analyzer', router)) return;
     setAnalyzing(true);
-    logStudyActivity(`Practical Lab: ${q || 'Uploaded practical manual'}`);
+    logStudyActivity(`Practical Helper (${sub}): ${q || 'Uploaded practical manual'}`);
+
     try {
-      const base = resolveGatewayBase();
-      const latestImg = uploadedImages[uploadedImages.length - 1]?.base64;
-      const res = await fetch(`${base}?route=${encodeURIComponent('practical-lab/analyze')}`, {
+      const res = await fetch(`${resolveGatewayBase()}?route=${encodeURIComponent('practical-lab/analyze')}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           subject: sub,
           level: profile.educationLevel || 'O-Level',
           promptText: q,
-          imageBase64: latestImg,
+          pages: manualPages.map((p) => ({
+            pageNumber: p.pageNumber,
+            name: p.name,
+            imageBase64: p.base64,
+            textContent: p.extractedText,
+          })),
         }),
       });
+
       if (res.ok) {
-        const data = (await res.json()) as Partial<PracticalGuide>;
+        const data = (await res.json()) as Partial<PracticalGuide> & { procedure?: unknown[] };
         if (data.experimentTitle && Array.isArray(data.procedure)) {
-          setGuide({
+          const normalizedProcedure = data.procedure.map((p: unknown, idx: number) => {
+            if (typeof p === 'string') {
+              return { step: formatMathText(p), pageRef: `Page ${Math.min(manualPages.length || 1, idx + 1)}` };
+            }
+            const obj = p as { step?: string; whyItMatters?: string; pageRef?: string };
+            return {
+              step: formatMathText(obj.step || ''),
+              whyItMatters: obj.whyItMatters ? formatMathText(obj.whyItMatters) : undefined,
+              pageRef: obj.pageRef || 'Page 1',
+            };
+          });
+
+          const normalizedGuide: PracticalGuide = {
             experimentTitle: formatMathText(data.experimentTitle),
-            subject: data.subject || sub,
+            subject: (data.subject as PracticalSubjectCategory) || sub,
+            academicLevel: data.academicLevel || profile.educationLevel || 'O-Level',
             objective: formatMathText(data.objective || ''),
+            scientificPrinciples: Array.isArray(data.scientificPrinciples)
+              ? data.scientificPrinciples.map((s) => formatMathText(String(s)))
+              : [],
+            variables: data.variables || {
+              independent: 'Controlled input variable',
+              dependent: 'Measured output reading',
+              controlled: ['Keep ambient conditions constant'],
+            },
+            safetyWarning: data.safetyWarning,
+            requiredSections: Array.isArray(data.requiredSections) && data.requiredSections.length > 0
+              ? (data.requiredSections as PracticalSectionKey[])
+              : ['aim', 'principle', 'apparatus', 'procedure', 'table', 'calculations', 'graph', 'questions', 'precautions', 'conclusion', 'evaluation'],
             apparatus: Array.isArray(data.apparatus)
               ? data.apparatus.map((a) => ({
                   name: formatMathText(a.name),
                   purpose: formatMathText(a.purpose),
+                  pageRef: a.pageRef || 'Page 1',
                 }))
               : [],
-            procedure: data.procedure.map((p) => formatMathText(p)),
+            procedure: normalizedProcedure,
+            expectedObservations: Array.isArray(data.expectedObservations)
+              ? data.expectedObservations.map((s) => formatMathText(String(s)))
+              : [],
+            measurementsToRecord: Array.isArray(data.measurementsToRecord)
+              ? data.measurementsToRecord.map((s) => formatMathText(String(s)))
+              : [],
+            howResultsAreUsed: data.howResultsAreUsed ? formatMathText(data.howResultsAreUsed) : '',
             tableSpec: data.tableSpec || {
-              mode: /pendulum/i.test(data.experimentTitle) ? 'pendulum_t2_vs_l' : 'generic_y_vs_x',
+              mode:
+                sub === 'Chemistry' && /titrat/i.test(data.experimentTitle)
+                  ? 'titration_burette'
+                  : sub === 'Biology' || sub === 'ICT / Computer Science' || sub === 'Food & Nutrition'
+                    ? 'qualitative_observation'
+                    : /pendulum/i.test(data.experimentTitle)
+                      ? 'pendulum_t2_vs_l'
+                      : 'repeated_trials',
               xLabel: 'Independent Variable (x)',
               yRawLabel: 'Measured Reading (y)',
               yPlotLabel: 'Plotted Variable (y)',
             },
+            formulas: Array.isArray(data.formulas) ? data.formulas : [],
+            graphRequirement: data.graphRequirement,
             precautions: Array.isArray(data.precautions) ? data.precautions.map((p) => formatMathText(p)) : [],
             sourcesOfError: Array.isArray(data.sourcesOfError) ? data.sourcesOfError.map((p) => formatMathText(p)) : [],
+            commonMistakes: Array.isArray(data.commonMistakes) ? data.commonMistakes.map((p) => formatMathText(p)) : [],
             guidedQuestions: Array.isArray(data.guidedQuestions)
               ? data.guidedQuestions.map((gq) => ({
                   question: formatMathText(gq.question),
                   hint: formatMathText(gq.hint),
                   modelGuidance: formatMathText(gq.modelGuidance),
+                  pageRef: gq.pageRef || 'Page 1',
                 }))
               : [],
+            conclusionGuidance: data.conclusionGuidance ? formatMathText(data.conclusionGuidance) : '',
+            evaluationGuidance: data.evaluationGuidance ? formatMathText(data.evaluationGuidance) : '',
+            uncertainItems: Array.isArray(data.uncertainItems) ? data.uncertainItems : [],
             unclearWarning: data.unclearWarning ? formatMathText(data.unclearWarning) : undefined,
-          });
-          setActiveTab('demo');
+          };
+
+          setGuide(normalizedGuide);
+          setRows(emptyRows());
+          setReportFeedback(null);
+          setCompletedSections(['aim']);
+          setStage(normalizedGuide.uncertainItems && normalizedGuide.uncertainItems.length > 0 ? 'upload' : 'explain');
+          playSound('experiment_start');
           return;
         }
       }
-      const errMsg = !res.ok ? `Server returned ${res.status}` : 'Could not parse experiment guide';
-      Alert.alert('Analysis Unavailable', `${errMsg}. Tap Analyze again to retry.`);
-      setGuide({
-        experimentTitle: q || `${sub} Practical Experiment`,
-        subject: sub,
-        objective: `Investigate ${q || 'this practical experiment'} step by step and record accurate readings.`,
-        apparatus: [
-          { name: `${sub} Lab Apparatus`, purpose: 'Tap Analyze again when online to load the full AI apparatus list.' },
-        ],
-        procedure: [
-          `Set up the apparatus for ${q || 'your experiment'} cleanly and check zero-errors before taking readings.`,
-          'Vary the independent variable systematically and record at least 5 repeated measurements.',
-          'Enter your readings in the Data & Graph tab to plot the curve and compute the gradient.',
-        ],
-        tableSpec: {
-          mode: 'generic_y_vs_x',
-          xLabel: 'Independent Variable (x)',
-          yRawLabel: 'Measured Reading (y)',
-          yPlotLabel: 'Plotted Variable (y)',
-        },
-        precautions: ['Avoid parallax error by reading scales at eye level.', 'Repeat each reading and take the average.'],
-        sourcesOfError: ['Instrument zero error or human reaction/reading uncertainty.'],
-        guidedQuestions: [],
-      });
+      Alert.alert('Analysis Unavailable', 'Could not parse the practical right now. Please tap Analyze again.');
     } catch {
-      Alert.alert('Offline Mode', 'Loaded deterministic Practical Lab workspace. Connect online for AI manual OCR.');
+      Alert.alert('Connection Issue', 'Could not reach the Practical Helper AI server right now. Check your connection.');
     } finally {
       setAnalyzing(false);
+    }
+  };
+
+  // Contextual Molly Chat (reuses existing askMollyAI conversation system)
+  const askMollyAboutPractical = async (customQ?: string) => {
+    const q = (customQ ?? mollyInput).trim();
+    if (!q || mollySending) return;
+    if (!requireCoins(consumeCredits, 1, 'Practical Helper: Ask Molly', 'ask_molly', router)) return;
+
+    const userTurn: PracticalChatTurn = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      text: q,
+      timestamp: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+    };
+    setMollyChat((prev) => [...prev, userTurn]);
+    if (!customQ) setMollyInput('');
+    setMollySending(true);
+
+    try {
+      const studentReadingsSummary = rows
+        .filter((r) => r.xVal.trim() || r.yRawVal.trim())
+        .map((r, i) => `Row ${i + 1} (${r.source}): ${r.xVal || '?'} | ${r.yRawVal || '?'} | ${r.yTrial2 || '-'}`)
+        .join('; ');
+
+      const learningContext = [
+        `Active Practical Experiment: ${guide.experimentTitle} (${guide.subject}, ${guide.academicLevel}).`,
+        `Aim: ${guide.objective}`,
+        `Principles: ${guide.scientificPrinciples.join(' ')}`,
+        `Student Entered Readings: ${studentReadingsSummary || 'None entered yet (DO NOT invent measurements!).'}`,
+        studentObservations ? `Student Observations: ${studentObservations}` : '',
+        'IMPORTANT: Never fabricate real lab measurements. If a measurement is missing, tell the student what to measure.',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const reply = await askMollyAI({
+        question: q,
+        subject: String(guide.subject),
+        educationLevel: profile.educationLevel || 'O-Level',
+        companionName: 'Molly',
+        learningContext,
+        history: mollyChat.slice(-6).map((m) => ({ role: m.role, content: m.text })),
+      });
+
+      const formattedReply = [
+        reply.heading,
+        reply.text,
+        reply.equation ? `Formula: ${reply.equation}` : '',
+        ...(reply.steps?.map((s, i) => `${i + 1}. ${s.title}: ${s.detail}`) ?? []),
+        reply.tip ? `Tip: ${reply.tip}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      setMollyChat((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: formattedReply || 'Let me walk you through that part of the practical step by step.',
+          timestamp: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+        },
+      ]);
+    } catch {
+      setMollyChat((prev) => [
+        ...prev,
+        {
+          id: `e-${Date.now()}`,
+          role: 'assistant',
+          text: 'Could not reach Molly right now. Please check your connection and try again.',
+          timestamp: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+        },
+      ]);
+    } finally {
+      setMollySending(false);
+    }
+  };
+
+  const reviewConclusionWithMolly = async () => {
+    if (!studentObservations.trim() && !studentConclusion.trim() && !studentEvaluation.trim()) {
+      Alert.alert('Write Your Findings First', 'Enter your observations, conclusion, or evaluation so Molly can give specific feedback.');
+      return;
+    }
+    if (!requireCoins(consumeCredits, 2, 'Practical Report Review', 'ask_molly', router)) return;
+    setReviewingReport(true);
+    try {
+      const reply = await askMollyAI({
+        question: `Please review my practical report for "${guide.experimentTitle}" (${guide.subject}). Separate feedback on: (1) My actual observations, (2) Whether my conclusion matches the scientific principle, (3) Sources of error & precautions, and (4) Concrete improvements.\n\nMy Observations: ${studentObservations || '(none)'}\nMy Conclusion: ${studentConclusion || '(none)'}\nMy Evaluation: ${studentEvaluation || '(none)'}`,
+        subject: String(guide.subject),
+        educationLevel: profile.educationLevel || 'O-Level',
+        companionName: 'Molly',
+      });
+      setReportFeedback(
+        [reply.heading, reply.text, ...(reply.steps?.map((s) => `• ${s.title}: ${s.detail}`) ?? []), reply.tip]
+          .filter(Boolean)
+          .join('\n\n')
+      );
+      setCompletedSections((prev) => Array.from(new Set([...prev, 'observation', 'conclusion', 'evaluation'])));
+    } catch {
+      Alert.alert('Review Unavailable', 'Could not reach Molly right now.');
+    } finally {
+      setReviewingReport(false);
+    }
+  };
+
+  const exportPracticalReportPdf = async () => {
+    if (exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      const tableHtml = rows
+        .map(
+          (r, i) =>
+            `<tr><td>${i + 1}</td><td>${escapeHtml(r.xVal || '—')}</td><td>${escapeHtml(r.yRawVal || '—')}</td><td>${escapeHtml(r.yTrial2 || '—')}</td><td>${r.source === 'illustrative_sample' ? 'Sample (Learning Only)' : 'Student'}</td></tr>`
+        )
+        .join('');
+      const html = `
+        <h1>${escapeHtml(guide.experimentTitle)}</h1>
+        <p class="meta"><strong>Subject:</strong> ${escapeHtml(String(guide.subject))} · <strong>Level:</strong> ${escapeHtml(guide.academicLevel)} · <strong>Student:</strong> ${escapeHtml(profile.displayName)}</p>
+        <h2>1. Aim / Objective</h2><p>${escapeHtml(guide.objective)}</p>
+        <h2>2. Apparatus</h2><ul>${guide.apparatus.map((a) => `<li><strong>${escapeHtml(a.name)}</strong>: ${escapeHtml(a.purpose)}</li>`).join('')}</ul>
+        <h2>3. Procedure</h2><ol>${guide.procedure.map((p) => `<li>${escapeHtml(p.step)}</li>`).join('')}</ol>
+        <h2>4. Recorded Table</h2>
+        <table><thead><tr><th>#</th><th>${escapeHtml(guide.tableSpec.xLabel)}</th><th>${escapeHtml(guide.tableSpec.yRawLabel)}</th><th>Trial 2 / Final</th><th>Source</th></tr></thead><tbody>${tableHtml}</tbody></table>
+        <h2>5. Observations</h2><p>${escapeHtml(studentObservations || 'Not entered yet.')}</p>
+        <h2>6. Conclusion</h2><p>${escapeHtml(studentConclusion || 'Not entered yet.')}</p>
+        <h2>7. Evaluation & Precautions</h2><p>${escapeHtml(studentEvaluation || guide.precautions.join('; '))}</p>
+      `;
+      await exportHtmlToPdf({ title: guide.experimentTitle, html });
+    } catch {
+      Alert.alert('PDF Export Failed', 'Could not export the practical report PDF right now.');
+    } finally {
+      setExportingPdf(false);
     }
   };
 
   const loadIllustrativeSample = () => {
     if (guide.tableSpec.mode === 'pendulum_t2_vs_l') {
       setRows([
-        { id: 's-1', xVal: '0.40', yRawVal: '25.4', source: 'illustrative_sample' },
-        { id: 's-2', xVal: '0.60', yRawVal: '31.1', source: 'illustrative_sample' },
-        { id: 's-3', xVal: '0.80', yRawVal: '35.9', source: 'illustrative_sample' },
-        { id: 's-4', xVal: '1.00', yRawVal: '40.1', source: 'illustrative_sample' },
-        { id: 's-5', xVal: '1.20', yRawVal: '44.0', source: 'illustrative_sample' },
+        { id: 's-1', xVal: '0.40', yRawVal: '25.4', yTrial2: '25.6', source: 'illustrative_sample' },
+        { id: 's-2', xVal: '0.60', yRawVal: '31.1', yTrial2: '31.3', source: 'illustrative_sample' },
+        { id: 's-3', xVal: '0.80', yRawVal: '35.9', yTrial2: '36.1', source: 'illustrative_sample' },
+        { id: 's-4', xVal: '1.00', yRawVal: '40.1', yTrial2: '40.3', source: 'illustrative_sample' },
+        { id: 's-5', xVal: '1.20', yRawVal: '44.0', yTrial2: '44.2', source: 'illustrative_sample' },
+      ]);
+    } else if (guide.tableSpec.mode === 'titration_burette') {
+      setRows([
+        { id: 's-1', xVal: 'Rough', yRawVal: '0.00', yTrial2: '24.80', source: 'illustrative_sample' },
+        { id: 's-2', xVal: 'Run 1', yRawVal: '0.00', yTrial2: '24.30', source: 'illustrative_sample' },
+        { id: 's-3', xVal: 'Run 2', yRawVal: '0.00', yTrial2: '24.25', source: 'illustrative_sample' },
+        { id: 's-4', xVal: 'Run 3', yRawVal: '0.00', yTrial2: '24.30', source: 'illustrative_sample' },
+      ]);
+    } else if (guide.tableSpec.mode === 'qualitative_observation') {
+      setRows([
+        { id: 's-1', xVal: 'Iodine solution', yRawVal: 'Blue-black colour', yTrial2: 'Starch present', source: 'illustrative_sample' },
+        { id: 's-2', xVal: "Benedict's + heat", yRawVal: 'Brick-red precipitate', yTrial2: 'Reducing sugar present', source: 'illustrative_sample' },
+        { id: 's-3', xVal: 'Biuret reagent', yRawVal: 'Purple / violet colour', yTrial2: 'Protein present', source: 'illustrative_sample' },
       ]);
     } else {
       setRows([
-        { id: 's-1', xVal: '1.0', yRawVal: '2.1', source: 'illustrative_sample' },
-        { id: 's-2', xVal: '2.0', yRawVal: '4.0', source: 'illustrative_sample' },
-        { id: 's-3', xVal: '3.0', yRawVal: '6.2', source: 'illustrative_sample' },
-        { id: 's-4', xVal: '4.0', yRawVal: '8.1', source: 'illustrative_sample' },
+        { id: 's-1', xVal: '1.0', yRawVal: '2.0', yTrial2: '2.1', source: 'illustrative_sample' },
+        { id: 's-2', xVal: '2.0', yRawVal: '4.1', yTrial2: '4.0', source: 'illustrative_sample' },
+        { id: 's-3', xVal: '3.0', yRawVal: '6.0', yTrial2: '6.2', source: 'illustrative_sample' },
+        { id: 's-4', xVal: '4.0', yRawVal: '8.1', yTrial2: '8.0', source: 'illustrative_sample' },
       ]);
     }
+  };
+
+  const startNewPractical = () => {
+    setSessionId(`prac-${Date.now()}`);
+    setStage('upload');
+    setPromptText('');
+    setManualPages([]);
+    setRows(emptyRows());
+    setStudentObservations('');
+    setStudentConclusion('');
+    setStudentEvaluation('');
+    setMollyChat([]);
+    setReportFeedback(null);
+    setCompletedSections([]);
+  };
+
+  const openSavedSession = (s: PracticalSession) => {
+    setSessionId(s.id);
+    setStage(s.currentStage || 'explain');
+    setSubject(s.subject || 'Physics');
+    setPromptText(s.promptText || '');
+    setManualPages(s.manualPages || []);
+    setGuide(s.guide || DEFAULT_PENDULUM_GUIDE_V2);
+    setRows(s.rows?.length ? s.rows : emptyRows());
+    setStudentObservations(s.studentObservations || '');
+    setStudentConclusion(s.studentConclusion || '');
+    setStudentEvaluation(s.studentEvaluation || '');
+    setMollyChat(s.mollyChat || []);
+    setCompletedSections(s.completedSections || []);
+    setReportFeedback(null);
+  };
+
+  const confirmUncertainItem = (id: string, editedText: string) => {
+    setGuide((prev) => ({
+      ...prev,
+      uncertainItems: (prev.uncertainItems ?? []).map((u) =>
+        u.id === id ? { ...u, extractedText: editedText, confirmed: true } : u
+      ),
+    }));
   };
 
   return (
     <AppBackground>
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <BrandHeader showBack title="Molly Practical Lab" />
+        <BrandHeader showBack title="Practical Helper" />
 
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-          {/* Compact Molly Assistant Header + Manual Upload Entry */}
-          <View style={[styles.uploadCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <CompanionAvatar companionId={profile.companionId} size={40} />
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.text, fontSize: 15, fontWeight: '900' }}>
-                  Practical Manual Assistant
+          {/* Saved Practicals Switcher (Save & Continue) */}
+          {sessions.length > 0 && (
+            <View style={{ gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Text style={{ color: colors.textSecondary, fontSize: 11.5, fontWeight: '800' }}>
+                  SAVED PRACTICALS ({sessions.length})
                 </Text>
-                <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-                  Snap your lab manual page or type an experiment to launch live 2D/3D demonstrations
-                </Text>
-              </View>
-            </View>
-
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <AnimatedPressable
-                onPress={() => pickImage(true)}
-                style={[styles.uploadBtn, { backgroundColor: colors.surfaceCoralSoft }]}
-              >
-                <Ionicons name="camera-outline" size={16} color={colors.coral} />
-                <Text style={{ color: colors.coral, fontSize: 12.5, fontWeight: '800' }}>Camera</Text>
-              </AnimatedPressable>
-              <AnimatedPressable
-                onPress={() => pickImage(false)}
-                style={[styles.uploadBtn, { backgroundColor: colors.surfacePurpleSoft }]}
-              >
-                <Ionicons name="images-outline" size={16} color={colors.purple} />
-                <Text style={{ color: colors.purple, fontSize: 12.5, fontWeight: '800' }}>Gallery / Pages</Text>
-              </AnimatedPressable>
-            </View>
-
-            {uploadedImages.length > 0 && (
-              <HorizontalScrollHint fadeColor={colors.surface} contentContainerStyle={{ gap: 8 }}>
-                {uploadedImages.map((img, i) => (
-                  <View key={i} style={{ position: 'relative' }}>
-                    <Image source={{ uri: img.uri }} style={styles.thumb} />
-                    <AnimatedPressable
-                      onPress={() => setUploadedImages((p) => p.filter((_, idx) => idx !== i))}
-                      style={styles.removeThumb}
-                    >
-                      <Ionicons name="close" size={12} color="#FFFFFF" />
-                    </AnimatedPressable>
-                  </View>
-                ))}
-              </HorizontalScrollHint>
-            )}
-
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              <TextInput
-                value={promptText}
-                onChangeText={setPromptText}
-                placeholder="e.g. Simple pendulum g, Titration, Hooke's law..."
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.input,
-                  { backgroundColor: colors.surfaceMuted, color: colors.text, borderColor: colors.border },
-                ]}
-              />
-              <AnimatedPressable
-                onPress={() => {
-                  playSound('experiment_start');
-                  runAnalysis();
-                }}
-                style={[styles.goBtn, { backgroundColor: colors.coral }]}
-              >
-                {analyzing ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Ionicons name="flask-outline" size={18} color="#FFFFFF" />
-                )}
-              </AnimatedPressable>
-            </View>
-
-            {/* Quick Verified Practical Presets */}
-            <HorizontalScrollHint fadeColor={colors.surface} contentContainerStyle={{ gap: 6 }}>
-              {QUICK_PRESETS.map((p) => (
                 <AnimatedPressable
-                  key={p.label}
-                  onPress={() => {
-                    playSound('experiment_start');
-                    setSubject(p.subject);
-                    setPromptText(p.prompt);
-                    runAnalysis(p.prompt, p.subject);
-                  }}
-                  style={[styles.presetChip, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}
+                  onPress={startNewPractical}
+                  style={[styles.miniPill, { backgroundColor: colors.surfaceCoralSoft }]}
                 >
-                  <Text style={{ color: colors.text, fontSize: 11.5, fontWeight: '800' }}>{p.label}</Text>
+                  <Ionicons name="add" size={13} color={colors.coral} />
+                  <Text style={{ color: colors.coral, fontSize: 11, fontWeight: '800' }}>New Practical</Text>
                 </AnimatedPressable>
-              ))}
-            </HorizontalScrollHint>
-          </View>
-
-          {guide.unclearWarning ? (
-            <View style={[styles.warnBox, { backgroundColor: isDark ? 'rgba(245,158,11,0.18)' : '#FFFBEB', borderColor: '#F59E0B' }]}>
-              <Ionicons name="warning-outline" size={17} color="#B45309" />
-              <Text style={{ flex: 1, color: colors.text, fontSize: 12.5, fontWeight: '700' }}>
-                {guide.unclearWarning}
-              </Text>
+              </View>
+              <HorizontalScrollHint fadeColor={colors.background} contentContainerStyle={{ gap: 8 }}>
+                {sessions.slice(0, 8).map((s) => {
+                  const active = s.id === sessionId;
+                  return (
+                    <AnimatedPressable
+                      key={s.id}
+                      onPress={() => openSavedSession(s)}
+                      onLongPress={() => {
+                        Alert.alert('Delete Saved Practical?', s.guide.experimentTitle, [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Delete',
+                            style: 'destructive',
+                            onPress: () => void deletePracticalSession(userId, s.id).then(setSessions),
+                          },
+                        ]);
+                      }}
+                      style={[
+                        styles.sessionChip,
+                        {
+                          backgroundColor: active ? colors.purple : colors.surface,
+                          borderColor: active ? colors.purple : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          color: active ? '#FFFFFF' : colors.text,
+                          fontSize: 11.5,
+                          fontWeight: '800',
+                          maxWidth: 160,
+                        }}
+                      >
+                        {s.guide.experimentTitle}
+                      </Text>
+                      <Text style={{ color: active ? 'rgba(255,255,255,0.85)' : colors.textSecondary, fontSize: 10, fontWeight: '700' }}>
+                        {s.subject}
+                      </Text>
+                    </AnimatedPressable>
+                  );
+                })}
+              </HorizontalScrollHint>
             </View>
-          ) : null}
+          )}
 
-          {/* Experiment Banner + Engine Selection Badge */}
-          <View style={{ gap: 6 }}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {/* Active Experiment Banner + Safety Warning */}
+          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
               <View style={[styles.badge, { backgroundColor: colors.surfaceMint }]}>
                 <Text style={{ color: colors.mintDark, fontSize: 11, fontWeight: '800' }}>{guide.subject}</Text>
               </View>
               <View style={[styles.badge, { backgroundColor: colors.surfacePurpleSoft }]}>
-                <Text style={{ color: colors.purple, fontSize: 11, fontWeight: '800' }}>{vizPlan.engineLabel}</Text>
+                <Text style={{ color: colors.purple, fontSize: 11, fontWeight: '800' }}>{guide.academicLevel}</Text>
               </View>
+              {manualPages.length > 0 && (
+                <View style={[styles.badge, { backgroundColor: colors.surfaceCoralSoft }]}>
+                  <Text style={{ color: colors.coral, fontSize: 11, fontWeight: '800' }}>
+                    {manualPages.length} Manual Page(s)
+                  </Text>
+                </View>
+              )}
             </View>
-            <Text style={{ color: colors.text, fontSize: 18, fontWeight: '900', lineHeight: 24 }}>
+            <Text style={{ color: colors.text, fontSize: 17, fontWeight: '900', lineHeight: 23 }}>
               {guide.experimentTitle}
             </Text>
-            <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}>
+            <Text style={{ color: colors.textSecondary, fontSize: 12.5, lineHeight: 18 }}>
               {guide.objective}
             </Text>
+
+            {guide.safetyWarning?.isHazardous && (
+              <View
+                style={[
+                  styles.warnBox,
+                  {
+                    backgroundColor: isDark ? 'rgba(239,68,68,0.16)' : '#FEF2F2',
+                    borderColor: '#DC2626',
+                  },
+                ]}
+              >
+                <Ionicons name="shield-half-outline" size={18} color="#DC2626" />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ color: '#DC2626', fontSize: 11.5, fontWeight: '900' }}>
+                    LABORATORY SAFETY WARNING{guide.safetyWarning.requiresSupervision ? ' · TEACHER SUPERVISION REQUIRED' : ''}
+                  </Text>
+                  <Text style={{ color: colors.text, fontSize: 12, lineHeight: 17 }}>
+                    {guide.safetyWarning.message}
+                  </Text>
+                </View>
+              </View>
+            )}
           </View>
 
-          {/* 4-Tab Practical Workspace */}
-          <View style={styles.tabRow}>
-            {(
-              [
-                { id: 'demo', label: 'Demo & Sim', icon: 'cube-outline' },
-                { id: 'procedure', label: 'Procedure', icon: 'list-outline' },
-                { id: 'data', label: 'Table & Graph', icon: 'stats-chart-outline' },
-                { id: 'qa', label: 'Manual Q&A', icon: 'help-circle-outline' },
-              ] as const
-            ).map((t) => {
-              const active = activeTab === t.id;
+          {/* Progressive 5-Stage Navigation Bar */}
+          <HorizontalScrollHint fadeColor={colors.background} contentContainerStyle={{ gap: 6 }}>
+            {STAGES.map((st) => {
+              const active = stage === st.id;
               return (
                 <AnimatedPressable
-                  key={t.id}
-                  onPress={() => setActiveTab(t.id)}
+                  key={st.id}
+                  onPress={() => setStage(st.id)}
                   style={[
-                    styles.tabBtn,
+                    styles.stageBtn,
                     {
-                      backgroundColor: active ? colors.purple : colors.surface,
-                      borderColor: active ? colors.purple : colors.border,
+                      backgroundColor: active ? colors.coral : colors.surface,
+                      borderColor: active ? colors.coral : colors.border,
                     },
                   ]}
                 >
-                  <Ionicons name={t.icon} size={13} color={active ? '#FFFFFF' : colors.text} />
-                  <Text style={{ color: active ? '#FFFFFF' : colors.text, fontSize: 11, fontWeight: '800' }} numberOfLines={1}>
-                    {t.label}
+                  <Ionicons name={st.icon} size={14} color={active ? '#FFFFFF' : colors.text} />
+                  <Text style={{ color: active ? '#FFFFFF' : colors.text, fontSize: 12, fontWeight: '800' }}>
+                    {st.label}
                   </Text>
                 </AnimatedPressable>
               );
             })}
-          </View>
+          </HorizontalScrollHint>
 
-          {/* TAB 1: DUAL VISUALIZATION ENGINE (ENGINE A / ENGINE B / AUTO AI CODE-GEN) + APPARATUS */}
-          {activeTab === 'demo' && (
-            <View style={{ gap: 14 }}>
+          {/* ==================== STAGE 1: MANUAL UPLOAD & CONFIRMATION ==================== */}
+          {stage === 'upload' && (
+            <View style={{ gap: 12 }}>
+              <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <CompanionAvatar companionId={profile.companionId} size={40} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: colors.text, fontSize: 15, fontWeight: '900' }}>
+                      Upload Practical Manual or Describe Task
+                    </Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                      Snap photos, upload multiple pages or a PDF — Molly reads tables, diagrams & handwritten readings.
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Subject Selector (All 5 Practical Categories) */}
+                <HorizontalScrollHint fadeColor={colors.surface} contentContainerStyle={{ gap: 6 }}>
+                  {SUBJECTS.map((sub) => {
+                    const active = subject === sub;
+                    return (
+                      <AnimatedPressable
+                        key={sub}
+                        onPress={() => setSubject(sub)}
+                        style={[
+                          styles.presetChip,
+                          {
+                            backgroundColor: active ? colors.purple : colors.surfaceMuted,
+                            borderColor: active ? colors.purple : colors.border,
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: active ? '#FFFFFF' : colors.text, fontSize: 11.5, fontWeight: '800' }}>
+                          {sub}
+                        </Text>
+                      </AnimatedPressable>
+                    );
+                  })}
+                </HorizontalScrollHint>
+
+                {/* 3 Upload Actions: Camera, Multi-Page Gallery, PDF */}
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <AnimatedPressable
+                    onPress={() => pickImage(true)}
+                    style={[styles.uploadBtn, { backgroundColor: colors.surfaceCoralSoft }]}
+                  >
+                    <Ionicons name="camera-outline" size={16} color={colors.coral} />
+                    <Text style={{ color: colors.coral, fontSize: 12, fontWeight: '800' }}>Camera</Text>
+                  </AnimatedPressable>
+                  <AnimatedPressable
+                    onPress={() => pickImage(false)}
+                    style={[styles.uploadBtn, { backgroundColor: colors.surfacePurpleSoft }]}
+                  >
+                    <Ionicons name="images-outline" size={16} color={colors.purple} />
+                    <Text style={{ color: colors.purple, fontSize: 12, fontWeight: '800' }}>Pages</Text>
+                  </AnimatedPressable>
+                  <AnimatedPressable
+                    onPress={pickPdfManual}
+                    style={[styles.uploadBtn, { backgroundColor: colors.surfaceMint }]}
+                  >
+                    <Ionicons name="document-attach-outline" size={16} color={colors.mintDark} />
+                    <Text style={{ color: colors.mintDark, fontSize: 12, fontWeight: '800' }}>PDF</Text>
+                  </AnimatedPressable>
+                </View>
+
+                {/* Uploaded Pages Strip with Page Numbers */}
+                {manualPages.length > 0 && (
+                  <HorizontalScrollHint fadeColor={colors.surface} contentContainerStyle={{ gap: 8 }}>
+                    {manualPages.map((pg, idx) => (
+                      <View key={pg.id} style={{ position: 'relative', alignItems: 'center', gap: 3 }}>
+                        {pg.kind === 'image' ? (
+                          <Image source={{ uri: pg.uri }} style={styles.thumb} />
+                        ) : (
+                          <View style={[styles.thumb, { backgroundColor: colors.surfaceMint, alignItems: 'center', justifyContent: 'center' }]}>
+                            <Ionicons name="document-text" size={24} color={colors.mintDark} />
+                          </View>
+                        )}
+                        <Text style={{ color: colors.textSecondary, fontSize: 10, fontWeight: '800' }}>
+                          Page {pg.pageNumber}
+                        </Text>
+                        <AnimatedPressable
+                          onPress={() =>
+                            setManualPages((prev) =>
+                              prev.filter((_, i) => i !== idx).map((p, n) => ({ ...p, pageNumber: n + 1 }))
+                            )
+                          }
+                          style={styles.removeThumb}
+                        >
+                          <Ionicons name="close" size={11} color="#FFFFFF" />
+                        </AnimatedPressable>
+                      </View>
+                    ))}
+                  </HorizontalScrollHint>
+                )}
+
+                {/* Experiment Prompt + Analyze Button */}
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TextInput
+                    value={promptText}
+                    onChangeText={setPromptText}
+                    placeholder="Type experiment title, instructions, or paste manual text..."
+                    placeholderTextColor={colors.textMuted}
+                    style={[
+                      styles.input,
+                      { color: colors.text, backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                    ]}
+                  />
+                  <AnimatedPressable
+                    onPress={() => runAnalysis()}
+                    style={[styles.analyzeBtn, { backgroundColor: colors.coral }]}
+                  >
+                    {analyzing ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '900' }}>Analyze</Text>
+                    )}
+                  </AnimatedPressable>
+                </View>
+
+                {/* Curriculum Quick Presets (All 5 Subjects) */}
+                <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '800' }}>
+                  QUICK GCE PRACTICAL EXAMPLES
+                </Text>
+                <HorizontalScrollHint fadeColor={colors.surface} contentContainerStyle={{ gap: 6 }}>
+                  {QUICK_PRESETS.map((p) => (
+                    <AnimatedPressable
+                      key={p.label}
+                      onPress={() => {
+                        setSubject(p.subject);
+                        setPromptText(p.prompt);
+                        void runAnalysis(p.prompt, p.subject);
+                      }}
+                      style={[styles.presetChip, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}
+                    >
+                      <Text style={{ color: colors.text, fontSize: 11.5, fontWeight: '800' }}>{p.label}</Text>
+                    </AnimatedPressable>
+                  ))}
+                </HorizontalScrollHint>
+              </View>
+
+              {/* Blurry / Uncertain Information Confirmation Card */}
+              {(guide.unclearWarning || (guide.uncertainItems && guide.uncertainItems.length > 0)) && (
+                <View
+                  style={[
+                    styles.card,
+                    {
+                      backgroundColor: isDark ? 'rgba(245,158,11,0.15)' : '#FFFBEB',
+                      borderColor: '#F59E0B',
+                    },
+                  ]}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="warning-outline" size={17} color="#B45309" />
+                    <Text style={{ color: '#B45309', fontSize: 12.5, fontWeight: '900' }}>
+                      PLEASE CONFIRM BLURRY / UNCERTAIN ITEMS
+                    </Text>
+                  </View>
+                  {guide.unclearWarning ? (
+                    <Text style={{ color: colors.text, fontSize: 12.5, lineHeight: 18 }}>{guide.unclearWarning}</Text>
+                  ) : null}
+                  {(guide.uncertainItems ?? []).map((u: UncertainExtractionItem) => (
+                    <View key={u.id} style={{ gap: 4, paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.border }}>
+                      <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800' }}>
+                        {u.field} {u.pageRef ? `(${u.pageRef})` : ''} — {u.reason}
+                      </Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        <TextInput
+                          value={u.extractedText}
+                          onChangeText={(txt) => confirmUncertainItem(u.id, txt)}
+                          style={[styles.input, { height: 36, color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
+                        />
+                        <View style={[styles.badge, { backgroundColor: u.confirmed ? colors.surfaceMint : colors.surfaceMuted, justifyContent: 'center' }]}>
+                          <Text style={{ color: u.confirmed ? colors.mintDark : colors.textSecondary, fontSize: 11, fontWeight: '800' }}>
+                            {u.confirmed ? 'Confirmed' : 'Edit'}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              <AnimatedPressable
+                onPress={() => setStage('explain')}
+                style={[styles.nextStageBtn, { backgroundColor: colors.purple }]}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '900' }}>
+                  Continue to Stage 2: Molly Explains
+                </Text>
+                <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+              </AnimatedPressable>
+            </View>
+          )}
+
+          {/* ==================== STAGE 2: MOLLY PRACTICAL TEACHER EXPLANATION + CONTEXTUAL CHAT ==================== */}
+          {stage === 'explain' && (
+            <View style={{ gap: 12 }}>
+              {/* Scientific Principles & Variables */}
+              {guide.scientificPrinciples.length > 0 && (
+                <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <Text style={{ color: colors.purple, fontSize: 12.5, fontWeight: '900' }}>
+                    SCIENTIFIC PRINCIPLE BEHIND THIS PRACTICAL
+                  </Text>
+                  {guide.scientificPrinciples.map((p, i) => (
+                    <Text key={i} style={{ color: colors.text, fontSize: 13.5, lineHeight: 20 }}>
+                      • {p}
+                    </Text>
+                  ))}
+                  <View style={{ paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.border, gap: 4 }}>
+                    <Text style={{ color: colors.mintDark, fontSize: 12, fontWeight: '900' }}>VARIABLES</Text>
+                    <Text style={{ color: colors.text, fontSize: 12.5, lineHeight: 19 }}>
+                      • <Text style={{ fontWeight: '800' }}>Independent (Changed):</Text> {guide.variables.independent}
+                      {'\n'}• <Text style={{ fontWeight: '800' }}>Dependent (Measured):</Text> {guide.variables.dependent}
+                      {guide.variables.controlled.length > 0
+                        ? `\n• Controlled (Kept Constant): ${guide.variables.controlled.join('; ')}`
+                        : ''}
+                    </Text>
+                  </View>
+                </View>
+              )}
+
+              {/* Apparatus & Purpose */}
+              <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <Text style={{ color: colors.purple, fontSize: 12.5, fontWeight: '900' }}>
+                  APPARATUS & WHAT EACH PIECE DOES
+                </Text>
+                {guide.apparatus.map((a, idx) => (
+                  <View key={idx} style={{ flexDirection: 'row', gap: 8 }}>
+                    <Text style={{ color: colors.coral, fontWeight: '900' }}>•</Text>
+                    <Text style={{ flex: 1, color: colors.text, fontSize: 13.5, lineHeight: 20 }}>
+                      <Text style={{ fontWeight: '800' }}>{a.name}: </Text>
+                      {a.purpose}
+                      {a.pageRef ? <Text style={{ color: colors.textSecondary, fontSize: 11 }}> [{a.pageRef}]</Text> : null}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
+              {/* Step-by-Step Procedure + WHY Each Step Matters */}
+              <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <Text style={{ color: colors.purple, fontSize: 12.5, fontWeight: '900' }}>
+                  PROCEDURE & WHY EACH STEP MATTERS
+                </Text>
+                {guide.procedure.map((item, idx) => (
+                  <View key={idx} style={{ flexDirection: 'row', gap: 9, alignItems: 'flex-start' }}>
+                    <View style={[styles.numCircle, { backgroundColor: colors.surfaceCoralSoft }]}>
+                      <Text style={{ color: colors.coral, fontSize: 11.5, fontWeight: '900' }}>{idx + 1}</Text>
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={{ color: colors.text, fontSize: 13.5, lineHeight: 20, fontWeight: '700' }}>
+                        {item.step}
+                        {item.pageRef ? <Text style={{ color: colors.textSecondary, fontSize: 11 }}> [{item.pageRef}]</Text> : null}
+                      </Text>
+                      {item.whyItMatters ? (
+                        <Text style={{ color: colors.mintDark, fontSize: 12, lineHeight: 17 }}>
+                          Why it matters: {item.whyItMatters}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                ))}
+              </View>
+
+              {/* Observations, Measurements & Common Mistakes */}
+              {(guide.expectedObservations.length > 0 || guide.commonMistakes.length > 0) && (
+                <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  {guide.expectedObservations.length > 0 && (
+                    <>
+                      <Text style={{ color: colors.mintDark, fontSize: 12, fontWeight: '900' }}>WHAT TO OBSERVE & RECORD</Text>
+                      {guide.expectedObservations.map((o, i) => (
+                        <Text key={i} style={{ color: colors.text, fontSize: 13, lineHeight: 19 }}>• {o}</Text>
+                      ))}
+                    </>
+                  )}
+                  {guide.howResultsAreUsed ? (
+                    <Text style={{ color: colors.textSecondary, fontSize: 12.5, lineHeight: 18 }}>
+                      <Text style={{ fontWeight: '800', color: colors.text }}>How results are used: </Text>
+                      {guide.howResultsAreUsed}
+                    </Text>
+                  ) : null}
+                  {guide.commonMistakes.length > 0 && (
+                    <View style={{ paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.border, gap: 3 }}>
+                      <Text style={{ color: colors.coral, fontSize: 12, fontWeight: '900' }}>COMMON EXAM MISTAKES TO AVOID</Text>
+                      {guide.commonMistakes.map((m, i) => (
+                        <Text key={i} style={{ color: colors.text, fontSize: 12.5, lineHeight: 18 }}>• {m}</Text>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {/* Contextual Follow-Up Chat with Molly (Reuses Existing Molly AI) */}
+              <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.purple }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <CompanionAvatar companionId={profile.companionId} size={32} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: colors.text, fontSize: 14, fontWeight: '900' }}>
+                      Ask Molly About This Practical
+                    </Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 11.5 }}>
+                      Molly remembers your experiment, apparatus & actual readings.
+                    </Text>
+                  </View>
+                </View>
+
+                <HorizontalScrollHint fadeColor={colors.surface} contentContainerStyle={{ gap: 6 }}>
+                  {[
+                    'Explain the scientific principle simply',
+                    'How do I calculate the gradient?',
+                    'What precautions earn full GCE marks?',
+                  ].map((q) => (
+                    <AnimatedPressable
+                      key={q}
+                      onPress={() => void askMollyAboutPractical(q)}
+                      style={[styles.presetChip, { backgroundColor: colors.surfacePurpleSoft, borderColor: colors.purple + '44' }]}
+                    >
+                      <Text style={{ color: colors.purple, fontSize: 11, fontWeight: '800' }}>{q}</Text>
+                    </AnimatedPressable>
+                  ))}
+                </HorizontalScrollHint>
+
+                {mollyChat.map((m) => (
+                  <View
+                    key={m.id}
+                    style={{
+                      padding: 10,
+                      borderRadius: 12,
+                      backgroundColor: m.role === 'user' ? colors.surfaceCoralSoft : colors.surfaceMuted,
+                      alignSelf: m.role === 'user' ? 'flex-end' : 'stretch',
+                      maxWidth: m.role === 'user' ? '88%' : '100%',
+                    }}
+                  >
+                    <Text style={{ color: colors.text, fontSize: 13, lineHeight: 19 }}>{m.text}</Text>
+                  </View>
+                ))}
+
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TextInput
+                    value={mollyInput}
+                    onChangeText={setMollyInput}
+                    placeholder="Ask Molly any follow-up question..."
+                    placeholderTextColor={colors.textMuted}
+                    style={[styles.input, { color: colors.text, backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}
+                  />
+                  <AnimatedPressable
+                    onPress={() => void askMollyAboutPractical()}
+                    style={[styles.analyzeBtn, { backgroundColor: colors.purple }]}
+                  >
+                    {mollySending ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Ionicons name="send" size={16} color="#FFFFFF" />
+                    )}
+                  </AnimatedPressable>
+                </View>
+              </View>
+
+              <AnimatedPressable
+                onPress={() => setStage('visual')}
+                style={[styles.nextStageBtn, { backgroundColor: colors.coral }]}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '900' }}>
+                  Continue to Stage 3: Interactive Visual & Sim
+                </Text>
+                <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+              </AnimatedPressable>
+            </View>
+          )}
+
+          {/* ==================== STAGE 3: INTERACTIVE VISUALIZATION (ENGINE A + ENGINE B) ==================== */}
+          {stage === 'visual' && (
+            <View style={{ gap: 12 }}>
+              <View style={[styles.badge, { backgroundColor: colors.surfacePurpleSoft, alignSelf: 'flex-start' }]}>
+                <Text style={{ color: colors.purple, fontSize: 11.5, fontWeight: '800' }}>{vizPlan.engineLabel}</Text>
+              </View>
+
               {vizPlan.simType === 'pendulum_3d' ? (
                 <Interactive3DPendulumSim
                   onRecordTiming={(lenM, periodS) => {
@@ -548,10 +1222,11 @@ export default function PracticalLabScreen() {
                         id: `sim-${Date.now()}`,
                         xVal: lenM.toFixed(2),
                         yRawVal: (periodS * 20).toFixed(2),
+                        yTrial2: (periodS * 20).toFixed(2),
                         source: 'illustrative_sample',
                       },
                     ]);
-                    setActiveTab('data');
+                    setStage('workspace');
                   }}
                 />
               ) : vizPlan.simWidget ? (
@@ -562,10 +1237,10 @@ export default function PracticalLabScreen() {
                 <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.purple, alignItems: 'center', paddingVertical: 22 }]}>
                   <ActivityIndicator size="large" color={colors.purple} />
                   <Text style={{ color: colors.text, fontSize: 14, fontWeight: '900', marginTop: 6 }}>
-                    Building Custom Interactive Simulation...
+                    Building Validated Interactive Simulation...
                   </Text>
                   <Text style={{ color: colors.textSecondary, fontSize: 12, textAlign: 'center' }}>
-                    Engine B is validating the scientific model & interactive controls for {guide.experimentTitle}
+                    Preparing safe interactive controls for {guide.experimentTitle}
                   </Text>
                 </View>
               ) : vizPlan.assetWidget ? (
@@ -573,20 +1248,20 @@ export default function PracticalLabScreen() {
               ) : (
                 <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                   <Text style={{ color: colors.textSecondary, fontSize: 12.5, lineHeight: 19 }}>
-                    {simFallbackNote || 'Generate a custom interactive simulation for this practical experiment.'}
+                    {simFallbackNote || 'Generate a custom validated 2D simulation for this experiment.'}
                   </Text>
                   <AnimatedPressable
-                    onPress={() => generateCustomSimulation(guide, true)}
+                    onPress={() => void generateCustomSimulation(guide, true)}
                     style={[styles.revealBtn, { backgroundColor: colors.purple }]}
                   >
                     <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>
-                      Generate Custom Simulation
+                      Generate Interactive Simulation
                     </Text>
                   </AnimatedPressable>
                 </View>
               )}
 
-              {/* Atlas Cloud Illustrated Apparatus Diagram Generator */}
+              {/* Optional Atlas Cloud Illustrated Apparatus Diagram */}
               {labDiagramWidget ? (
                 <ChatVisualWidget widget={labDiagramWidget} />
               ) : (
@@ -596,7 +1271,7 @@ export default function PracticalLabScreen() {
                       Labeled Lab Apparatus Illustration
                     </Text>
                     <Text style={{ color: colors.textSecondary, fontSize: 11.5, lineHeight: 16 }}>
-                      Generate a clean textbook-style diagram showing how to arrange the apparatus for {guide.experimentTitle}.
+                      Generate a textbook-style setup illustration for {guide.experimentTitle}.
                     </Text>
                   </View>
                   <AnimatedPressable
@@ -615,99 +1290,163 @@ export default function PracticalLabScreen() {
                 </View>
               )}
 
-              {/* Real Lab Demonstration Videos from YouTube */}
               <YouTubeVideoSection
                 topic={guide.experimentTitle}
-                subject={guide.subject}
+                subject={String(guide.subject)}
                 level={profile.educationLevel || 'O-Level'}
                 mode="practical"
               />
 
-              {/* Apparatus & Materials Card */}
-              <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={{ color: colors.purple, fontSize: 13, fontWeight: '900' }}>
-                  APPARATUS & PURPOSE
+              <AnimatedPressable
+                onPress={() => setStage('workspace')}
+                style={[styles.nextStageBtn, { backgroundColor: colors.coral }]}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '900' }}>
+                  Continue to Stage 4: Data Table, Calculations & Graph
                 </Text>
-                {guide.apparatus.map((a, idx) => (
-                  <View key={idx} style={{ flexDirection: 'row', gap: 8 }}>
-                    <Text style={{ color: colors.coral, fontWeight: '900' }}>•</Text>
-                    <Text style={{ flex: 1, color: colors.text, fontSize: 13.5, lineHeight: 20 }}>
-                      <Text style={{ fontWeight: '800' }}>{a.name}: </Text>
-                      {a.purpose}
-                    </Text>
-                  </View>
-                ))}
-              </View>
+                <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+              </AnimatedPressable>
             </View>
           )}
 
-          {/* TAB 2: STEP-BY-STEP PROCEDURE, PRECAUTIONS & ERRORS */}
-          {activeTab === 'procedure' && (
+          {/* ==================== STAGE 4: DATA TABLE, DETERMINISTIC CALCULATIONS & GRAPH ==================== */}
+          {stage === 'workspace' && (
             <View style={{ gap: 12 }}>
+              <PracticalDataWorkspace
+                tableSpec={guide.tableSpec}
+                formulas={guide.formulas}
+                graphRequirement={guide.graphRequirement}
+                rows={rows}
+                onChangeRows={setRows}
+                onLoadIllustrativeSample={loadIllustrativeSample}
+              />
+
+              <AnimatedPressable
+                onPress={() => setStage('report')}
+                style={[styles.nextStageBtn, { backgroundColor: colors.purple }]}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '900' }}>
+                  Continue to Stage 5: Conclusion, Q&A & PDF Export
+                </Text>
+                <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+              </AnimatedPressable>
+            </View>
+          )}
+
+          {/* ==================== STAGE 5: CONCLUSION, EVALUATION, GUIDED Q&A & PDF EXPORT ==================== */}
+          {stage === 'report' && (
+            <View style={{ gap: 12 }}>
+              {/* Student Observations, Conclusion & Evaluation Editor */}
               <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                 <Text style={{ color: colors.purple, fontSize: 13, fontWeight: '900' }}>
-                  STEP-BY-STEP PROCEDURE
+                  YOUR OBSERVATIONS, CONCLUSION & EVALUATION
                 </Text>
-                {guide.procedure.map((step, idx) => (
-                  <View key={idx} style={{ flexDirection: 'row', gap: 9, alignItems: 'flex-start' }}>
-                    <View style={[styles.numCircle, { backgroundColor: colors.surfaceCoralSoft }]}>
-                      <Text style={{ color: colors.coral, fontSize: 11.5, fontWeight: '900' }}>{idx + 1}</Text>
-                    </View>
-                    <Text style={{ flex: 1, color: colors.text, fontSize: 14, lineHeight: 21 }}>{step}</Text>
+
+                <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800' }}>
+                  1. Actual Observations (What you directly saw / measured)
+                </Text>
+                <TextInput
+                  value={studentObservations}
+                  onChangeText={setStudentObservations}
+                  multiline
+                  placeholder="Write what you actually observed (e.g. colour change, trend in readings)..."
+                  placeholderTextColor={colors.textMuted}
+                  style={[styles.textArea, { color: colors.text, backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}
+                />
+
+                <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800' }}>
+                  2. Conclusion (What your results prove)
+                </Text>
+                {guide.conclusionGuidance ? (
+                  <Text style={{ color: colors.textSecondary, fontSize: 11.5 }}>Guide: {guide.conclusionGuidance}</Text>
+                ) : null}
+                <TextInput
+                  value={studentConclusion}
+                  onChangeText={setStudentConclusion}
+                  multiline
+                  placeholder="State your calculated value with units and whether it supports the expected relationship..."
+                  placeholderTextColor={colors.textMuted}
+                  style={[styles.textArea, { color: colors.text, backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}
+                />
+
+                <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800' }}>
+                  3. Evaluation, Errors & Improvements
+                </Text>
+                {guide.evaluationGuidance ? (
+                  <Text style={{ color: colors.textSecondary, fontSize: 11.5 }}>Guide: {guide.evaluationGuidance}</Text>
+                ) : null}
+                <TextInput
+                  value={studentEvaluation}
+                  onChangeText={setStudentEvaluation}
+                  multiline
+                  placeholder="List key sources of error, precautions you took, and how to improve accuracy..."
+                  placeholderTextColor={colors.textMuted}
+                  style={[styles.textArea, { color: colors.text, backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}
+                />
+
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <AnimatedPressable
+                    onPress={reviewConclusionWithMolly}
+                    style={[styles.revealBtn, { backgroundColor: colors.purple, flexDirection: 'row', alignItems: 'center', gap: 6 }]}
+                  >
+                    {reviewingReport ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Ionicons name="checkmark-circle-outline" size={15} color="#FFFFFF" />
+                    )}
+                    <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>
+                      {reviewingReport ? 'Reviewing...' : 'Check Report with Molly'}
+                    </Text>
+                  </AnimatedPressable>
+
+                  <AnimatedPressable
+                    onPress={exportPracticalReportPdf}
+                    style={[styles.revealBtn, { backgroundColor: colors.mintDark, flexDirection: 'row', alignItems: 'center', gap: 6 }]}
+                  >
+                    {exportingPdf ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Ionicons name="document-outline" size={15} color="#FFFFFF" />
+                    )}
+                    <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>
+                      {exportingPdf ? 'Exporting...' : 'Export PDF Report'}
+                    </Text>
+                  </AnimatedPressable>
+                </View>
+
+                {reportFeedback ? (
+                  <View style={{ padding: 10, borderRadius: 12, backgroundColor: colors.surfaceMint, gap: 4 }}>
+                    <Text style={{ color: colors.mintDark, fontSize: 12, fontWeight: '900' }}>MOLLY'S FEEDBACK</Text>
+                    <Text style={{ color: colors.text, fontSize: 13, lineHeight: 19 }}>{reportFeedback}</Text>
                   </View>
-                ))}
+                ) : null}
               </View>
 
+              {/* Precautions & Sources of Error Reference */}
               {guide.precautions.length > 0 && (
                 <View style={[styles.card, { backgroundColor: colors.surfaceMint, borderColor: colors.mintDark }]}>
                   <Text style={{ color: colors.mintDark, fontSize: 12.5, fontWeight: '900' }}>
-                    KEY LABORATORY PRECAUTIONS
+                    KEY PRECAUTIONS & SOURCES OF ERROR
                   </Text>
                   {guide.precautions.map((p, idx) => (
-                    <Text key={idx} style={{ color: colors.text, fontSize: 13.5, lineHeight: 20 }}>
-                      ✓ {p}
-                    </Text>
+                    <Text key={`p-${idx}`} style={{ color: colors.text, fontSize: 13, lineHeight: 19 }}>• {p}</Text>
                   ))}
-                </View>
-              )}
-
-              {guide.sourcesOfError.length > 0 && (
-                <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                  <Text style={{ color: colors.coral, fontSize: 12.5, fontWeight: '900' }}>
-                    SOURCES OF EXPERIMENTAL ERROR
-                  </Text>
                   {guide.sourcesOfError.map((e, idx) => (
-                    <Text key={idx} style={{ color: colors.text, fontSize: 13.5, lineHeight: 20 }}>
-                      • {e}
+                    <Text key={`e-${idx}`} style={{ color: colors.textSecondary, fontSize: 12.5, lineHeight: 18 }}>
+                      Error: {e}
                     </Text>
                   ))}
                 </View>
               )}
-            </View>
-          )}
 
-          {/* TAB 3: PRACTICAL TABLE & BEST-FIT GRAPH */}
-          {activeTab === 'data' && (
-            <PracticalDataWorkspace
-              mode={guide.tableSpec.mode}
-              xLabel={guide.tableSpec.xLabel}
-              yRawLabel={guide.tableSpec.yRawLabel}
-              yPlotLabel={guide.tableSpec.yPlotLabel}
-              rows={rows}
-              onChangeRows={setRows}
-              onLoadIllustrativeSample={loadIllustrativeSample}
-            />
-          )}
-
-          {/* TAB 4: GUIDED PRACTICAL MANUAL QUESTIONS */}
-          {activeTab === 'qa' && (
-            <View style={{ gap: 10 }}>
+              {/* Guided Practical Manual Questions */}
               {guide.guidedQuestions.map((gq, idx) => {
                 const open = Boolean(revealedHints[idx]);
                 return (
                   <View key={idx} style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                    <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: '800', lineHeight: 21 }}>
+                    <Text style={{ color: colors.text, fontSize: 14, fontWeight: '800', lineHeight: 20 }}>
                       Q{idx + 1}. {gq.question}
+                      {gq.pageRef ? <Text style={{ color: colors.textSecondary, fontSize: 11 }}> [{gq.pageRef}]</Text> : null}
                     </Text>
                     <Text style={{ color: colors.purple, fontSize: 12.5, fontWeight: '700' }}>
                       Hint: {gq.hint}
@@ -738,17 +1477,13 @@ export default function PracticalLabScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { paddingHorizontal: 16, paddingBottom: 44, gap: 14 },
-  uploadCard: { borderRadius: 18, borderWidth: 1, padding: 14, gap: 10 },
-  uploadBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 38,
-    borderRadius: 11,
-  },
+  scroll: { paddingHorizontal: 16, paddingBottom: 48, gap: 12 },
+  card: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 10 },
+  badge: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999 },
+  miniPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  sessionChip: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: 12, borderWidth: 1, gap: 2 },
+  stageBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, borderWidth: 1 },
+  uploadBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, height: 38, borderRadius: 11 },
   thumb: { width: 64, height: 64, borderRadius: 10 },
   removeThumb: {
     position: 'absolute',
@@ -761,32 +1496,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  input: {
-    flex: 1,
-    height: 42,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    fontSize: 13.5,
-    fontWeight: '600',
-  },
-  goBtn: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  presetChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 99, borderWidth: 1 },
-  warnBox: { flexDirection: 'row', gap: 8, padding: 11, borderRadius: 12, borderWidth: 1, alignItems: 'center' },
-  badge: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 99 },
-  tabRow: { flexDirection: 'row', gap: 6 },
-  tabBtn: {
-    flex: 1,
+  input: { flex: 1, height: 42, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, fontSize: 13 },
+  textArea: { minHeight: 74, borderRadius: 12, borderWidth: 1, padding: 10, fontSize: 13, textAlignVertical: 'top' },
+  analyzeBtn: { paddingHorizontal: 15, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  presetChip: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: 10, borderWidth: 1 },
+  warnBox: { flexDirection: 'row', gap: 8, padding: 10, borderRadius: 12, borderWidth: 1, alignItems: 'flex-start' },
+  numCircle: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+  revealBtn: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  nextStageBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    height: 36,
-    borderRadius: 11,
-    borderWidth: 1,
-    paddingHorizontal: 4,
+    gap: 8,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    borderRadius: 14,
   },
-  card: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 8 },
-  numCircle: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
-  revealBtn: { alignSelf: 'flex-start', paddingHorizontal: 11, paddingVertical: 6, borderRadius: 9 },
 });
