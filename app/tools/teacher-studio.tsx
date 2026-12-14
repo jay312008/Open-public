@@ -19,6 +19,7 @@ import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { formatMathText } from '@/lib/formatMathText';
+import { exportDocumentAsPdf } from '@/lib/pdfExport';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
@@ -356,22 +357,44 @@ export default function TeacherStudioScreen() {
 
   const handleExportLesson = async () => {
     if (!activeLesson) return;
-    const text = [
-      `${activeLesson.title} (${activeLesson.level} ${activeLesson.subject})`,
-      `Teaching Profile: ${activeLesson.profileName}`,
-      '',
-      activeLesson.introduction,
-      '',
-      'LEARNING OBJECTIVES:',
-      ...activeLesson.objectives.map((o) => `• ${o}`),
-      '',
-      ...activeLesson.sections.map((s, i) => `${i + 1}. ${s.heading}\n${s.body}\n[Source: ${s.sourceRef}]\n`),
-      'WORKED EXAMPLES:',
-      ...activeLesson.workedExamples.map((w) => `${w.title}\n${w.solution}\n`),
-      'EXAMINATION QUESTIONS:',
-      ...activeLesson.examQuestions.map((q, i) => `Q${i + 1} (${q.marks} marks): ${q.question}\nMarking Scheme: ${q.markingScheme}\n`),
-    ].join('\n');
-    await Share.share({ title: activeLesson.title, message: text });
+    await exportDocumentAsPdf({
+      title: activeLesson.title,
+      subject: activeLesson.subject,
+      level: activeLesson.level,
+      subtitle: `Teaching Profile: ${activeLesson.profileName}`,
+      sections: [
+        { heading: 'Introduction', body: activeLesson.introduction },
+        {
+          heading: 'Learning Objectives',
+          body: activeLesson.objectives.map((o) => `• ${o}`).join('\n'),
+        },
+        ...activeLesson.sections.map((s, i) => ({
+          heading: `${i + 1}. ${s.heading}`,
+          body: `${s.body}${s.sourceRef ? `\n\n[Source: ${s.sourceRef}]` : ''}`,
+        })),
+        ...(activeLesson.workedExamples.length > 0
+          ? [
+              {
+                heading: 'Worked Examples',
+                body: activeLesson.workedExamples.map((w) => `${w.title}\n${w.solution}`).join('\n\n'),
+              },
+            ]
+          : []),
+        ...(activeLesson.examQuestions.length > 0
+          ? [
+              {
+                heading: 'Examination Questions & Marking Scheme',
+                body: activeLesson.examQuestions
+                  .map(
+                    (q, i) =>
+                      `Q${i + 1} (${q.marks} marks): ${q.question}\nMarking Scheme: ${q.markingScheme}`
+                  )
+                  .join('\n\n'),
+              },
+            ]
+          : []),
+      ],
+    });
   };
 
   const handleGenerateScheme = async () => {
@@ -966,19 +989,21 @@ export default function TeacherStudioScreen() {
                     </Text>
                     <AnimatedPressable
                       onPress={() =>
-                        Share.share({
+                        void exportDocumentAsPdf({
                           title: schemeResult.title,
-                          message: schemeResult.weeks
-                            .map(
-                              (w) =>
-                                `Week ${w.week}: ${w.topic}\nObjectives: ${w.objectives.join('; ')}\nActivities: ${w.activities.join('; ')}\nAssessment: ${w.assessment}\n`
-                            )
-                            .join('\n'),
+                          subject,
+                          level,
+                          subtitle: 'Scheme of Work',
+                          sections: schemeResult.weeks.map((w) => ({
+                            heading: `Week ${w.week}: ${w.topic}`,
+                            body: `Objectives:\n${w.objectives.map((o) => `• ${o}`).join('\n')}\n\nClassroom Activities:\n${w.activities.map((a) => `• ${a}`).join('\n')}\n\nAssessment: ${w.assessment}`,
+                          })),
                         })
                       }
-                      style={[styles.chip, { backgroundColor: colors.purple }]}
+                      style={[styles.chip, { backgroundColor: colors.purple, flexDirection: 'row', alignItems: 'center', gap: 4 }]}
                     >
-                      <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' }}>Export</Text>
+                      <Ionicons name="document-text-outline" size={13} color="#FFFFFF" />
+                      <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' }}>Export PDF</Text>
                     </AnimatedPressable>
                   </View>
                   {schemeResult.weeks.map((w) => (
@@ -1088,24 +1113,36 @@ export default function TeacherStudioScreen() {
                     </AnimatedPressable>
                     <AnimatedPressable
                       onPress={() =>
-                        Share.share({
+                        void exportDocumentAsPdf({
                           title: examPaper.paperTitle,
-                          message: [
-                            `${examPaper.paperTitle} (${examPaper.totalMarks} marks)`,
-                            examPaper.instructions,
-                            '',
-                            ...examPaper.questions.map(
-                              (q) =>
-                                `Q${q.number} [${q.marks} marks]: ${q.prompt}\n${
-                                  q.options?.length ? q.options.join('\n') + '\n' : ''
-                                }Marking Scheme: ${q.markingScheme}\nModel Answer: ${q.modelAnswer}\n`
-                            ),
-                          ].join('\n'),
+                          subject,
+                          level,
+                          subtitle: `Total: ${examPaper.totalMarks} marks`,
+                          sections: [
+                            ...(examPaper.instructions
+                              ? [{ heading: 'Instructions to Candidates', body: examPaper.instructions }]
+                              : []),
+                            ...examPaper.questions.map((q) => ({
+                              heading: `Question ${q.number} (${q.marks} marks · ${q.type})`,
+                              body: [
+                                q.prompt,
+                                ...(q.options?.length ? ['', ...q.options] : []),
+                                ...(showMarkingScheme
+                                  ? [
+                                      '',
+                                      `Marking Scheme: ${q.markingScheme}`,
+                                      `Model Answer: ${q.modelAnswer}`,
+                                    ]
+                                  : []),
+                              ].join('\n'),
+                            })),
+                          ],
                         })
                       }
-                      style={[styles.chip, { backgroundColor: colors.purple }]}
+                      style={[styles.chip, { backgroundColor: colors.purple, flexDirection: 'row', alignItems: 'center', gap: 4 }]}
                     >
-                      <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>Export</Text>
+                      <Ionicons name="document-text-outline" size={13} color="#FFFFFF" />
+                      <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>Export PDF</Text>
                     </AnimatedPressable>
                   </View>
 

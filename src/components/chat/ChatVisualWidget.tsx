@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Modal, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Line, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
@@ -36,7 +36,8 @@ export type ChatWidgetType =
   | 'code_sim'
   | 'logic_gates'
   | 'scene_graph'
-  | 'sim_scene';
+  | 'sim_scene'
+  | 'generated_image';
 
 export interface DiagramPrimitive {
   kind: 'line' | 'arrow' | 'polygon' | 'arc' | 'right_angle' | 'circle' | 'rect' | 'path' | 'text';
@@ -121,6 +122,87 @@ export interface ChatWidgetSpec {
   edges?: SceneEdge[];
   // generative dynamic 2D visual/physics/math simulation scene
   simScene?: SimScene;
+  // Atlas Cloud generated educational illustration (Chat mode only)
+  imageUrl?: string;
+}
+
+function GeneratedImageDiagramWidget({ widget }: { widget: ChatWidgetSpec }) {
+  const { colors, isDark } = useTheme();
+  const [zoomed, setZoomed] = useState(false);
+  if (!widget.imageUrl) return null;
+
+  return (
+    <View
+      style={[
+        styles.boardWrap,
+        { backgroundColor: isDark ? '#16201C' : '#F8FBFF', borderColor: colors.border },
+      ]}
+    >
+      <View style={styles.boardTop}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+          <Ionicons name="image-outline" size={15} color={colors.brandGreen} />
+          <Text style={[styles.boardTitle, { color: colors.text }]} numberOfLines={2}>
+            {widget.title ?? 'Educational Diagram'}
+          </Text>
+        </View>
+        <AnimatedPressable
+          onPress={() => setZoomed(true)}
+          style={[styles.miniPill, { backgroundColor: colors.surfaceMuted }]}
+        >
+          <Ionicons name="expand-outline" size={14} color={colors.text} />
+        </AnimatedPressable>
+      </View>
+
+      <AnimatedPressable onPress={() => setZoomed(true)} style={{ width: '100%' }}>
+        <Image
+          source={{ uri: widget.imageUrl }}
+          resizeMode="contain"
+          style={{
+            width: '100%',
+            height: 240,
+            borderRadius: 12,
+            backgroundColor: '#FFFFFF',
+          }}
+        />
+      </AnimatedPressable>
+
+      {widget.caption ? (
+        <Text style={[styles.caption, { color: colors.textSecondary }]}>{widget.caption}</Text>
+      ) : null}
+
+      <Modal visible={zoomed} transparent animationType="fade" onRequestClose={() => setZoomed(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', padding: 16 }}>
+          <AnimatedPressable
+            onPress={() => setZoomed(false)}
+            style={{
+              alignSelf: 'flex-end',
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+              borderRadius: 999,
+              backgroundColor: 'rgba(255,255,255,0.16)',
+              marginBottom: 12,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <Ionicons name="close" size={18} color="#FFFFFF" />
+            <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>Close</Text>
+          </AnimatedPressable>
+          <Image
+            source={{ uri: widget.imageUrl }}
+            resizeMode="contain"
+            style={{ width: '100%', height: '78%', borderRadius: 14, backgroundColor: '#FFFFFF' }}
+          />
+          {widget.title ? (
+            <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14, textAlign: 'center', marginTop: 12 }}>
+              {widget.title}
+            </Text>
+          ) : null}
+        </SafeAreaView>
+      </Modal>
+    </View>
+  );
 }
 
 export function ChatVisualWidget({
@@ -132,6 +214,8 @@ export function ChatVisualWidget({
 }) {
   const renderInner = () => {
     switch (widget.type) {
+      case 'generated_image':
+        return <GeneratedImageDiagramWidget widget={widget} />;
       case 'sim_scene':
         return widget.simScene ? (
           <SimSceneWidget spec={widget.simScene} onStateChange={onStateChange} />
@@ -177,7 +261,8 @@ export function ChatVisualWidget({
           />
         );
       case 'code_sim':
-        return <CodeSimulationCardWidget widget={widget} />;
+        // Code space cancelled — only clean native canvas widgets and generated educational diagrams are rendered
+        return null;
       case 'chart':
         return <DynamicBarChartWidget widget={widget} />;
       case 'wave':

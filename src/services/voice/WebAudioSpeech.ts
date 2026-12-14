@@ -219,10 +219,15 @@ export interface InworldVoiceOption {
   languages: string[];
   tags: string[];
   isCustom: boolean;
+  provider?: string;
 }
 
 export async function fetchInworldVoices(langPrefix?: string): Promise<{
   voices: InworldVoiceOption[];
+  activeProvider?: 'inworld' | 'atlascloud' | 'device';
+  providerLabel?: string;
+  model?: string;
+  fallbackReason?: string;
   error?: string;
 }> {
   try {
@@ -234,15 +239,30 @@ export async function fetchInworldVoices(langPrefix?: string): Promise<{
         body: JSON.stringify({ language: langPrefix || '' }),
       }
     );
-    const data = (await res.json()) as { voices?: InworldVoiceOption[]; error?: string };
+    const data = (await res.json()) as {
+      voices?: InworldVoiceOption[];
+      activeProvider?: 'inworld' | 'atlascloud' | 'device';
+      providerLabel?: string;
+      model?: string;
+      fallbackReason?: string;
+      error?: string;
+    };
     if (!res.ok) {
-      return { voices: [], error: data.error || `HTTP ${res.status}` };
+      return { voices: [], activeProvider: 'device', providerLabel: 'Device Built-in Voice', error: data.error || `HTTP ${res.status}` };
     }
-    return { voices: Array.isArray(data.voices) ? data.voices : [] };
+    return {
+      voices: Array.isArray(data.voices) ? data.voices : [],
+      activeProvider: data.activeProvider,
+      providerLabel: data.providerLabel,
+      model: data.model,
+      fallbackReason: data.fallbackReason,
+    };
   } catch (err) {
     return {
       voices: [],
-      error: err instanceof Error ? err.message : 'Could not load Inworld voices.',
+      activeProvider: 'device',
+      providerLabel: 'Device Built-in Voice',
+      error: err instanceof Error ? err.message : 'Could not load cloud voices.',
     };
   }
 }

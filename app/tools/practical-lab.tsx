@@ -133,6 +133,8 @@ export default function PracticalLabScreen() {
   const [generatedSimWidget, setGeneratedSimWidget] = useState<import('@/components/chat/ChatVisualWidget').ChatWidgetSpec | null>(null);
   const [generatingSim, setGeneratingSim] = useState(false);
   const [simFallbackNote, setSimFallbackNote] = useState<string | null>(null);
+  const [labDiagramWidget, setLabDiagramWidget] = useState<import('@/components/chat/ChatVisualWidget').ChatWidgetSpec | null>(null);
+  const [generatingDiagram, setGeneratingDiagram] = useState(false);
   const [revealedHints, setRevealedHints] = useState<Record<number, boolean>>({});
   const [rows, setRows] = useState<PracticalMeasurementRow[]>([
     { id: 'r-1', xVal: '', yRawVal: '', source: 'student' },
@@ -203,8 +205,44 @@ export default function PracticalLabScreen() {
     }
   };
 
+  const generateLabDiagram = async () => {
+    if (generatingDiagram) return;
+    if (!requireCoins(consumeCredits, 2, 'Practical Lab Apparatus Illustration', 'analyzer', router)) return;
+    setGeneratingDiagram(true);
+    try {
+      const apparatusList = guide.apparatus.map((a) => a.name).slice(0, 6).join(', ');
+      const res = await fetch(`${resolveGatewayBase()}?route=${encodeURIComponent('generate-image')}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subject: guide.subject,
+          topic: guide.experimentTitle,
+          prompt: `Labeled ${profile.educationLevel || 'O-Level'} ${guide.subject} laboratory apparatus setup diagram for: ${guide.experimentTitle}. Include clearly labeled: ${apparatusList}.`,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.imageUrl) {
+          setLabDiagramWidget({
+            type: 'generated_image',
+            title: `${guide.experimentTitle} — Apparatus Diagram`,
+            imageUrl: data.imageUrl,
+            caption: `Labeled laboratory setup for ${guide.subject}. Tap to zoom.`,
+          });
+          return;
+        }
+      }
+      Alert.alert('Diagram Unavailable', 'Could not generate the lab diagram right now. Please try again.');
+    } catch {
+      Alert.alert('Connection Error', 'Could not reach the diagram generator right now.');
+    } finally {
+      setGeneratingDiagram(false);
+    }
+  };
+
   // Automatically invoke Engine B Code-Generation whenever no prebuilt visual matches!
   useEffect(() => {
+    setLabDiagramWidget(null);
     if (vizPlan.needsCodeGeneration) {
       generateCustomSimulation(guide);
     } else {
@@ -543,6 +581,35 @@ export default function PracticalLabScreen() {
                   >
                     <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>
                       Generate Custom Simulation
+                    </Text>
+                  </AnimatedPressable>
+                </View>
+              )}
+
+              {/* Atlas Cloud Illustrated Apparatus Diagram Generator */}
+              {labDiagramWidget ? (
+                <ChatVisualWidget widget={labDiagramWidget} />
+              ) : (
+                <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }]}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={{ color: colors.text, fontSize: 13, fontWeight: '800' }}>
+                      Labeled Lab Apparatus Illustration
+                    </Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 11.5, lineHeight: 16 }}>
+                      Generate a clean textbook-style diagram showing how to arrange the apparatus for {guide.experimentTitle}.
+                    </Text>
+                  </View>
+                  <AnimatedPressable
+                    onPress={generateLabDiagram}
+                    style={[styles.revealBtn, { backgroundColor: colors.mintDark, flexDirection: 'row', alignItems: 'center', gap: 5 }]}
+                  >
+                    {generatingDiagram ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Ionicons name="image-outline" size={14} color="#FFFFFF" />
+                    )}
+                    <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800' }}>
+                      {generatingDiagram ? 'Drawing...' : 'Generate'}
                     </Text>
                   </AnimatedPressable>
                 </View>

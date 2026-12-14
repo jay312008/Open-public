@@ -27,7 +27,6 @@ import {
   stopSpeechEngine,
   unlockSpeechEngine,
 } from '@/services/voice/WebAudioSpeech';
-import { testQwenCloudConnection } from '@/services/voice/QwenRealtimeClient';
 
 export default function TeacherSettingsScreen() {
   const { colors } = useTheme();
@@ -38,10 +37,10 @@ export default function TeacherSettingsScreen() {
   const [draft, setDraft] = useState<TeacherConfig>({
     ...teacherConfig,
     naturalStudioVoice: Boolean(teacherConfig.naturalStudioVoice),
-    qwenRealtimeEnabled: Boolean(teacherConfig.qwenRealtimeEnabled),
+    qwenRealtimeEnabled: false,
     qwenRealtimeVoice: teacherConfig.qwenRealtimeVoice || 'Cherry',
     inworldVoiceEnabled: teacherConfig.inworldVoiceEnabled !== false,
-    inworldVoiceId: teacherConfig.inworldVoiceId || 'Sarah',
+    inworldVoiceId: teacherConfig.inworldVoiceId || 'ara',
     voicePitch: teacherConfig.voicePitch ?? 1.0,
     acknowledgedWarnings:
       profile.teacherPreferences?.acknowledgedWarnings ?? teacherConfig.acknowledgedWarnings ?? [],
@@ -50,8 +49,9 @@ export default function TeacherSettingsScreen() {
   const [inworldVoices, setInworldVoices] = useState<InworldVoiceOption[]>([]);
   const [inworldLoading, setInworldLoading] = useState(false);
   const [inworldErr, setInworldErr] = useState<string | null>(null);
-  const [qwenTesting, setQwenTesting] = useState(false);
-  const [qwenTestMsg, setQwenTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [activeVoiceProvider, setActiveVoiceProvider] = useState<'inworld' | 'atlascloud' | 'device'>('atlascloud');
+  const [voiceProviderLabel, setVoiceProviderLabel] = useState<string>('Checking connected voice model...');
+  const [voiceFallbackReason, setVoiceFallbackReason] = useState<string | null>(null);
   const isOnboarding = onboarding === '1' || !teacherConfig.onboardingCompleted;
 
   useEffect(() => {
@@ -65,7 +65,12 @@ export default function TeacherSettingsScreen() {
   }, [draft.language]);
 
   useEffect(() => {
-    if (!draft.inworldVoiceEnabled) return;
+    if (!draft.inworldVoiceEnabled) {
+      setActiveVoiceProvider('device');
+      setVoiceProviderLabel('Device Built-in Voice (Instant Offline)');
+      setVoiceFallbackReason(null);
+      return;
+    }
     let active = true;
     setInworldLoading(true);
     setInworldErr(null);
@@ -74,6 +79,13 @@ export default function TeacherSettingsScreen() {
       setInworldLoading(false);
       if (res.error) setInworldErr(res.error);
       setInworldVoices(res.voices);
+      if (res.activeProvider) setActiveVoiceProvider(res.activeProvider);
+      if (res.providerLabel) setVoiceProviderLabel(res.providerLabel);
+      setVoiceFallbackReason(res.fallbackReason ?? null);
+      // If active provider switched to Atlas Cloud and current voiceId isn't in the returned list, pick first valid voice
+      if (res.voices.length > 0 && !res.voices.some((v) => v.voiceId === draft.inworldVoiceId)) {
+        setDraft((d) => ({ ...d, inworldVoiceId: res.voices[0].voiceId }));
+      }
     });
     return () => {
       active = false;
@@ -329,141 +341,59 @@ export default function TeacherSettingsScreen() {
               </View>
             </View>
 
-            {/* Optional Natural Studio Voice (Atlas Cloud) — OFF by default */}
-            <View
-              style={[
-                styles.switchRow,
-                {
-                  marginTop: 6,
-                  padding: 12,
-                  borderRadius: 12,
-                  backgroundColor: draft.naturalStudioVoice ? colors.surfaceCoralSoft : colors.surfaceMuted,
-                },
-              ]}
-            >
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.text }}>
-                  Natural Studio Voice
-                </Text>
-                <Text style={{ fontSize: 11.5, color: colors.textSecondary, lineHeight: 16 }}>
-                  {draft.naturalStudioVoice
-                    ? 'ON · Uses Atlas Cloud audio generation (higher voice quality, slower response, uses cloud credits).'
-                    : 'OFF (Recommended) · Uses instant free device voice with zero cloud audio requests.'}
-                </Text>
-              </View>
-              <Switch
-                value={Boolean(draft.naturalStudioVoice)}
-                onValueChange={(val) => {
-                  setDraft((d) => ({
-                    ...d,
-                    naturalStudioVoice: val,
-                    ...(val ? { qwenRealtimeEnabled: false, inworldVoiceEnabled: false } : {}),
-                  }));
-                  if (!val) {
-                    previewVoiceAndPersonality(draft.personalityId, draft.voiceId, draft.speakingSpeed, {
-                      naturalStudioVoice: false,
-                      inworldVoiceEnabled: false,
-                    });
-                  }
-                }}
-                trackColor={{ false: colors.border, true: colors.coral }}
-              />
-            </View>
-
-            {/* QwenCloud Real-Time Speech-to-Speech (Singapore ap-southeast-1) — OFF by default */}
+            {/* Connected Cloud Voice Engine (Honest Live Status — Atlas Cloud xai/tts-v1 or Inworld AI) */}
             <View
               style={{
                 marginTop: 6,
                 padding: 12,
-                borderRadius: 12,
-                gap: 8,
-                backgroundColor: draft.qwenRealtimeEnabled ? colors.surfaceMint : colors.surfaceMuted,
-              }}
-            >
-              <View style={styles.switchRow}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.text }}>
-                    QwenCloud Real-Time Audio
-                  </Text>
-                  <Text style={{ fontSize: 11.5, color: colors.textSecondary, lineHeight: 16 }}>
-                    {draft.qwenRealtimeEnabled
-                      ? 'ON · Bidirectional speech-to-speech via qwen-audio-3.1-realtime-flash (ap-southeast-1). Falls back to device voice if unavailable.'
-                      : 'OFF · Enable after verifying QWENCLOUD_API_KEY and billing on QwenCloud Singapore.'}
-                  </Text>
-                </View>
-                <Switch
-                  value={Boolean(draft.qwenRealtimeEnabled)}
-                  onValueChange={(val) =>
-                    setDraft((d) => ({
-                      ...d,
-                      qwenRealtimeEnabled: val,
-                      ...(val ? { naturalStudioVoice: false, inworldVoiceEnabled: false } : {}),
-                    }))
-                  }
-                  trackColor={{ false: colors.border, true: colors.mintDark }}
-                />
-              </View>
-
-              <AnimatedPressable
-                onPress={async () => {
-                  if (qwenTesting) return;
-                  setQwenTesting(true);
-                  setQwenTestMsg(null);
-                  const res = await testQwenCloudConnection();
-                  setQwenTestMsg({ ok: res.ok, text: res.message });
-                  setQwenTesting(false);
-                }}
-                style={{
-                  alignSelf: 'flex-start',
-                  paddingHorizontal: 12,
-                  paddingVertical: 7,
-                  borderRadius: 999,
-                  backgroundColor: colors.surface,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 6,
-                }}
-              >
-                <Ionicons name="pulse-outline" size={14} color={colors.coral} />
-                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>
-                  {qwenTesting ? 'Testing QwenCloud...' : 'Test QwenCloud Connection'}
-                </Text>
-              </AnimatedPressable>
-
-              {qwenTestMsg ? (
-                <Text
-                  style={{
-                    fontSize: 11.5,
-                    fontWeight: '700',
-                    color: qwenTestMsg.ok ? colors.mintDark : colors.coral,
-                  }}
-                >
-                  {qwenTestMsg.text}
-                </Text>
-              ) : null}
-            </View>
-
-            {/* Inworld AI Real-Time Character Voice (inworld-tts-2-flash) */}
-            <View
-              style={{
-                marginTop: 6,
-                padding: 12,
-                borderRadius: 12,
-                gap: 8,
+                borderRadius: 14,
+                gap: 10,
                 backgroundColor: draft.inworldVoiceEnabled ? colors.surfaceCoralSoft : colors.surfaceMuted,
+                borderWidth: 1,
+                borderColor: draft.inworldVoiceEnabled ? colors.coral + '44' : colors.border,
               }}
             >
               <View style={styles.switchRow}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.text }}>
-                    Inworld AI Character Voice
-                  </Text>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.text }}>
+                      Cloud Studio Teacher Voice
+                    </Text>
+                    <View
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 2,
+                        borderRadius: 999,
+                        backgroundColor:
+                          !draft.inworldVoiceEnabled
+                            ? colors.surface
+                            : activeVoiceProvider === 'atlascloud'
+                              ? colors.surfaceMint
+                              : activeVoiceProvider === 'inworld'
+                                ? colors.surface
+                                : colors.surface,
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 10,
+                          fontWeight: '800',
+                          color:
+                            draft.inworldVoiceEnabled && activeVoiceProvider === 'atlascloud'
+                              ? colors.mintDark
+                              : colors.textSecondary,
+                        }}
+                      >
+                        {draft.inworldVoiceEnabled ? voiceProviderLabel : 'OFF · Device Voice'}
+                      </Text>
+                    </View>
+                  </View>
                   <Text style={{ fontSize: 11.5, color: colors.textSecondary, lineHeight: 16 }}>
                     {draft.inworldVoiceEnabled
-                      ? `ON · Ultra-low latency expressive voice (inworld-tts-2-flash). Active voice: ${draft.inworldVoiceId || 'Sarah'}.`
-                      : 'OFF · Enable to use Inworld AI expressive character voices for your live teacher.'}
+                      ? `Active voice: ${draft.inworldVoiceId || 'ara'} · Connected to ${voiceProviderLabel}.`
+                      : 'OFF · Using instant built-in device voice with zero cloud requests.'}
                   </Text>
                 </View>
                 <Switch
@@ -472,18 +402,44 @@ export default function TeacherSettingsScreen() {
                     setDraft((d) => ({
                       ...d,
                       inworldVoiceEnabled: val,
-                      ...(val ? { naturalStudioVoice: false, qwenRealtimeEnabled: false } : {}),
+                      naturalStudioVoice: false,
+                      qwenRealtimeEnabled: false,
                     }))
                   }
                   trackColor={{ false: colors.border, true: colors.coral }}
                 />
               </View>
 
+              {draft.inworldVoiceEnabled && voiceFallbackReason ? (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    paddingHorizontal: 10,
+                    paddingVertical: 7,
+                    borderRadius: 10,
+                    backgroundColor: colors.surface,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                  }}
+                >
+                  <Ionicons name="information-circle-outline" size={15} color={colors.mintDark} />
+                  <Text style={{ flex: 1, fontSize: 11, fontWeight: '600', color: colors.textSecondary, lineHeight: 15 }}>
+                    {voiceFallbackReason}
+                  </Text>
+                </View>
+              ) : null}
+
               {draft.inworldVoiceEnabled ? (
                 <View style={{ gap: 6, marginTop: 2 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                     <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.text }}>
-                      Available Inworld Voices {inworldVoices.length > 0 ? `(${inworldVoices.length})` : ''}
+                      {activeVoiceProvider === 'atlascloud'
+                        ? `Atlas Cloud Voices (${inworldVoices.length})`
+                        : activeVoiceProvider === 'inworld'
+                          ? `Inworld Voices (${inworldVoices.length})`
+                          : `Available Cloud Voices (${inworldVoices.length})`}
                     </Text>
                     <AnimatedPressable
                       onPress={async () => {
@@ -494,13 +450,16 @@ export default function TeacherSettingsScreen() {
                           const langPrefix = draft.language === 'fr' ? 'fr' : draft.language === 'en' ? 'en' : undefined;
                           const res = await fetchInworldVoices(langPrefix);
                           setInworldVoices(res.voices);
+                          if (res.activeProvider) setActiveVoiceProvider(res.activeProvider);
+                          if (res.providerLabel) setVoiceProviderLabel(res.providerLabel);
+                          setVoiceFallbackReason(res.fallbackReason ?? null);
                           if (res.error) {
                             setInworldErr(res.error);
                           } else if (res.voices.length === 0) {
-                            setInworldErr('No voices returned. Check the inworld API key in Vercel.');
+                            setInworldErr('No cloud voices available. Device voice will be used automatically.');
                           }
                         } catch (e: any) {
-                          setInworldErr(e?.message || 'Failed to load Inworld voices.');
+                          setInworldErr(e?.message || 'Failed to load cloud voices.');
                         } finally {
                           setInworldLoading(false);
                         }
@@ -519,7 +478,7 @@ export default function TeacherSettingsScreen() {
                     >
                       <Ionicons name="refresh-outline" size={13} color={colors.coral} />
                       <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.text }}>
-                        {inworldLoading ? 'Loading...' : 'Refresh'}
+                        {inworldLoading ? 'Checking...' : 'Refresh'}
                       </Text>
                     </AnimatedPressable>
                   </View>
@@ -533,10 +492,10 @@ export default function TeacherSettingsScreen() {
                   {!inworldLoading && inworldVoices.length > 0 ? (
                     <View style={{ gap: 6 }}>
                       <Text style={{ fontSize: 11.5, color: colors.textSecondary }}>
-                        Tap any Inworld character voice to preview and select it.
+                        Tap any voice below to preview and select it for your live teacher.
                       </Text>
                       {inworldVoices.slice(0, 16).map((v) => {
-                        const isPicked = (draft.inworldVoiceId || 'Sarah') === v.voiceId;
+                        const isPicked = (draft.inworldVoiceId || 'ara') === v.voiceId;
                         return (
                           <AnimatedPressable
                             key={v.voiceId}
