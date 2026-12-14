@@ -159,7 +159,7 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#FFF9F5' }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#FFF5F8' }}>
       <SafeAreaProvider>
         <ThemeProvider>
           <AppErrorBoundary>
