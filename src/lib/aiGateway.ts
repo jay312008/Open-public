@@ -69,9 +69,11 @@ async function postToGateway<T>(path: string, body: Record<string, unknown>): Pr
 
 export interface MollyChatReply {
   heading?: string;
+  definition?: string;
   text: string;
   equation?: string;
-  steps?: { title: string; detail: string }[];
+  steps?: { title: string; detail: string; calculation?: string; intermediateResult?: string }[];
+  finalAnswer?: string;
   example?: string;
   tip?: string;
   widgets?: ChatWidgetSpec[];
@@ -374,7 +376,12 @@ export async function askMollyAI(
   history?: { role: 'user' | 'assistant'; content: string }[],
   companionName?: string,
   educationLevel?: string,
-  imageBase64?: string
+  imageBase64?: string,
+  extra?: {
+    explanationLevel?: 'easy' | 'medium' | 'advanced';
+    sourceNotes?: string;
+    clarificationAction?: string;
+  }
 ): Promise<AIResponse<MollyChatReply>> {
   if (isLiveAIGatewayConfigured) {
     const remote = await postToGatewayDetailed<MollyChatReply>('/chat', {
@@ -385,6 +392,7 @@ export async function askMollyAI(
       companionName,
       educationLevel,
       imageBase64,
+      ...(extra ?? {}),
     });
     if (remote.data && remote.data.text) {
       return { data: sanitizeMollyReply(remote.data), source: 'live-gateway' };
@@ -518,15 +526,58 @@ export async function askMollyAI(
 }
 
 export interface LiveTeacherRequestOptions {
+  subject?: string;
   currentTopic?: string;
   recentContext?: string;
+  sourceNotes?: string;
   isContinuation?: boolean;
+  startStepNumber?: number;
+  explanationLevel?: 'easy' | 'medium' | 'advanced';
   educationLevel?: string;
   teacherName?: string;
   personalityName?: string;
   personalityDirective?: string;
   language?: string;
   detail?: 'concise' | 'balanced' | 'detailed';
+}
+
+export interface StepClarificationReply {
+  clarificationTitle: string;
+  prerequisiteNote?: string;
+  boardContent: string;
+  speechText: string;
+  bridgeToNextStep?: string;
+  checkQuestion?: string;
+}
+
+export async function clarifyLiveLessonStep(params: {
+  stepLabel: string;
+  stepIndex: number;
+  stepContent: string;
+  stepExplanation: string;
+  precedingSteps?: string;
+  nextStepPreview?: string;
+  studentRequest: string;
+  clarificationAction?: string;
+  explanationLevel?: 'easy' | 'medium' | 'advanced';
+  subject?: string;
+  topic?: string;
+  educationLevel?: string;
+  teacherName?: string;
+  personalityName?: string;
+  personalityDirective?: string;
+  sourceNotes?: string;
+}): Promise<StepClarificationReply | null> {
+  const res = await postToGatewayDetailed<StepClarificationReply>('/live-teacher/clarify-step', params, 35000);
+  if (!res.data || !res.data.speechText) return null;
+  return {
+    clarificationTitle: formatMathText(res.data.clarificationTitle || `Clarifying Step ${params.stepIndex + 1}`),
+    prerequisiteNote: res.data.prerequisiteNote ? formatMathText(res.data.prerequisiteNote) : undefined,
+    boardContent: formatMathText(res.data.boardContent || res.data.speechText),
+    speechText: formatMathText(res.data.speechText),
+    bridgeToNextStep: res.data.bridgeToNextStep ? formatMathText(res.data.bridgeToNextStep) : undefined,
+    checkQuestion: res.data.checkQuestion ? formatMathText(res.data.checkQuestion) : undefined,
+  };
 }
 
 export async function generateLiveLessonSteps(
@@ -537,7 +588,7 @@ export async function generateLiveLessonSteps(
     topic,
     ...(teacherOpts ?? {}),
   };
-  let attempt = await postToGatewayDetailed<unknown[]>('/live-teacher/plan', payload, 48000);
+  let attempt = await postToGatewayDetailed<unknown[]>('/live-teacher/plan', payload, 58000);
   if (!Array.isArray(attempt.data) || attempt.data.length === 0) {
     // Automatic single retry for transient AI cold-start or JSON glitches
     attempt = await postToGatewayDetailed<unknown[]>('/live-teacher/plan', payload, 48000);

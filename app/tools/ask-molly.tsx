@@ -31,10 +31,36 @@ import { getCompanionById } from '@/constants/assets';
 import { ChatVisualWidget, ChatWidgetSpec } from '@/components/chat/ChatVisualWidget';
 import { buildPersonalityPromptContext } from '@/services/teaching/TeacherPersonalityConfig';
 import { startVoiceInput } from '@/services/voice/NativeVoiceInput';
+import {
+  CLARIFICATION_ACTIONS,
+  ClarificationAction,
+  EXPLANATION_LEVEL_META,
+  ExplanationLevel,
+} from '@/services/teaching/AdaptiveTeachingEngine';
+import {
+  buildNotePromptBlock,
+  loadActiveMollyNoteContext,
+  setActiveMollyNoteContext,
+  SharedNoteSourceContext,
+} from '@/services/teaching/SharedNotesContext';
+
+const QUICK_SUBJECTS = [
+  'Mathematics',
+  'Physics',
+  'Chemistry',
+  'Biology',
+  'Geography',
+  'History',
+  'Economics',
+  'Computer Science',
+  'Literature',
+];
 
 interface RichStep {
   title: string;
   detail: string;
+  calculation?: string;
+  intermediateResult?: string;
 }
 
 interface ChatMsg {
@@ -43,8 +69,10 @@ interface ChatMsg {
   text: string;
   imageUri?: string;
   heading?: string;
+  definition?: string;
   equation?: string;
   steps?: RichStep[];
+  finalAnswer?: string;
   example?: string;
   tip?: string;
   widgets?: ChatWidgetSpec[];
@@ -64,9 +92,11 @@ function buildRichMessage(
     heading:
       reply.heading ??
       (reply.steps ? `Sure, ${firstName}! Let's break it down step by step.` : undefined),
+    definition: reply.definition,
     text: reply.text,
     equation: reply.equation,
     steps: reply.steps,
+    finalAnswer: reply.finalAnswer,
     example: reply.example,
     tip: reply.tip,
     widgets: reply.widgets && reply.widgets.length > 0 ? reply.widgets : undefined,
@@ -74,11 +104,14 @@ function buildRichMessage(
 }
 
 export default function AskMollyScreen() {
-  const { initialQuestion, prompt, conversationId } = useLocalSearchParams<{
-    initialQuestion?: string;
-    prompt?: string;
-    conversationId?: string;
-  }>();
+  const { initialQuestion, prompt, conversationId, subject: paramSubject, fromNotes } =
+    useLocalSearchParams<{
+      initialQuestion?: string;
+      prompt?: string;
+      conversationId?: string;
+      subject?: string;
+      fromNotes?: string;
+    }>();
   const seedPrompt = initialQuestion ?? prompt;
   const { colors, isDark } = useTheme();
   const { profile, teacherConfig, conversations, saveConversation, learningMemory, consumeCredits, logStudyActivity } = useApp();
@@ -90,7 +123,7 @@ export default function AskMollyScreen() {
     id: 'welcome',
     role: 'assistant',
     heading: `Hi ${firstName}! I'm ${companion.name}.`,
-    text: 'Ask me any question — I will explain it clearly step-by-step like a 1-on-1 teacher, remember our conversation, and draw graphs or diagrams whenever they help.',
+    text: 'Choose your Subject and Explanation Level (Easy, Medium, or Advanced) above, or ask me any question — I will explain every step clearly and adapt to how you learn best.',
     timestamp: nowTime(),
   });
 
@@ -99,8 +132,29 @@ export default function AskMollyScreen() {
   const [loading, setLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [messages, setMessages] = useState<ChatMsg[]>([makeWelcomeMsg()]);
+  const [explanationLevel, setExplanationLevel] = useState<ExplanationLevel>('medium');
+  const [selectedSubject, setSelectedSubject] = useState<string>(paramSubject ?? '');
+  const [showSubjectPicker, setShowSubjectPicker] = useState(false);
+  const [activeNoteCtx, setActiveNoteCtx] = useState<SharedNoteSourceContext | null>(null);
   const restoredRef = useRef<string | null>(null);
   const activeVisualStateRef = useRef<string | null>(null);
+
+  // Load shared note context when opened via "Send to Molly Chat" from Notes
+  useEffect(() => {
+    let mounted = true;
+    loadActiveMollyNoteContext().then((ctx) => {
+      if (!mounted || !ctx) return;
+      if (fromNotes === '1' || Date.now() - ctx.updatedAt < 1000 * 60 * 45) {
+        setActiveNoteCtx(ctx);
+        if (!paramSubject && ctx.subject) {
+          setSelectedSubject(ctx.subject);
+        }
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [fromNotes, paramSubject]);
 
   // Auto-resume either the selected conversationId from History OR the most recent Ask Molly chat!
   useEffect(() => {
@@ -216,7 +270,10 @@ export default function AskMollyScreen() {
     }
   };
 
-  const sendMessage = async (textToSend: string) => {
+  const sendMessage = async (
+    textToSend: string,
+    clarificationAction?: ClarificationAction
+  ) => {
     const clean = textToSend.trim();
     const pendingImg = attachedImage;
     const pendingFile = attachedFile;
@@ -246,7 +303,10 @@ export default function AskMollyScreen() {
 
     logStudyActivity(`Asked ${companion.name}: ${promptToShow.slice(0, 60)}`);
     const msgCost = computeMessageCoinCost(promptToShow, Boolean(attachedImage));
-    if (!requireCoins(consumeCredits, msgCost, `Chat with ${companion.name}: ${promptToShow.slice(0, 32)}`, 'ai-chat', router)) return;
+    if (!requireCoins(consumeCredits, msgCost, `Chat with ${companion.name}: ${promptToShow.slice(0, 32)}`, 'ai-chat', router)) {
+      setLoading(false);
+      return;
+    }
     const activeVis = activeVisualStateRef.current;
     const memContext = [
       learningMemory.shareContextWithAI
@@ -267,21 +327,29 @@ export default function AskMollyScreen() {
       .slice(-10)
       .map((m) => ({
         role: m.role,
-        content: [m.heading, m.text, m.equation].filter(Boolean).join('\n'),
+        content: [m.heading, m.definition, m.text, m.equation, m.finalAnswer]
+          .filter(Boolean)
+          .join('\n'),
       }));
 
-    const studentProfileCtx = `[Student Profile: Name=${profile.displayName}, Level=${profile.educationLevel}, Stream=${profile.academicStream || 'General'}, My Subjects=${(profile.selectedSubjects || []).join(', ') || 'General'}]`;
+    const studentProfileCtx = `[Student Profile: Name=${profile.displayName}, Level=${profile.educationLevel}, Stream=${profile.academicStream || 'General'}, My Subjects=${(profile.selectedSubjects || []).join(', ') || 'General'}, SelectedSubject=${selectedSubject || 'Auto'}, ExplanationLevel=${explanationLevel}]`;
     const enrichedMemContext = [studentProfileCtx, memContext].filter(Boolean).join('\n');
+    const sourceNotesBlock = activeNoteCtx ? buildNotePromptBlock(activeNoteCtx) : undefined;
 
     try {
       const res = await askMollyAI(
         questionForAI,
-        undefined,
+        selectedSubject || undefined,
         enrichedMemContext,
         historyPayload,
         companion.name,
         profile.educationLevel,
-        pendingImg?.dataUrl
+        pendingImg?.dataUrl,
+        {
+          explanationLevel,
+          sourceNotes: sourceNotesBlock,
+          clarificationAction,
+        }
       );
       const enriched = buildRichMessage(clean, res.data, firstName);
       const botMsg: ChatMsg = {
@@ -406,6 +474,162 @@ export default function AskMollyScreen() {
               </AnimatedPressable>
             </View>
           </View>
+
+          {/* Compact Adaptive Controls Bar: Subject Picker + Easy | Medium | Advanced */}
+          <View style={styles.adaptiveBarRow}>
+            <AnimatedPressable
+              onPress={() => setShowSubjectPicker((v) => !v)}
+              style={[
+                styles.subjectTogglePill,
+                {
+                  backgroundColor: selectedSubject
+                    ? isDark
+                      ? 'rgba(74,222,128,0.18)'
+                      : '#E5F7E6'
+                    : colors.surface,
+                  borderColor: selectedSubject ? colors.brandGreen : colors.border,
+                },
+              ]}
+            >
+              <Ionicons
+                name="school-outline"
+                size={13}
+                color={selectedSubject ? colors.brandGreen : colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.subjectToggleText,
+                  { color: selectedSubject ? colors.brandGreen : colors.text },
+                ]}
+                numberOfLines={1}
+              >
+                {selectedSubject || 'Subject: Auto'}
+              </Text>
+              <Ionicons
+                name={showSubjectPicker ? 'chevron-up' : 'chevron-down'}
+                size={12}
+                color={colors.textMuted}
+              />
+            </AnimatedPressable>
+
+            <View
+              style={[
+                styles.levelSegmentWrap,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              {(['easy', 'medium', 'advanced'] as ExplanationLevel[]).map((lvl) => {
+                const active = explanationLevel === lvl;
+                return (
+                  <AnimatedPressable
+                    key={lvl}
+                    onPress={() => setExplanationLevel(lvl)}
+                    style={[
+                      styles.levelSegmentBtn,
+                      active && { backgroundColor: colors.brandGreen },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.levelSegmentText,
+                        { color: active ? '#FFFFFF' : colors.textSecondary },
+                      ]}
+                    >
+                      {EXPLANATION_LEVEL_META[lvl].label}
+                    </Text>
+                  </AnimatedPressable>
+                );
+              })}
+            </View>
+          </View>
+
+          {showSubjectPicker && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.subjectChipsRow}
+            >
+              <AnimatedPressable
+                onPress={() => {
+                  setSelectedSubject('');
+                  setShowSubjectPicker(false);
+                }}
+                style={[
+                  styles.subjectChip,
+                  {
+                    backgroundColor: !selectedSubject ? colors.brandGreen : colors.surface,
+                    borderColor: !selectedSubject ? colors.brandGreen : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.subjectChipText,
+                    { color: !selectedSubject ? '#FFFFFF' : colors.text },
+                  ]}
+                >
+                  Auto Detect
+                </Text>
+              </AnimatedPressable>
+              {QUICK_SUBJECTS.map((subj) => {
+                const active = selectedSubject === subj;
+                return (
+                  <AnimatedPressable
+                    key={subj}
+                    onPress={() => {
+                      setSelectedSubject(subj);
+                      setShowSubjectPicker(false);
+                    }}
+                    style={[
+                      styles.subjectChip,
+                      {
+                        backgroundColor: active ? colors.brandGreen : colors.surface,
+                        borderColor: active ? colors.brandGreen : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.subjectChipText,
+                        { color: active ? '#FFFFFF' : colors.text },
+                      ]}
+                    >
+                      {subj}
+                    </Text>
+                  </AnimatedPressable>
+                );
+              })}
+            </ScrollView>
+          )}
+
+          {activeNoteCtx && (
+            <View
+              style={[
+                styles.noteSourceBanner,
+                {
+                  backgroundColor: isDark ? 'rgba(59,130,246,0.16)' : '#EFF6FF',
+                  borderColor: isDark ? 'rgba(96,165,250,0.38)' : '#BFDBFE',
+                },
+              ]}
+            >
+              <Ionicons name="document-text-outline" size={14} color={isDark ? '#93C5FD' : '#1D4ED8'} />
+              <Text
+                style={[styles.noteSourceText, { color: isDark ? '#DBEAFE' : '#1E3A8A' }]}
+                numberOfLines={1}
+              >
+                Teaching from notes: {activeNoteCtx.noteTitle}
+              </Text>
+              <AnimatedPressable
+                onPress={() => {
+                  setActiveNoteCtx(null);
+                  setActiveMollyNoteContext(null);
+                }}
+                accessibilityLabel="Clear attached lesson notes"
+              >
+                <Ionicons name="close-circle" size={16} color={isDark ? '#93C5FD' : '#2563EB'} />
+              </AnimatedPressable>
+            </View>
+          )}
         </View>
 
         <KeyboardAvoidingView
@@ -461,46 +685,165 @@ export default function AskMollyScreen() {
                     {msg.heading && (
                       <Text style={[styles.botHeading, { color: colors.text }]}>{formatMathText(msg.heading)}</Text>
                     )}
+
+                    {msg.definition && (
+                      <View
+                        style={[
+                          styles.definitionBox,
+                          {
+                            backgroundColor: isDark ? 'rgba(56,189,248,0.13)' : '#F0F9FF',
+                            borderColor: isDark ? 'rgba(56,189,248,0.32)' : '#BAE6FD',
+                          },
+                        ]}
+                      >
+                        <View style={styles.blockTagRow}>
+                          <Ionicons name="book-outline" size={14} color={isDark ? '#7DD3FC' : '#0369A1'} />
+                          <Text style={[styles.blockTagText, { color: isDark ? '#7DD3FC' : '#0369A1' }]}>
+                            KEY DEFINITION
+                          </Text>
+                        </View>
+                        <RichText text={msg.definition} style={styles.definitionText} color={colors.text} />
+                      </View>
+                    )}
+
                     <RichText text={msg.text} style={styles.botBody} color={colors.text} />
 
                     {msg.equation && (
-                      <View
+                      <AnimatedPressable
+                        onPress={() =>
+                          sendMessage(
+                            `Explain this formula symbol by symbol and why it works: ${msg.equation}`,
+                            'why'
+                          )
+                        }
                         style={[
                           styles.formulaPill,
-                          { backgroundColor: isDark ? 'rgba(139,92,246,0.22)' : '#F1EBFE' },
+                          {
+                            backgroundColor: isDark ? 'rgba(139,92,246,0.22)' : '#F1EBFE',
+                            borderColor: isDark ? 'rgba(167,139,250,0.36)' : '#DDD6FE',
+                          },
                         ]}
                       >
-                        <Text style={[styles.formulaText, { color: isDark ? '#DDD6FE' : '#2E1065' }]}>
+                        <Text style={[styles.formulaLabel, { color: isDark ? '#C4B5FD' : '#6D28D9' }]}>
+                          FORMULA · TAP TO EXPLAIN SYMBOLS
+                        </Text>
+                        <Text style={[styles.formulaText, { color: isDark ? '#EDE9FE' : '#2E1065' }]}>
                           {formatMathText(msg.equation)}
                         </Text>
-                      </View>
+                      </AnimatedPressable>
                     )}
 
                     {msg.steps && (
                       <View style={styles.stepsBlock}>
                         <Text style={[styles.guideLabel, { color: colors.textSecondary }]}>
-                          Here's a simple guide:
+                          Step-by-step explanation (tap any step to clarify):
                         </Text>
                         {msg.steps.map((st, idx) => (
-                          <View key={idx} style={styles.stepItem}>
-                            <View
-                              style={[
-                                styles.stepNumCircle,
-                                { backgroundColor: isDark ? 'rgba(74,222,128,0.2)' : '#DFF5D8' },
-                              ]}
-                            >
-                              <Text style={[styles.stepNumText, { color: colors.brandGreen }]}>
-                                {idx + 1}
-                              </Text>
+                          <AnimatedPressable
+                            key={idx}
+                            onPress={() =>
+                              sendMessage(
+                                `Explain Step ${idx + 1} ("${st.title}") much more easily and show where every number or idea comes from.`,
+                                'easier'
+                              )
+                            }
+                            style={[
+                              styles.stepCard,
+                              {
+                                backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#FFFFFF',
+                                borderColor: colors.border,
+                              },
+                            ]}
+                          >
+                            <View style={styles.stepItem}>
+                              <View
+                                style={[
+                                  styles.stepNumCircle,
+                                  { backgroundColor: isDark ? 'rgba(74,222,128,0.2)' : '#DFF5D8' },
+                                ]}
+                              >
+                                <Text style={[styles.stepNumText, { color: colors.brandGreen }]}>
+                                  {idx + 1}
+                                </Text>
+                              </View>
+                              <View style={{ flex: 1, gap: 4 }}>
+                                <Text style={[styles.stepTitle, { color: colors.text }]}>
+                                  {formatMathText(st.title)}
+                                </Text>
+                                <RichText
+                                  text={st.detail}
+                                  style={styles.stepDetail}
+                                  color={colors.textSecondary}
+                                />
+                                {st.calculation ? (
+                                  <View
+                                    style={[
+                                      styles.stepCalcBox,
+                                      {
+                                        backgroundColor: isDark
+                                          ? 'rgba(15,23,42,0.55)'
+                                          : '#F8FAFC',
+                                        borderColor: isDark ? '#334155' : '#E2E8F0',
+                                      },
+                                    ]}
+                                  >
+                                    <Text style={[styles.stepCalcText, { color: colors.text }]}>
+                                      {formatMathText(st.calculation)}
+                                    </Text>
+                                  </View>
+                                ) : null}
+                                {st.intermediateResult ? (
+                                  <View
+                                    style={[
+                                      styles.intermediatePill,
+                                      {
+                                        backgroundColor: isDark
+                                          ? 'rgba(74,222,128,0.14)'
+                                          : '#ECFDF3',
+                                      },
+                                    ]}
+                                  >
+                                    <Ionicons
+                                      name="arrow-forward-circle-outline"
+                                      size={14}
+                                      color={colors.brandGreen}
+                                    />
+                                    <Text
+                                      style={[
+                                        styles.intermediateText,
+                                        { color: isDark ? '#86EFAC' : '#166534' },
+                                      ]}
+                                    >
+                                      {formatMathText(st.intermediateResult)}
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
                             </View>
-                            <View style={{ flex: 1 }}>
-                              <Text style={[styles.stepTitle, { color: colors.text }]}>{formatMathText(st.title)}</Text>
-                              <Text style={[styles.stepDetail, { color: colors.textSecondary }]}>
-                                {formatMathText(st.detail)}
-                              </Text>
-                            </View>
-                          </View>
+                          </AnimatedPressable>
                         ))}
+                      </View>
+                    )}
+
+                    {msg.finalAnswer && (
+                      <View
+                        style={[
+                          styles.finalAnswerBox,
+                          {
+                            backgroundColor: isDark ? 'rgba(34,197,94,0.16)' : '#ECFDF3',
+                            borderColor: isDark ? 'rgba(74,222,128,0.45)' : '#86EFAC',
+                          },
+                        ]}
+                      >
+                        <View style={styles.blockTagRow}>
+                          <Ionicons name="checkmark-circle" size={16} color={colors.brandGreen} />
+                          <Text style={[styles.blockTagText, { color: colors.brandGreen }]}>
+                            FINAL ANSWER
+                          </Text>
+                        </View>
+                        <Text style={[styles.finalAnswerText, { color: colors.text }]}>
+                          {formatMathText(msg.finalAnswer)}
+                        </Text>
                       </View>
                     )}
 
@@ -527,7 +870,7 @@ export default function AskMollyScreen() {
                       >
                         <Ionicons name="bulb" size={18} color="#F59E0B" />
                         <Text style={[styles.exampleText, { color: colors.text }]}>
-                          <Text style={{ fontWeight: '800' }}>Example: </Text>
+                          <Text style={{ fontWeight: '800' }}>Worked Example: </Text>
                           {formatMathText(msg.example)}
                         </Text>
                       </View>
@@ -542,10 +885,36 @@ export default function AskMollyScreen() {
                       >
                         <Ionicons name="sparkles" size={17} color={colors.brandGreen} />
                         <Text style={[styles.exampleText, { color: colors.text }]}>
-                          <Text style={{ fontWeight: '800', color: colors.mintDark }}>Tip: </Text>
+                          <Text style={{ fontWeight: '800', color: colors.mintDark }}>Study Tip: </Text>
                           {formatMathText(msg.tip)}
                         </Text>
                       </View>
+                    )}
+
+                    {msg.id !== 'welcome' && !loading && (
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.clarifyRow}
+                      >
+                        {CLARIFICATION_ACTIONS.slice(0, 5).map((act) => (
+                          <AnimatedPressable
+                            key={`${msg.id}-${act.id}`}
+                            onPress={() => sendMessage(act.prompt, act.id)}
+                            style={[
+                              styles.clarifyChip,
+                              {
+                                backgroundColor: colors.surface,
+                                borderColor: colors.border,
+                              },
+                            ]}
+                          >
+                            <Text style={[styles.clarifyChipText, { color: colors.textSecondary }]}>
+                              {act.label}
+                            </Text>
+                          </AnimatedPressable>
+                        ))}
+                      </ScrollView>
                     )}
                   </View>
                 </View>
@@ -825,15 +1194,83 @@ const styles = StyleSheet.create({
   },
   botHeading: { fontSize: 18, fontWeight: '900', lineHeight: 24, letterSpacing: -0.2 },
   botBody: { fontSize: 16, lineHeight: 25 },
+  adaptiveBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 7,
+  },
+  subjectTogglePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    maxWidth: '48%',
+  },
+  subjectToggleText: { fontSize: 12, fontWeight: '700', flexShrink: 1 },
+  levelSegmentWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 999,
+    borderWidth: 1,
+    padding: 2,
+    gap: 2,
+  },
+  levelSegmentBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  levelSegmentText: { fontSize: 11.5, fontWeight: '800' },
+  subjectChipsRow: { gap: 6, paddingTop: 7, paddingBottom: 2 },
+  subjectChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  subjectChipText: { fontSize: 12, fontWeight: '700' },
+  noteSourceBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  noteSourceText: { flex: 1, fontSize: 12, fontWeight: '700' },
+  definitionBox: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 12,
+    gap: 5,
+  },
+  blockTagRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  blockTagText: { fontSize: 10.5, fontWeight: '900', letterSpacing: 0.6 },
+  definitionText: { fontSize: 14.5, lineHeight: 22 },
   formulaPill: {
     borderRadius: 16,
+    borderWidth: 1,
     paddingHorizontal: 16,
     paddingVertical: 12,
     alignItems: 'center',
+    gap: 4,
   },
+  formulaLabel: { fontSize: 10, fontWeight: '900', letterSpacing: 0.6 },
   formulaText: { fontSize: 16.5, fontWeight: '800', textAlign: 'center', lineHeight: 24 },
-  stepsBlock: { gap: 11 },
-  guideLabel: { fontSize: 14.5, fontWeight: '700' },
+  stepsBlock: { gap: 10 },
+  guideLabel: { fontSize: 13.5, fontWeight: '700' },
+  stepCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 11,
+  },
   stepItem: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   stepNumCircle: {
     width: 26,
@@ -844,8 +1281,42 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   stepNumText: { fontSize: 13, fontWeight: '800' },
-  stepTitle: { fontSize: 15.5, fontWeight: '800', lineHeight: 22 },
-  stepDetail: { fontSize: 15, lineHeight: 23, marginTop: 2 },
+  stepTitle: { fontSize: 15, fontWeight: '800', lineHeight: 21 },
+  stepDetail: { fontSize: 14.5, lineHeight: 22, marginTop: 1 },
+  stepCalcBox: {
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginTop: 4,
+  },
+  stepCalcText: { fontSize: 14.5, fontWeight: '700', lineHeight: 21 },
+  intermediatePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginTop: 3,
+  },
+  intermediateText: { fontSize: 12.5, fontWeight: '800' },
+  finalAnswerBox: {
+    borderRadius: 15,
+    borderWidth: 1.5,
+    padding: 13,
+    gap: 5,
+  },
+  finalAnswerText: { fontSize: 16, fontWeight: '900', lineHeight: 23 },
+  clarifyRow: { gap: 6, paddingTop: 4, paddingBottom: 2 },
+  clarifyChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  clarifyChipText: { fontSize: 11.5, fontWeight: '700' },
   graphBox: {
     borderRadius: 16,
     borderWidth: 1,

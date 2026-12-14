@@ -3,6 +3,7 @@ import {
   Alert,
   Animated,
   Image,
+  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -29,13 +30,25 @@ import { BoardStepSkeleton, LiveBoardSkeleton } from '@/components/SkeletonLoade
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { requireCoins } from '@/lib/coinGuard';
-import { askMollyAI, generateLiveLessonSteps } from '@/lib/aiGateway';
+import { askMollyAI, clarifyLiveLessonStep, generateLiveLessonSteps } from '@/lib/aiGateway';
 import { formatMathText } from '@/lib/formatMathText';
 import { MathTextWithMatrices } from '@/components/MathMatrixBlock';
 import { SubscriptSafeText } from '@/components/MathExpressionText';
 import { getCompanionById } from '@/constants/assets';
 import { LiveBoardElement, LiveLessonStep } from '@/types/models';
 import { LessonStateManager } from '@/services/teaching/LessonStateManager';
+import {
+  CLARIFICATION_ACTIONS,
+  ClarificationAction,
+  classifyStudentIntent,
+  EXPLANATION_LEVEL_META,
+  ExplanationLevel,
+} from '@/services/teaching/AdaptiveTeachingEngine';
+import {
+  buildNotePromptBlock,
+  loadActiveMollyNoteContext,
+  SharedNoteSourceContext,
+} from '@/services/teaching/SharedNotesContext';
 import {
   buildPersonalityPromptContext,
   getPersonalityById,
@@ -222,6 +235,22 @@ export default function LiveTeacherScreen() {
       ? 'A-Level'
       : 'O-Level';
   const [selectedLevel, setSelectedLevel] = useState<'O-Level' | 'A-Level' | 'University'>(defaultLevel);
+  const [explanationLevel, setExplanationLevel] = useState<ExplanationLevel>('medium');
+  const [activeSubject, setActiveSubject] = useState<string>(paramSubject ? String(paramSubject) : '');
+  const [activeNoteCtx, setActiveNoteCtx] = useState<SharedNoteSourceContext | null>(null);
+  const [clarifyTarget, setClarifyTarget] = useState<{ item: BoardVisualItem; idx: number } | null>(null);
+  const [clarifyingStep, setClarifyingStep] = useState(false);
+  const [clarifyCustomInput, setClarifyCustomInput] = useState('');
+
+  useEffect(() => {
+    void loadActiveMollyNoteContext().then((ctx) => {
+      if (!ctx) return;
+      if (!paramTopic || ctx.topic.toLowerCase().includes(String(paramTopic).toLowerCase().slice(0, 12))) {
+        setActiveNoteCtx(ctx);
+        if (!activeSubject && ctx.subject) setActiveSubject(ctx.subject);
+      }
+    });
+  }, [paramTopic]);
   const [uploadedImages, setUploadedImages] = useState<{ uri: string; dataUrl?: string }[]>([]);
   const [boardDiagram, setBoardDiagram] = useState<EducationalDiagramAsset | null>(null);
   const [topic, setTopic] = useState(paramTopic ? String(paramTopic) : '');
@@ -839,11 +868,17 @@ export default function LiveTeacherScreen() {
 
       const studentProfileCtx = `[Student Profile: Name=${profile.displayName}, Level=${selectedLevel}, Stream=${profile.academicStream || 'General'}, My Subjects=${(profile.selectedSubjects || []).join(', ') || 'General'}]`;
       const combinedContext = [studentProfileCtx, prevMemory].filter(Boolean).join('\n');
+      const notePrompt = buildNotePromptBlock(activeNoteCtx);
+      const startNum = isContinuation ? steps.length + 1 : 1;
 
       const res = await generateLiveLessonSteps(isContinuation ? displayTopic : targetRequest, {
+        subject: activeSubject || undefined,
         currentTopic: prevTopic || displayTopic || undefined,
         recentContext: combinedContext || undefined,
+        sourceNotes: notePrompt || undefined,
         isContinuation,
+        startStepNumber: startNum,
+        explanationLevel,
         educationLevel: selectedLevel,
         teacherName: companion.name,
         personalityName: personality.name,
@@ -852,11 +887,20 @@ export default function LiveTeacherScreen() {
         detail: teacherConfig.explanationDetail,
       });
       if (Array.isArray(res.data) && res.data.length > 0) {
-        setSteps(res.data);
-        lessonManagerRef.current = new LessonStateManager(`live-${Date.now()}`, displayTopic);
-        setIsPlaying(true);
-        setIsPaused(false);
-        speakStep(res.data, 0, displayTopic);
+        if (isContinuation && steps.length > 0) {
+          const prevCount = steps.length;
+          const merged = [...steps, ...res.data];
+          setSteps(merged);
+          setIsPlaying(true);
+          setIsPaused(false);
+          speakStep(merged, prevCount, displayTopic);
+        } else {
+          setSteps(res.data);
+          lessonManagerRef.current = new LessonStateManager(`live-${Date.now()}`, displayTopic);
+          setIsPlaying(true);
+          setIsPaused(false);
+          speakStep(res.data, 0, displayTopic);
+        }
       } else {
         setSpeechBubbleText(
           res.error || `Couldn't load steps for "${displayTopic}" right now. Tap Replay to try again!`
@@ -933,6 +977,7 @@ export default function LiveTeacherScreen() {
     speakStep(steps, target, topic.trim() || 'Lesson');
   };
 
+  // NORMAL TAP: PURE REPLAY MODE — plays existing recorded explanation, NEVER calls AI or alters lesson progress
   const handleTapBoardItem = (item: BoardVisualItem) => {
     unlockSpeechEngine();
     handlePauseOrInterrupt();
@@ -940,50 +985,184 @@ export default function LiveTeacherScreen() {
     speakTeacherText(item.explanation, { rateMultiplier: speedRef.current });
   };
 
-  // Long-press (~1.8s) any board step card to activate voice speech-to-text specifically about THAT step
-  const handleLongPressBoardItem = async (item: BoardVisualItem, idx: number) => {
+  // TRUE CLARIFICATION MODE: Generates a brand-new, genuinely DIFFERENT explanation for the selected step
+  const runStepClarification = async (
+    item: BoardVisualItem,
+    idx: number,
+    action: ClarificationAction | 'voice_question',
+    studentRequest: string
+  ) => {
+    const qCost = teacherConfig.inworldVoiceEnabled !== false ? 2 : 1;
+    if (!requireCoins(consumeCredits, qCost, `Clarify Step ${idx + 1}`, 'ai-chat', router)) return;
+
     unlockSpeechEngine();
     handlePauseOrInterrupt();
+    sessionVersionRef.current += 1;
+    const mySession = sessionVersionRef.current;
+
+    setClarifyTarget(null);
+    setClarifyCustomInput('');
+    setClarifyingStep(true);
+    setCurrentStepIdx(idx);
     setHighlightedId(item.id);
+    setIsPlaying(false);
+    setIsPaused(true);
+    setSpeechBubbleText(`Let me explain Step ${idx + 1} ("${item.label}") in a clearer way...`);
+
+    try {
+      const precedingSteps = boardItems
+        .slice(Math.max(0, idx - 4), idx)
+        .map((b, i) => `Step ${Math.max(0, idx - 4) + i + 1} (${b.label}): ${b.content}`)
+        .join('\n');
+      const nextStepPreview =
+        idx + 1 < steps.length
+          ? `Step ${idx + 2} (${steps[idx + 1].boardElement.label}): ${steps[idx + 1].boardElement.content}`
+          : '';
+
+      const targetDepth: ExplanationLevel =
+        action === 'easier' || action === 'breakdown' ? 'easy' : explanationLevel;
+
+      const reply = await clarifyLiveLessonStep({
+        stepLabel: item.label,
+        stepIndex: idx,
+        stepContent: item.content,
+        stepExplanation: item.explanation,
+        precedingSteps,
+        nextStepPreview,
+        studentRequest,
+        clarificationAction: action,
+        explanationLevel: targetDepth,
+        subject: activeSubject || undefined,
+        topic: topic || undefined,
+        educationLevel: selectedLevel,
+        teacherName: companion.name,
+        personalityName: personality.name,
+        personalityDirective: personality.systemDirective,
+        sourceNotes: buildNotePromptBlock(activeNoteCtx, 3200) || undefined,
+      });
+
+      if (sessionVersionRef.current !== mySession) return;
+
+      if (reply) {
+        const clarCardId = `clar-${item.id}-${Date.now()}`;
+        const clarCard: BoardVisualItem = {
+          id: clarCardId,
+          role: 'explanation',
+          label: reply.clarificationTitle || `Clarifying Step ${idx + 1}`,
+          content: [
+            reply.prerequisiteNote ? `Key Idea: ${reply.prerequisiteNote}` : '',
+            reply.boardContent,
+            reply.bridgeToNextStep ? `Connection: ${reply.bridgeToNextStep}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n'),
+          explanation: reply.speechText,
+        };
+
+        // Insert non-destructively right after the selected step (preserving entire original lesson!)
+        setBoardItems((prev) => {
+          const pos = prev.findIndex((b) => b.id === item.id);
+          if (pos < 0) return [...prev, clarCard];
+          const copy = [...prev];
+          copy.splice(pos + 1, 0, clarCard);
+          return copy;
+        });
+        setHighlightedId(clarCardId);
+        setTranscript((prev) => [
+          ...prev,
+          `You (Step ${idx + 1}): ${studentRequest}`,
+          `${companion.name} (Clarification): ${reply.speechText}`,
+        ]);
+        const spokenFull = [reply.speechText, reply.checkQuestion].filter(Boolean).join(' ');
+        setSpeechBubbleText(spokenFull);
+        speakTeacherText(spokenFull, { rateMultiplier: speedRef.current });
+      } else {
+        setSpeechBubbleText(`Could not clarify Step ${idx + 1} right now — tap Retry or try typing your question.`);
+      }
+    } catch {
+      if (sessionVersionRef.current === mySession) {
+        setSpeechBubbleText(`Connection hiccup while clarifying Step ${idx + 1}. Please try again.`);
+      }
+    } finally {
+      if (sessionVersionRef.current === mySession) {
+        setClarifyingStep(false);
+      }
+    }
+  };
+
+  // LONG-PRESS (~550ms): Enters CLARIFICATION MODE on the exact selected step — pauses playback & opens adaptive clarification options
+  const handleLongPressBoardItem = (item: BoardVisualItem, idx: number) => {
+    unlockSpeechEngine();
+    handlePauseOrInterrupt();
+    sessionVersionRef.current += 1;
+    setCurrentStepIdx(idx);
+    setHighlightedId(item.id);
+    setIsPlaying(false);
+    setIsPaused(true);
+    setClarifyTarget({ item, idx });
+    setSpeechBubbleText(`Paused on Step ${idx + 1} ("${item.label}"). Choose how you want me to explain it, or ask by voice!`);
+  };
+
+  const startVoiceClarificationForTarget = async (item: BoardVisualItem, idx: number) => {
+    unlockSpeechEngine();
+    handlePauseOrInterrupt();
+    setClarifyTarget(null);
     setIsListening(true);
-    setSpeechBubbleText(`Listening about Step ${idx + 1} ("${item.label}") — speak your question now...`);
+    setSpeechBubbleText(`Listening about Step ${idx + 1} ("${item.label}") — tell me what confused you...`);
     const session = await startVoiceInput({
       lang: voice.language,
       onResult: (spoken) => {
         setIsListening(false);
         const cleanSpoken = spoken.trim();
         if (cleanSpoken) {
-          handleAskLiveQuestion(
-            `Regarding Step ${idx + 1} ("${item.label}": "${item.content}"): ${cleanSpoken}`
-          );
+          void runStepClarification(item, idx, 'voice_question', cleanSpoken);
+        } else {
+          setSpeechBubbleText(`I didn't catch that clearly — please repeat your question about Step ${idx + 1}.`);
         }
       },
       onError: () => {
         setIsListening(false);
-        setSpeechBubbleText(`Hold Step ${idx + 1} again or type below to ask about "${item.label}".`);
+        setSpeechBubbleText(`Long-press Step ${idx + 1} again or type your question below.`);
       },
       onEnd: () => setIsListening(false),
     });
-    if (!session) {
-      setIsListening(false);
-    } else {
-      handsFreeRecRef.current = session;
-    }
+    if (!session) setIsListening(false);
+    else handsFreeRecRef.current = session;
   };
 
   const handleAskLiveQuestion = async (promptOverride?: string) => {
-    const qCost = teacherConfig.inworldVoiceEnabled !== false ? 2 : 1;
-    if (!requireCoins(consumeCredits, qCost, `Live Board Follow-up (${qCost === 2 ? 'Studio Voice' : 'Device Voice'})`, 'ai-chat', router)) return;
     unlockSpeechEngine();
     const q = (promptOverride ?? liveInput).trim();
-    if (!q || answeringLive) return;
+    if (!q || answeringLive || clarifyingStep) return;
     handlePauseOrInterrupt();
     setLiveInput('');
 
-    const cmd = LessonStateManager.classifyCommand(q);
-    const stepRef = LessonStateManager.parseStepReference(q);
+    const awaitingCheckpoint = !isPlaying && steps.length > 0 && currentStepIdx >= steps.length - 1;
+    const intent = classifyStudentIntent(q, awaitingCheckpoint);
 
-    if (cmd === 'slower') {
+    // 1. Voice/text confusion or clarification request ALWAYS enters Clarification Mode on the active step!
+    if (
+      boardItems.length > 0 &&
+      (intent.kind === 'clarify_confusion' ||
+        intent.kind === 'explain_easier' ||
+        intent.kind === 'explain_differently' ||
+        intent.kind === 'give_example' ||
+        intent.kind === 'explain_why')
+    ) {
+      const targetIdx = Math.max(0, Math.min(boardItems.length - 1, currentStepIdx >= 0 ? currentStepIdx : boardItems.length - 1));
+      const targetItem = boardItems[targetIdx];
+      const actionMap: Record<string, ClarificationAction> = {
+        clarify_confusion: 'easier',
+        explain_easier: 'easier',
+        explain_differently: 'differently',
+        give_example: 'example',
+        explain_why: 'why',
+      };
+      await runStepClarification(targetItem, targetIdx, actionMap[intent.kind] || 'easier', q);
+      return;
+    }
+
+    if (intent.kind === 'slower') {
       const nextSpeed = Math.max(0.75, +(speedRef.current - 0.25).toFixed(2));
       setSpeed(nextSpeed);
       speedRef.current = nextSpeed;
@@ -991,11 +1170,11 @@ export default function LiveTeacherScreen() {
       speakTeacherText(`Slowing down to ${nextSpeed}x for you.`, { rateMultiplier: nextSpeed });
       return;
     }
-    if (cmd === 'continue') {
-      handleResume();
+    if (intent.kind === 'go_back') {
+      handleStepNav(-1);
       return;
     }
-    if (cmd === 'restart') {
+    if (intent.kind === 'restart') {
       lessonManagerRef.current?.restart();
       setCurrentStepIdx(0);
       setBoardItems([]);
@@ -1004,34 +1183,29 @@ export default function LiveTeacherScreen() {
       speakStep(steps, 0, topic);
       return;
     }
-    if (cmd === 'repeat' && currentStepIdx >= 0 && currentStepIdx < steps.length) {
-      setIsPlaying(true);
-      setIsPaused(false);
-      speakStep(steps, currentStepIdx, topic);
-      return;
-    }
-    if (cmd === 'back') {
-      handleStepNav(-1);
-      return;
-    }
-    if (stepRef !== undefined && stepRef >= 0 && stepRef < steps.length) {
-      lessonManagerRef.current?.interrupt(q, stepRef);
+
+    // Only jump/replay a step number if the student explicitly asked to "replay step N" or "go to step N"
+    const stepRef = LessonStateManager.parseStepReference(q);
+    if (
+      stepRef !== undefined &&
+      stepRef >= 0 &&
+      stepRef < steps.length &&
+      /^(replay|go\s+to|jump\s+to|play)\s+step/i.test(q)
+    ) {
       setCurrentStepIdx(stepRef);
       setHighlightedId(steps[stepRef].boardElement.id);
-      const targetStep = steps[stepRef];
-      speakTeacherText(
-        `Looking back at Step ${stepRef + 1} (${targetStep.boardElement.label}): ${targetStep.boardElement.explanation}`,
-        { rateMultiplier: speedRef.current }
-      );
+      speakTeacherText(steps[stepRef].boardElement.explanation, { rateMultiplier: speedRef.current });
       return;
     }
 
-    // If student says "yes" / "I understand" / "continue" / "next part", advance to the NEXT deeper section of the current topic!
-    const isContinueNextPart =
-      boardItems.length > 0 &&
-      /^(yes|yeah|yep|yup|ok|okay|i understand|got it|understood|clear|next|next part|continue|go on|keep going|move on|proceed)\b/i.test(q);
-
-    if (isContinueNextPart) {
+    // 2. Affirmative continue — ONLY advance if student confirmed understanding
+    if (intent.kind === 'confirm_continue' && boardItems.length > 0) {
+      if (currentStepIdx >= 0 && currentStepIdx < steps.length - 1) {
+        setIsPlaying(true);
+        setIsPaused(false);
+        speakStep(steps, currentStepIdx + 1, topic || 'Lesson');
+        return;
+      }
       await startProgressiveTopic(topic || 'this topic', {
         isContinuation: true,
         displayTitle: topic || 'Lesson',
@@ -1039,11 +1213,13 @@ export default function LiveTeacherScreen() {
       return;
     }
 
-    // Only start a brand-new progressive board when the board is empty OR the student explicitly requests a new lesson/example/exercise
+    const qCost = teacherConfig.inworldVoiceEnabled !== false ? 2 : 1;
+    if (!requireCoins(consumeCredits, qCost, `Live Board Follow-up (${qCost === 2 ? 'Studio Voice' : 'Device Voice'})`, 'ai-chat', router)) return;
+
+    // 3. Explicit new lesson request when board is empty or student asks for a brand-new topic
     const isExplicitNewBoardRequest =
       boardItems.length === 0 ||
-      /^(please\s+)?(teach|solve|explain|calculate|work\s+out|give\s+me\s+(another|a\s+new|an)|bring\s+me\s+a)/i.test(q) ||
-      /\b(another\s+example|new\s+exercise|new\s+topic|explain\s+in\s+words)\b/i.test(q);
+      /^(please\s+)?(teach\s+me|solve|calculate|work\s+out|new\s+topic)/i.test(q);
 
     if (isExplicitNewBoardRequest) {
       await startProgressiveTopic(q);
@@ -1703,6 +1879,54 @@ export default function LiveTeacherScreen() {
         contentContainerStyle={{ padding: 14, paddingBottom: 74, gap: 10 }}
         showsVerticalScrollIndicator={false}
       >
+        {/* Compact Adaptive Depth Selector (Easy | Medium | Advanced) & Active Notes Badge */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            {(['easy', 'medium', 'advanced'] as ExplanationLevel[]).map((lvl) => {
+              const active = explanationLevel === lvl;
+              return (
+                <AnimatedPressable
+                  key={lvl}
+                  onPress={() => {
+                    setExplanationLevel(lvl);
+                    setSpeechBubbleText(`Explanation depth set to ${EXPLANATION_LEVEL_META[lvl].label} (${EXPLANATION_LEVEL_META[lvl].short}).`);
+                  }}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderRadius: 999,
+                    backgroundColor: active ? colors.coral : isDark ? colors.surface : '#FFFFFF',
+                    borderWidth: 1,
+                    borderColor: active ? colors.coral : colors.border,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: active ? '#FFFFFF' : colors.text }}>
+                    {EXPLANATION_LEVEL_META[lvl].label}
+                  </Text>
+                </AnimatedPressable>
+              );
+            })}
+          </View>
+          {activeNoteCtx ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                paddingHorizontal: 9,
+                paddingVertical: 4,
+                borderRadius: 999,
+                backgroundColor: colors.surfaceMint,
+              }}
+            >
+              <Ionicons name="book-outline" size={12} color={colors.mintDark} />
+              <Text style={{ fontSize: 10.5, fontWeight: '800', color: colors.mintDark }} numberOfLines={1}>
+                Notes: {activeNoteCtx.noteTitle.slice(0, 24)}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
         {!teacherConfig.onboardingCompleted && boardItems.length === 0 && (
           <AnimatedPressable
             onPress={() => router.push('/tools/teacher-settings?onboarding=1' as never)}
@@ -1832,7 +2056,7 @@ export default function LiveTeacherScreen() {
                     boardItemY.current[item.id] = e.nativeEvent.layout.y;
                   }}
                   onPress={() => handleTapBoardItem(item)}
-                  delayLongPress={1500}
+                  delayLongPress={550}
                   onLongPress={() => handleLongPressBoardItem(item, idx)}
                   style={[
                     styles.boardItem,
@@ -2481,6 +2705,112 @@ export default function LiveTeacherScreen() {
           onClose={() => setCodeSandboxOpen(false)}
           initialTitle={`${topic} — Visual Code Lab`}
         />
+
+        {/* Long-Press Step Clarification Modal (Adaptive Re-Teaching without losing lesson history) */}
+        <Modal
+          visible={Boolean(clarifyTarget)}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setClarifyTarget(null)}
+        >
+          <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.58)', justifyContent: 'flex-end', padding: 14 }}>
+            <View
+              style={{
+                backgroundColor: colors.surface,
+                borderRadius: 20,
+                padding: 16,
+                gap: 10,
+                borderWidth: 1,
+                borderColor: colors.border,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '900', color: colors.coral }}>
+                    CLARIFY STEP {(clarifyTarget?.idx ?? 0) + 1} · LESSON PAUSED
+                  </Text>
+                  <Text style={{ fontSize: 15, fontWeight: '900', color: colors.text }} numberOfLines={2}>
+                    {clarifyTarget?.item.label}
+                  </Text>
+                </View>
+                <AnimatedPressable onPress={() => setClarifyTarget(null)}>
+                  <Ionicons name="close-circle" size={24} color={colors.textSecondary} />
+                </AnimatedPressable>
+              </View>
+
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
+                {CLARIFICATION_ACTIONS.map((act) => (
+                  <AnimatedPressable
+                    key={act.id}
+                    onPress={() => {
+                      if (!clarifyTarget) return;
+                      void runStepClarification(clarifyTarget.item, clarifyTarget.idx, act.id, act.prompt);
+                    }}
+                    style={{
+                      paddingHorizontal: 11,
+                      paddingVertical: 8,
+                      borderRadius: 11,
+                      backgroundColor: act.id === 'easier' ? colors.surfaceCoralSoft : colors.surfaceMuted,
+                      borderWidth: 1,
+                      borderColor: act.id === 'easier' ? colors.coral : colors.border,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: '800',
+                        color: act.id === 'easier' ? colors.coral : colors.text,
+                      }}
+                    >
+                      {act.label}
+                    </Text>
+                  </AnimatedPressable>
+                ))}
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                <TextInput
+                  value={clarifyCustomInput}
+                  onChangeText={setClarifyCustomInput}
+                  placeholder="Or type what confused you in this step..."
+                  placeholderTextColor={colors.textMuted}
+                  style={{
+                    flex: 1,
+                    height: 40,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    backgroundColor: colors.surfaceMuted,
+                    paddingHorizontal: 11,
+                    fontSize: 13,
+                    color: colors.text,
+                  }}
+                />
+                <AnimatedPressable
+                  onPress={() => {
+                    if (!clarifyTarget) return;
+                    const txt = clarifyCustomInput.trim();
+                    if (txt) {
+                      void runStepClarification(clarifyTarget.item, clarifyTarget.idx, 'voice_question', txt);
+                    } else {
+                      void startVoiceClarificationForTarget(clarifyTarget.item, clarifyTarget.idx);
+                    }
+                  }}
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 12,
+                    backgroundColor: colors.coral,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Ionicons name={clarifyCustomInput.trim() ? 'send' : 'mic-outline'} size={18} color="#FFFFFF" />
+                </AnimatedPressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
 
         <TeacherPersonaPickerModal
           visible={personaPickerOpen}

@@ -23,6 +23,7 @@ import {
   startBackgroundNoteGeneration,
   subscribeLessonNotes,
 } from '@/lib/backgroundNotes';
+import { setActiveMollyNoteContext } from '@/services/teaching/SharedNotesContext';
 import {
   EssayGradeResult,
   GeneratedTopicNotes,
@@ -941,29 +942,62 @@ export default function LessonViewerScreen() {
               </View>
 
               <AnimatedPressable
-                onPress={() => {
-                  const notesSummary = aiNoteBlocks
-                    .slice(0, 2)
-                    .map((b) =>
-                      [
-                        b.introduction,
-                        ...(b.objectives ?? []).slice(0, 3),
-                        ...(b.keyTerms ?? []).slice(0, 4).map((k) => `${k.term}: ${k.definition}`),
-                        ...(b.summaryPoints ?? []).slice(0, 4),
-                      ]
-                        .filter(Boolean)
-                        .join(' | ')
-                    )
-                    .join(' ')
-                    .slice(0, 1200);
-                  const fallbackSummary = [lesson.summary, ...lesson.keyPoints.slice(0, 4)].join(' | ');
+                onPress={async () => {
+                  const headings: string[] = [];
+                  const definitions: { term: string; definition: string }[] = [];
+                  const formulas: string[] = [];
+                  const workedExamples: string[] = [];
+                  const keyPoints: string[] = [...(lesson.keyPoints ?? [])];
+                  const bodyParts: string[] = [lesson.summary || ''];
+
+                  aiNoteBlocks.forEach((b) => {
+                    if (b.introduction) bodyParts.push(b.introduction);
+                    (b.keyTerms ?? []).forEach((k) => definitions.push({ term: k.term, definition: k.definition }));
+                    (b.sections ?? []).forEach((sec) => {
+                      if (sec.heading) headings.push(sec.heading);
+                      if (sec.body) bodyParts.push(`${sec.heading}: ${sec.body}`);
+                      const matches = (sec.body || '').match(/[A-Za-z][A-Za-z0-9_]*\s*=\s*[^\n.;]{2,48}/g);
+                      if (matches) matches.forEach((m) => formulas.push(m.trim()));
+                    });
+                    if (b.workedExample) {
+                      const ex = b.workedExample as unknown as
+                        | string
+                        | { question?: string; problem?: string; solution?: string; steps?: string[] };
+                      if (typeof ex === 'string') workedExamples.push(ex);
+                      else if (ex.question || ex.problem || ex.solution) {
+                        const stepsStr = Array.isArray(ex.steps) ? ex.steps.join(' ; ') : '';
+                        workedExamples.push(
+                          `${ex.question ?? ex.problem ?? ''} → ${stepsStr || ex.solution || ''}`.trim()
+                        );
+                      }
+                    }
+                    (b.summaryPoints ?? []).forEach((sp) => keyPoints.push(sp));
+                  });
+
+                  const topicTitle = topic.title === lesson.title ? lesson.title : `${topic.title}: ${lesson.title}`;
+                  const fullText = bodyParts.filter(Boolean).join('\n\n').slice(0, 5000);
+                  await setActiveMollyNoteContext({
+                    id: lesson.id,
+                    subject: subject.name,
+                    topic: topicTitle,
+                    noteTitle: lesson.title,
+                    level: subject.level,
+                    fullText,
+                    headings,
+                    definitions,
+                    formulas: Array.from(new Set(formulas)).slice(0, 12),
+                    workedExamples,
+                    keyPoints: Array.from(new Set(keyPoints)).slice(0, 12),
+                    updatedAt: Date.now(),
+                  });
+
                   router.push({
                     pathname: '/tools/live-teacher',
                     params: {
-                      topic: topic.title === lesson.title ? lesson.title : `${topic.title}: ${lesson.title}`,
+                      topic: topicTitle,
                       subject: subject.name,
                       level: subject.level,
-                      lessonContext: notesSummary || fallbackSummary,
+                      fromNotes: '1',
                       autoStart: '1',
                     },
                   });
@@ -971,23 +1005,72 @@ export default function LessonViewerScreen() {
                 style={[styles.aiBtn, { backgroundColor: colors.coral }]}
               >
                 <Ionicons name="easel-outline" size={18} color="#FFFFFF" />
-                <Text style={styles.ctaText}>Send to AI Live Teacher (Explain in Full)</Text>
+                <Text style={styles.ctaText}>Send to AI Live Teacher (Teach From Notes)</Text>
               </AnimatedPressable>
 
               <AnimatedPressable
-                onPress={() =>
+                onPress={async () => {
+                  const headings: string[] = [];
+                  const definitions: { term: string; definition: string }[] = [];
+                  const formulas: string[] = [];
+                  const workedExamples: string[] = [];
+                  const keyPoints: string[] = [...(lesson.keyPoints ?? [])];
+                  const bodyParts: string[] = [lesson.summary || ''];
+
+                  aiNoteBlocks.forEach((b) => {
+                    if (b.introduction) bodyParts.push(b.introduction);
+                    (b.keyTerms ?? []).forEach((k) => definitions.push({ term: k.term, definition: k.definition }));
+                    (b.sections ?? []).forEach((sec) => {
+                      if (sec.heading) headings.push(sec.heading);
+                      if (sec.body) bodyParts.push(`${sec.heading}: ${sec.body}`);
+                      const matches = (sec.body || '').match(/[A-Za-z][A-Za-z0-9_]*\s*=\s*[^\n.;]{2,48}/g);
+                      if (matches) matches.forEach((m) => formulas.push(m.trim()));
+                    });
+                    if (b.workedExample) {
+                      const ex = b.workedExample as unknown as
+                        | string
+                        | { question?: string; problem?: string; solution?: string; steps?: string[] };
+                      if (typeof ex === 'string') workedExamples.push(ex);
+                      else if (ex.question || ex.problem || ex.solution) {
+                        const stepsStr = Array.isArray(ex.steps) ? ex.steps.join(' ; ') : '';
+                        workedExamples.push(
+                          `${ex.question ?? ex.problem ?? ''} → ${stepsStr || ex.solution || ''}`.trim()
+                        );
+                      }
+                    }
+                    (b.summaryPoints ?? []).forEach((sp) => keyPoints.push(sp));
+                  });
+
+                  const topicTitle = topic.title === lesson.title ? lesson.title : `${topic.title}: ${lesson.title}`;
+                  await setActiveMollyNoteContext({
+                    id: lesson.id,
+                    subject: subject.name,
+                    topic: topicTitle,
+                    noteTitle: lesson.title,
+                    level: subject.level,
+                    fullText: bodyParts.filter(Boolean).join('\n\n').slice(0, 5000),
+                    headings,
+                    definitions,
+                    formulas: Array.from(new Set(formulas)).slice(0, 12),
+                    workedExamples,
+                    keyPoints: Array.from(new Set(keyPoints)).slice(0, 12),
+                    updatedAt: Date.now(),
+                  });
+
                   router.push({
                     pathname: '/tools/ask-molly',
                     params: {
-                      initialQuestion: `Explain "${lesson.title}" (${subject.level} ${subject.name}) with a worked example.`,
+                      subject: subject.name,
+                      fromNotes: '1',
+                      initialQuestion: `Teach me from my "${lesson.title}" notes (${subject.level} ${subject.name}), covering the key concepts and every worked example step by step.`,
                     },
-                  })
-                }
+                  });
+                }}
                 style={[styles.secondaryBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
               >
                 <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.coral} />
                 <Text style={{ color: colors.text, fontWeight: '800', fontSize: 14 }}>
-                  Ask {companion.name} About This Topic
+                  Send to {companion.name} Chat (Teach From Notes)
                 </Text>
               </AnimatedPressable>
             </View>

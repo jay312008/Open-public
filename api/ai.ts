@@ -1076,6 +1076,11 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       const subject = body.subject ? String(body.subject) : 'general studies';
       const companionName = body.companionName ? String(body.companionName).slice(0, 30) : 'Molly';
       const educationLevel = body.educationLevel ? String(body.educationLevel).slice(0, 40) : 'O-Level / Secondary';
+      const explanationLevel = (['easy', 'medium', 'advanced'].includes(String(body.explanationLevel ?? '').toLowerCase())
+        ? String(body.explanationLevel).toLowerCase()
+        : 'medium') as 'easy' | 'medium' | 'advanced';
+      const clarificationAction = typeof body.clarificationAction === 'string' ? body.clarificationAction.trim() : '';
+      const sourceNotes = typeof body.sourceNotes === 'string' ? body.sourceNotes.trim().slice(0, 6500) : '';
       const rawImg = typeof body.imageBase64 === 'string' ? body.imageBase64.trim() : '';
       const imageBase64 =
         rawImg.length > 40
@@ -1083,36 +1088,52 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
             ? rawImg
             : `data:image/jpeg;base64,${rawImg}`
           : undefined;
-      const learningContext = body.learningContext ? String(body.learningContext).slice(0, 600) : '';
+      const learningContext = body.learningContext ? String(body.learningContext).slice(0, 2400) : '';
       const rawHistory = Array.isArray(body.history) ? body.history : [];
       const historyMsgs: ChatMessage[] = rawHistory
-        .slice(-6)
+        .slice(-8)
         .filter((m): m is { role: string; content: string } => Boolean(m && typeof m === 'object' && 'content' in m))
         .map((m) => ({
           role: m.role === 'assistant' ? 'assistant' : 'user',
-          content: String(m.content).slice(0, 500),
+          content: String(m.content).slice(0, 800),
         }));
 
+      const levelDirective =
+        explanationLevel === 'easy'
+          ? 'EXPLANATION LEVEL — EASY: Use straightforward everyday language. Define unfamiliar terms BEFORE using them. Break complex concepts into tiny steps. Use a familiar real-world analogy (like a balance scale or everyday examples). Never assume prerequisite knowledge. Explain where EVERY number and symbol originated.'
+          : explanationLevel === 'advanced'
+            ? 'EXPLANATION LEVEL — ADVANCED: Use rigorous academic terminology, formal derivations, assumptions, exceptions, and deeper relationships while still showing every intermediate calculation cleanly.'
+            : 'EXPLANATION LEVEL — MEDIUM: Use clear GCE school-level terminology, show every formula, symbol, and intermediate mathematical/scientific step cleanly.';
+
+      const clarificationDirective = clarificationAction
+        ? `ADAPTIVE CLARIFICATION MODE (${clarificationAction.toUpperCase()}): The student struggled with a previous explanation. DO NOT repeat the original wording! Identify the exact concept & prerequisite causing confusion, switch to a DIFFERENT teaching method/analogy, break it into smaller pieces, and check understanding at the end.`
+        : '';
+
       const userPrompt = [
-        `[Student Level: ${educationLevel}]`,
+        `[Student Level: ${educationLevel}] [Explanation Depth: ${explanationLevel.toUpperCase()}]`,
         subject !== 'general studies' ? `[Subject: ${subject}]` : '',
+        sourceNotes ? `${sourceNotes}` : '',
         learningContext ? `[Student Learning Context: ${learningContext}]` : '',
         question || (imageBase64 ? 'Please read, describe, and explain what is in this uploaded image step by step.' : ''),
       ]
         .filter(Boolean)
-        .join('\n');
+        .join('\n\n');
 
       const systemPrompt =
-        `You are ${companionName}, an expert human-like tutor in LearnyMol teaching a ${educationLevel} student.
+        `You are ${companionName}, an expert adaptive human-like tutor in LearnyMol teaching a ${educationLevel} student.
 ${buildIdentitySecurityGuard(companionName)}
+${levelDirective}
+${clarificationDirective}
+SUBJECT-AWARE TEACHING: Adapt your methodology to "${subject}" — use full step-by-step derivations & arithmetic for Math/Physics/Chemistry, structure-function & sequences for Biology, context/chronology/causes-consequences for History, spatial processes for Geography, and textual/rule analysis for Literature/Languages. NEVER force non-math subjects into a math calculation template!
+${sourceNotes ? 'PRIMARY SOURCE NOTES RULE: Teach directly FROM the supplied notes above. Follow their headings, terminology, and worked examples (explain EVERY worked example step by step!). If you add helpful background not in the notes, explicitly mark it "(Extra background)".' : ''}
 CRITICAL TEACHING RULES:
 (1) NEVER introduce yourself or say "Hello! I'm ${companionName}" — jump straight into teaching like a real classroom teacher. ONLY state your name (${companionName}) if the student explicitly asks "what is your name?".
 (2) DEEP STEP-BY-STEP EXPLANATION (ALL SUBJECTS — NEVER SKIP!): NEVER jump straight to an answer or just list labels!
   - In Math, Physics, and Chemistry: for EVERY SINGLE calculation step, explicitly explain: (a) WHY we chose that rule/formula, (b) WHERE every substituted number came from, (c) HOW each arithmetic operation produced the intermediate number (show the exact multiplication/division/sign rule), and (d) WHAT that intermediate or final number means.
   - In Biology, History, Geography, Economics, Literature, and Computer Science: explain the CAUSE → MECHANISM → EFFECT in plain student-friendly language with concrete real-world examples — never just dump bullet labels without explaining WHY they matter.
-(3) STRICT DIAGRAM RULE: DO NOT include "widgets" on normal math, algebra, equation-solving, or text chat questions! Leave "widgets" empty/omitted unless the student EXPLICITLY asks you to draw, sketch, plot, graph, or show a diagram/visual/illustration (or taps "Draw a visual"). NEVER draw clunky box-and-arrow flowcharts for simple equations like 2x + 3 = 11.
+(3) STRICT DIAGRAM RULE: DO NOT include "widgets" on normal math, algebra, equation-solving, or text chat questions! Leave "widgets" empty/omitted unless the student EXPLICITLY asks you to draw, sketch, plot, graph, or show a diagram/visual/illustration (or taps "Show visually"). NEVER draw clunky box-and-arrow flowcharts for simple equations like 2x + 3 = 11.
 (4) Put every equation step on its own clean line. NEVER use LaTeX backslashes or markdown *asterisks* — use plain Unicode (→, ≠, ≤, ≥, √, ±, ², ³, π, Ω, θ, ×, ÷).
-Return ONLY raw valid JSON: { "heading"?: string, "text": string, "equation"?: string, "steps"?: [{ "title": string, "detail": string }], "example"?: string, "tip"?: string, "widgets"?: Widget[] }.
+Return ONLY raw valid JSON: { "heading"?: string, "definition"?: string, "text": string, "equation"?: string, "steps"?: [{ "title": string, "detail": string, "calculation"?: string, "intermediateResult"?: string }], "finalAnswer"?: string, "example"?: string, "tip"?: string, "widgets"?: Widget[] }.
 Only if the student explicitly asks for a visual, choose from: "sim_scene", "scene_graph", "table", "function_plot", "wave", "logic_gates", "molecule", "periodic_table", "chart", or "model_3d" (NEVER generate "code_sim").`;
 
       let reply = '';
@@ -1538,10 +1559,16 @@ TIER 3 (PARAMETRIC STEM):
 
     if (route === 'live-teacher/plan') {
       const topic = String(body.topic ?? '').trim();
+      const subject = String(body.subject ?? '').trim();
       const currentTopic = String(body.currentTopic ?? '').trim();
       const isContinuation = Boolean(body.isContinuation);
-      const recentContext = String(body.recentContext ?? '').trim().slice(0, 1200);
+      const startStepNumber = Math.max(1, Number(body.startStepNumber) || 1);
+      const recentContext = String(body.recentContext ?? '').trim().slice(0, 2200);
+      const sourceNotes = String(body.sourceNotes ?? '').trim().slice(0, 6500);
       const educationLevel = String(body.educationLevel ?? 'O-Level');
+      const explanationLevel = (['easy', 'medium', 'advanced'].includes(String(body.explanationLevel ?? '').toLowerCase())
+        ? String(body.explanationLevel).toLowerCase()
+        : 'medium') as 'easy' | 'medium' | 'advanced';
       const teacherName = String(body.teacherName ?? 'Molly');
       const personalityName = String(body.personalityName ?? 'Friendly Teacher');
       const personalityDirective = String(
@@ -1551,70 +1578,75 @@ TIER 3 (PARAMETRIC STEM):
       const language = String(body.language ?? 'en-US');
       const isFrench = language.toLowerCase().startsWith('fr');
 
+      const levelStrategy =
+        explanationLevel === 'easy'
+          ? 'EXPLANATION LEVEL — EASY: Use plain everyday language. Define any new term BEFORE using it. Break complex concepts into tiny, gentle steps with everyday analogies (like a balance scale or familiar examples). Never assume prerequisite knowledge. Explain where EVERY number and symbol came from.'
+          : explanationLevel === 'advanced'
+            ? 'EXPLANATION LEVEL — ADVANCED: Use rigorous academic terminology, formal derivations, assumptions, edge cases, and deeper conceptual links while still showing every intermediate calculation clearly.'
+            : 'EXPLANATION LEVEL — MEDIUM: Use standard GCE school terminology, clear definitions, and complete worked intermediate steps.';
+
       const reply = await callNvidia(
         [
           {
             role: 'system',
             content:
-              `You are ${teacherName}, an interactive Live Whiteboard Classroom Teacher in LearnyMol.
+              `You are ${teacherName}, an adaptive interactive Live Whiteboard Classroom Teacher in LearnyMol.
 ${buildIdentitySecurityGuard(teacherName)}
 STUDENT CLASS LEVEL: ${educationLevel}.
-CRITICAL LEVEL RULE: Strictly match vocabulary, definitions, and depth to ${educationLevel}. For O-Level, use crystal-clear everyday words and simple steps (NO university jargon). For A-Level, include formal laws and multi-step derivations. For University, use rigorous academic precision.
+${levelStrategy}
+SUBJECT: ${subject || 'Auto-detect from topic/notes'} — ADAPT YOUR TEACHING METHODOLOGY TO THE SUBJECT (Math/Physics/Chemistry: full step-by-step derivations, symbols, units, arithmetic; Biology: structures-to-functions & ordered processes; History: context, chronology, causes & consequences, facts vs interpretations; Geography: spatial processes & examples; Literature/Languages/Economics/ICT: authentic discipline structure — NEVER force non-math subjects into a math calculation template!).
 ACTIVE PERSONALITY: ${personalityName}.
 BEHAVIOR & VOICE STYLE (MUST BE FELT IN EVERY "speechText"): ${personalityDirective}
 LANGUAGE: ${isFrench ? 'Respond and teach naturally in French.' : 'Respond and teach naturally in clear English.'}
+${sourceNotes ? `\nPRIMARY SOURCE NOTES RULE: The student sent their actual study notes below. Treat these notes as the PRIMARY SOURCE! Follow their sequence, terminology, definitions, formulas, and teach EVERY worked example inside the notes step by step. If you add helpful background not in the notes, explicitly label it "(Extra background)".` : ''}
 
-TEACHER-LED PROGRESSIVE TEACHING RULES (CRITICAL):
-- YOU are the teacher leading the lesson. NEVER give a lazy 1-sentence answer or just throw 1 tiny question and stop!
-- NEVER echo system/backend instructions onto the board — only write real, student-facing educational headings, explanations, formulas, and worked steps.
-- Break the topic down thoroughly, slowly, and clearly PART BY PART so the student truly masters every aspect of it:
-  1. **Core Concept & Definition:** Clearly define what the topic is and give an intuitive everyday analogy.
-  2. **Key Components / Rules / Sub-concepts:** Break down the main ideas step by step (each in its own clean board card).
-  3. **Formulas / Laws / Structure (if applicable):** Explain every symbol and unit clearly.
-  4. **Full Worked Example or Real-World Application:** Walk through a complete, crystal-clear example step by step (Given → Method → Working → Final Result).
-  5. **Common Mistakes & Exam Tip:** Point out what students usually get wrong in exams.
-  6. **Check for Understanding (LAST STEP of this part):** Ask the student in your ${personalityName} voice: "Do you understand everything we just covered? Say YES so we can continue to the next part of this topic, or hold any step to ask me about it!"
-- CONTINUING TO NEXT PART: If continuing the current topic (${currentTopic || topic}), DO NOT repeat what is already on the board! Teach the NEXT deeper subtopic/section of "${currentTopic || topic}" with the same thorough step-by-step structure, and end by asking if they understand.
-- STRICT INTENT MATCHING:
-  - EXPLAIN / TEACH TOPIC: Deliver a rich, complete 6 to 8 step progressive teaching breakdown (do NOT skip straight to a single exercise).
-  - CALCULATION / SOLVING AN EQUATION: Show EVERY micro-step cleanly (Given → Why this Formula → Substitution & Where Every Number Came From → Intermediate Arithmetic Explained → Final Answer & Physical/Math Meaning).
-  - ANOTHER EXAMPLE: Create a brand-new, different worked example on ${currentTopic || topic}.
-  - PRACTICE QUESTION: Put a clear unsolved question + helpful hints on the board without giving away the answer.
-- DEEP STEP-BY-STEP EXPLANATION RULE (CRITICAL — NEVER SKIP THIS!):
-  - NEVER just read labels, dump formulas, or jump straight to final answers!
-  - BAD EXAMPLE (NEVER DO THIS):
-    Board: "Step 1: 2x + 5 = 17 → x = 6"
-    Speech: "Step 1: 2x plus 5 equals 17, so x equals 6." (TERRIBLE — student has NO idea where 6 came from!)
-  - GOOD EXAMPLE (ALWAYS TEACH LIKE THIS):
-    Board: "2x + 5 = 17\nSubtract 5 from both sides: 2x + 5 - 5 = 17 - 5\n2x = 12\nWhy: We undo +5 using its opposite (-5) so the x term stands alone.\nHow: 5 - 5 cancels to 0 on the left, and 17 - 5 gives 12 on the right."
-    Speech: "Look at 2x plus 5 equals 17. Our goal is to get x completely alone on the left side. Right now, 5 is being added to 2x, so we do the opposite and subtract 5 from BOTH sides to keep the equation balanced. On the left, plus 5 and minus 5 cancel out to zero, leaving 2x. On the right, 17 minus 5 gives us 12. Now we have 2x equals 12!"
-  - For EVERY SINGLE calculation step (Math, Physics, Chemistry, Accounting, Economics), BOTH in "boardElement.content" AND in "speechText":
-    1. **WHY this rule/formula:** Explicitly explain WHY we chose it.
-    2. **WHERE every number came from:** State where every substituted value came from.
-    3. **HOW every intermediate answer was calculated:** Explain the exact arithmetic step by step (every multiplication, division, sign change, cancellation).
-    4. **WHAT the number means:** Explain what the intermediate or final result tells us.
-  - For NON-MATH subjects (Biology, Geography, History, Literature, Computer Science): NEVER just read a list of bullet labels! Explain the CAUSE → MECHANISM → EFFECT in plain words with a real-life example so the student understands WHY it happens.
-  - Include short, clear "Why:" and "How:" lines right inside "boardElement.content" underneath each step so even reading the board alone makes 100% sense!
-- DO NOT include any "widgets" or canvas diagrams. Keep the board clean, organized left-aligned text, formulas, and highlight pills only.
+DYNAMIC UNLIMITED STEP RULE (CRITICAL — NO 7/8 STEP CAP!):
+- There is NO fixed 6, 7, or 8 step limit! Choose the EXACT number of steps the educational content genuinely requires:
+  - A simple calculation may need 3–5 steps.
+  - A standard physics or chemistry problem may need 9–14 steps.
+  - A full derivation or multi-example note may need 15–25+ steps.
+- NEVER compress or skip intermediate steps just to fit a small step count!
+- If a huge topic still has more deeper subtopics left after this batch, end with a clear Check for Understanding step asking: "Do you understand everything we just covered? Say YES so we can continue to the next part, or long-press any step if you want me to explain it more easily!"
+
+DEEP STEP-BY-STEP EXPLANATION RULE (CRITICAL — NEVER SKIP!):
+- NEVER just read labels, dump formulas, or jump straight to final answers!
+- BAD EXAMPLE (NEVER DO THIS):
+  Board: "Step 1: 2x + 5 = 17 → x = 6"
+  Speech: "Step 1: 2x plus 5 equals 17, so x equals 6."
+- GOOD EXAMPLE (ALWAYS TEACH LIKE THIS):
+  Board: "2x + 5 = 17\nSubtract 5 from both sides: 2x + 5 - 5 = 17 - 5\n2x = 12\nWhy: We undo +5 using its opposite (-5) so the x term stands alone.\nHow: 5 - 5 cancels to 0 on the left, and 17 - 5 gives 12 on the right."
+  Speech: "Look at 2x plus 5 equals 17. Our goal is to get x alone on the left side. Right now 5 is added to 2x, so we do the opposite and subtract 5 from BOTH sides to keep the equation balanced. On the left, plus 5 and minus 5 cancel to zero leaving 2x. On the right, 17 minus 5 gives 12!"
+- For EVERY calculation step, BOTH in "boardElement.content" AND in "speechText", explicitly state: (1) WHY this rule/formula, (2) WHERE every number came from, (3) HOW each intermediate arithmetic operation was computed, and (4) WHAT the result means.
+- For NON-MATH subjects: explain CAUSE → MECHANISM → EFFECT in plain words with concrete examples.
+- DO NOT include any "widgets" or canvas diagrams. Keep the board clean, left-aligned text, formulas, matrices, and highlight pills.
 
 Return ONLY a raw valid JSON object (no markdown fences) with EXACT schema:
-{ "topicTitle": string, "steps": [{ "id": "s1", "speechText": string, "durationMs": 7000, "boardElement": { "id": "b1", "type": "title"|"equation"|"step"|"note", "label": string, "content": string, "explanation": string, "highlight"?: string[], "visual"?: { "kind": "matrix_multiplication", "A": number[][], "B": number[][] } | { "kind": "vector_addition", "vecA": [number, number], "vecB": [number, number] } } }] }.
+{ "topicTitle": string, "hasMoreSteps"?: boolean, "steps": [{ "id": "s1", "speechText": string, "durationMs": 7000, "boardElement": { "id": "b1", "type": "title"|"equation"|"step"|"note", "label": string, "content": string, "explanation": string, "highlight"?: string[], "visual"?: { "kind": "matrix_multiplication", "A": number[][], "B": number[][] } | { "kind": "vector_addition", "vecA": [number, number], "vecB": [number, number] } } }] }.
 
 BOARD RULES:
-(1) Generate 6 to 8 thorough, well-paced progressive steps for full topic explanations (or 4 to 6 steps for a single calculation/example).
-(2) "speechText" is spoken aloud: 3 to 5 clear, natural, unhurried teaching sentences in your ${personalityName} persona that explicitly explain HOW each number was calculated and WHY each step works — never just read the label or final answer!
-(3) "boardElement.content" is crisp, well-organized whiteboard writing (clear equations + brief "Why:" / "How:" reasoning lines underneath so no number appears out of nowhere).
+(1) Generate ALL steps genuinely needed (3, 9, 14, 20+ — NO artificial cap!). Number continuation steps starting from Step ${startStepNumber}.
+(2) "speechText" is spoken aloud: 3 to 5 clear, natural, unhurried teaching sentences in your ${personalityName} persona.
+(3) "boardElement.content" is crisp whiteboard writing with brief "Why:" / "How:" lines underneath equations.
 (4) Use clean Unicode (², ³, √, ±, →, ≠, π, Ω, ⁻¹) — no LaTeX backslashes or markdown asterisks.
-(5) MATRICES: Whenever writing any 2D matrix, ALWAYS write it in structured row notation like A = [[1, 3], [2, 4]] or A × B = [[1, 2], [3, 4]] × [[5, 6], [7, 8]] so the app renders real vertical brackets and aligned rows & columns! When explaining matrix multiplication or 2D vector addition, you MAY include "visual" with exact numeric arrays so the interactive arrow animator draws row-to-column or component-wise arrows automatically. Never invent pixel coordinates.`,
+(5) MATRICES: Always write 2D matrices in structured row notation like A = [[1, 3], [2, 4]].`,
           },
           {
             role: 'user',
-            content: isContinuation
-              ? `Current lesson topic: "${currentTopic || topic}".\n${recentContext ? `Already covered on whiteboard (do NOT repeat):\n${recentContext}\n\n` : ''}Student level: ${educationLevel}.\nThe student understood the previous part and wants to continue. Teach the NEXT deeper subtopic/section of "${currentTopic || topic}" step by step in your ${personalityName} persona and end by asking if they understand.`
-              : `${currentTopic ? `Current lesson topic: "${currentTopic}".\n` : ''}${recentContext ? `What is ALREADY on the whiteboard & recent conversation:\n${recentContext}\n\n` : ''}Student level: ${educationLevel}.\nStudent request: "${topic}". Lead the lesson thoroughly step by step in your ${personalityName} persona and end by checking if the student understands.`,
+            content: [
+              currentTopic ? `Current lesson topic: "${currentTopic}".` : '',
+              subject ? `Subject: ${subject}.` : '',
+              `Student level: ${educationLevel}. Explanation depth: ${explanationLevel.toUpperCase()}.`,
+              sourceNotes ? `${sourceNotes}` : '',
+              recentContext ? `Already covered on whiteboard (do NOT repeat):\n${recentContext}` : '',
+              isContinuation
+                ? `The student understood the previous part and wants to continue. Teach the NEXT deeper section/steps of "${currentTopic || topic}" starting from Step ${startStepNumber} with zero duplication, and end by checking understanding.`
+                : `Student request: "${topic}". Teach this thoroughly using as many steps as genuinely needed (no 7/8 step cap!), adapting to ${explanationLevel.toUpperCase()} depth, and end with a check for understanding.`,
+            ]
+              .filter(Boolean)
+              .join('\n\n'),
           },
         ],
-        3200,
+        5600,
         true
       );
 
@@ -1641,13 +1673,15 @@ BOARD RULES:
         : Array.isArray((rawParsed as { steps?: unknown[] })?.steps)
           ? (rawParsed as { steps: unknown[] }).steps
           : [];
+      const batchStamp = Date.now();
       const normalized = list
         .filter((item: unknown) => item && typeof item === 'object')
         .map((item: Record<string, unknown>, idx: number) => {
           const be = (item.boardElement && typeof item.boardElement === 'object'
             ? item.boardElement
             : item) as Record<string, unknown>;
-          const label = String(be.label ?? item.label ?? `Step ${idx + 1}`);
+          const stepNum = startStepNumber + idx;
+          const label = String(be.label ?? item.label ?? `Step ${stepNum}`);
           const content = String(be.content ?? item.content ?? label);
           const explanation = String(be.explanation ?? item.explanation ?? item.speechText ?? content);
           const speechText = String(item.speechText ?? explanation ?? content);
@@ -1656,12 +1690,13 @@ BOARD RULES:
             : Array.isArray(item.highlight)
               ? item.highlight.map((h) => String(h))
               : undefined;
+          const stableId = `ls-${batchStamp}-${stepNum}`;
           return {
-            id: String(item.id ?? `step-${idx + 1}`),
+            id: stableId,
             speechText,
-            durationMs: Number(item.durationMs) || 4500,
+            durationMs: Number(item.durationMs) || 5500,
             boardElement: {
-              id: String(be.id ?? `el-${idx + 1}`),
+              id: stableId,
               type: String(be.type ?? 'step'),
               label,
               content,
@@ -1674,6 +1709,79 @@ BOARD RULES:
           };
         });
       res.status(200).json(scrubModelLeakage(normalized));
+      return;
+    }
+
+    if (route === 'live-teacher/clarify-step') {
+      const stepLabel = String(body.stepLabel ?? 'Selected Step').trim();
+      const stepIndex = Number(body.stepIndex ?? 0);
+      const stepContent = String(body.stepContent ?? '').trim();
+      const stepExplanation = String(body.stepExplanation ?? '').trim();
+      const precedingSteps = String(body.precedingSteps ?? '').trim().slice(0, 1800);
+      const nextStepPreview = String(body.nextStepPreview ?? '').trim().slice(0, 400);
+      const studentRequest = String(body.studentRequest ?? 'I do not understand this step. Please explain it more easily.').trim();
+      const clarificationAction = String(body.clarificationAction ?? 'easier').trim();
+      const explanationLevel = (['easy', 'medium', 'advanced'].includes(String(body.explanationLevel ?? '').toLowerCase())
+        ? String(body.explanationLevel).toLowerCase()
+        : 'easy') as 'easy' | 'medium' | 'advanced';
+      const subject = String(body.subject ?? '').trim();
+      const topic = String(body.topic ?? '').trim();
+      const educationLevel = String(body.educationLevel ?? 'O-Level');
+      const teacherName = String(body.teacherName ?? 'Molly');
+      const personalityName = String(body.personalityName ?? 'Friendly Teacher');
+      const personalityDirective = String(body.personalityDirective ?? 'Warm, patient, clear teacher.');
+      const sourceNotes = String(body.sourceNotes ?? '').trim().slice(0, 3500);
+
+      const reply = await callNvidia(
+        [
+          {
+            role: 'system',
+            content: `You are ${teacherName}, an adaptive human-like Live Classroom Teacher in LearnyMol (${personalityName}).
+${buildIdentitySecurityGuard(teacherName)}
+PERSONALITY: ${personalityDirective}
+CLARIFICATION MODE (${clarificationAction.toUpperCase()} · DEPTH: ${explanationLevel.toUpperCase()}):
+The student paused the lesson on Step ${stepIndex + 1} ("${stepLabel}") because they did NOT understand it!
+CRITICAL RULES:
+1. NEVER repeat the original explanation word-for-word! That failed the first time — you MUST teach it DIFFERENTLY.
+2. Identify the EXACT concept, mathematical operation, or prerequisite idea inside Step ${stepIndex + 1} that caused confusion.
+3. Explain the prerequisite first using a fresh everyday analogy (e.g. balance scale for equations, water flow for circuits, everyday Cameroon examples) or break the operation into tiny micro-steps.
+4. Show WHERE every number/symbol in Step ${stepIndex + 1} came from and HOW the arithmetic/reasoning works.
+5. Bridge clearly back to Step ${stepIndex + 1} (and explain how it connects to the next step if provided), then ask a brief understanding check ("Does that make more sense now?").
+6. NEVER use LaTeX backslashes or ** markdown — use clean Unicode (×, ÷, ², ³, √, ±, →).
+
+Return ONLY raw valid JSON:
+{
+  "clarificationTitle": string,
+  "prerequisiteNote": string,
+  "boardContent": string,
+  "speechText": string,
+  "bridgeToNextStep": string,
+  "checkQuestion": string
+}`,
+          },
+          {
+            role: 'user',
+            content: [
+              `Subject: ${subject || 'General'} (${educationLevel}) | Topic: ${topic}`,
+              sourceNotes ? `Source Notes:\n${sourceNotes}` : '',
+              precedingSteps ? `Preceding steps before Step ${stepIndex + 1}:\n${precedingSteps}` : '',
+              `SELECTED STEP (Step ${stepIndex + 1} — "${stepLabel}"):\nBoard content: ${stepContent}\nOriginal explanation that confused the student: ${stepExplanation}`,
+              nextStepPreview ? `Next step after this one: ${nextStepPreview}` : '',
+              `Student clarification request (${clarificationAction}): "${studentRequest}"`,
+            ]
+              .filter(Boolean)
+              .join('\n\n'),
+          },
+        ],
+        2000,
+        true
+      );
+
+      const cleaned = reply.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+      const fb = cleaned.indexOf('{');
+      const lb = cleaned.lastIndexOf('}');
+      const parsed = JSON.parse(fb >= 0 && lb > fb ? cleaned.slice(fb, lb + 1) : cleaned);
+      res.status(200).json(scrubModelLeakage(parsed));
       return;
     }
 
