@@ -962,8 +962,7 @@ export async function loadWidgetEcosystemSnapshot(): Promise<WidgetEcosystemSnap
 
     const state = JSON.parse(rawState);
     const profile: StudentProfile | undefined = state?.profile;
-    const isSignedOut = Boolean(profile?.isSignedOut);
-    const onboardingDone = Boolean(profile?.onboardingComplete);
+    const isSignedOut = profile?.isSignedOut === true;
 
     const subjects: SubjectItem[] = SUBJECT_CATALOG;
     const slots: TimetableSlot[] = Array.isArray(state?.timetableSlots) ? state.timetableSlots : [];
@@ -979,6 +978,16 @@ export async function loadWidgetEcosystemSnapshot(): Promise<WidgetEcosystemSnap
     const conversations: SavedConversation[] = Array.isArray(state?.conversations)
       ? state.conversations
       : [];
+
+    const hasAccountOrStudyData = Boolean(
+      profile?.onboardingComplete ||
+        (profile?.email && profile.email.trim().length > 0) ||
+        (profile?.displayName && profile.displayName.trim().length > 0 && profile.displayName !== 'Student') ||
+        (Array.isArray(profile?.selectedSubjects) && profile.selectedSubjects.length > 0) ||
+        slots.length > 0 ||
+        completedLessonIds.length > 0 ||
+        Number(profile?.xp ?? 0) > 0
+    );
 
     const studyPlan = computeStudyPlanWidgetData(
       slots,
@@ -1022,7 +1031,7 @@ export async function loadWidgetEcosystemSnapshot(): Promise<WidgetEcosystemSnap
       syncDate.getMinutes()
     ).padStart(2, '0')}`;
 
-    if (isSignedOut || !onboardingDone) {
+    if (isSignedOut || !hasAccountOrStudyData) {
       return {
         lifecycleState: 'unavailable',
         unavailableReason: isSignedOut ? 'signed_out' : 'setup_incomplete',

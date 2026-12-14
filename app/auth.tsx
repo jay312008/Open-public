@@ -64,9 +64,15 @@ export default function AuthScreen() {
         email: user.email,
         displayName: nextName,
         isSignedOut: false,
-        onboardingComplete: profile.onboardingComplete || Boolean(user.email),
+        onboardingComplete: true,
       });
-      await syncProfileToCloud({ ...profile, email: user.email, displayName: nextName });
+      await syncProfileToCloud({ ...profile, email: user.email, displayName: nextName, onboardingComplete: true, isSignedOut: false });
+    }
+    if (Platform.OS === 'android') {
+      try {
+        const { scheduleAndroidWidgetRefresh } = require('@/widgets/widget-task-handler');
+        scheduleAndroidWidgetRefresh();
+      } catch {}
     }
   };
 
@@ -486,7 +492,13 @@ export default function AuthScreen() {
               {/* Continue as Guest */}
               <AnimatedPressable
                 onPress={() => {
-                  updateProfile({ isSignedOut: false });
+                  updateProfile({ isSignedOut: false, onboardingComplete: true });
+                  if (Platform.OS === 'android') {
+                    try {
+                      const { scheduleAndroidWidgetRefresh } = require('@/widgets/widget-task-handler');
+                      scheduleAndroidWidgetRefresh();
+                    } catch {}
+                  }
                   router.replace('/(tabs)' as never);
                 }}
                 style={[styles.guestBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}

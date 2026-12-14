@@ -321,15 +321,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {})
       .finally(() => {
         setHydrated(true);
+        if (Platform.OS === 'android') {
+          try {
+            const { scheduleAndroidWidgetRefresh } = require('@/widgets/widget-task-handler');
+            scheduleAndroidWidgetRefresh();
+          } catch {}
+        }
         pullProfileFromCloud().then((remote) => {
           if (!remote) return;
-          setState((prev) => ({
-            ...prev,
-            profile: {
-              ...prev.profile,
-              ...Object.fromEntries(Object.entries(remote).filter(([, v]) => v !== undefined)),
-            },
-          }));
+          setState((prev) => {
+            const nextState: PersistedState = {
+              ...prev,
+              profile: {
+                ...prev.profile,
+                ...Object.fromEntries(Object.entries(remote).filter(([, v]) => v !== undefined)),
+                isSignedOut: false,
+                onboardingComplete: true,
+              },
+            };
+            AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(nextState)).catch(() => {});
+            if (Platform.OS === 'android') {
+              try {
+                const { scheduleAndroidWidgetRefresh } = require('@/widgets/widget-task-handler');
+                scheduleAndroidWidgetRefresh();
+              } catch {}
+            }
+            return nextState;
+          });
         });
       });
   }, []);
