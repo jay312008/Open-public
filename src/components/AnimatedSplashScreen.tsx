@@ -5,8 +5,6 @@ import * as SplashScreen from 'expo-splash-screen';
 import { BrandAssets } from '@/constants/assets';
 import { useTheme } from '@/theme/ThemeContext';
 
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-
 const LETTERS = [
   { ch: 'L', mol: false },
   { ch: 'e', mol: false },
@@ -531,25 +529,33 @@ export function AnimatedSplashScreen({ ready }: AnimatedSplashScreenProps) {
             Your AI Learning Companion
           </Animated.Text>
           <View style={styles.swoopWrap}>
-            <Svg width={176} height={16} viewBox="0 0 210 18">
-              <Defs>
-                <LinearGradient id="lmSwoopGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <Stop offset="0%" stopColor="#3E9C0C" />
-                  <Stop offset="55%" stopColor="#7AD613" />
-                  <Stop offset="100%" stopColor="#53B10E" />
-                </LinearGradient>
-              </Defs>
-              <AnimatedPath
-                d="M8,13 Q105,1 202,11"
-                fill="none"
-                stroke="url(#lmSwoopGrad)"
-                strokeWidth={5.5}
-                strokeLinecap="round"
-                strokeDasharray="220"
-                strokeDashoffset={swoopDash}
-                opacity={swoopOpacity}
-              />
-            </Svg>
+            <Animated.View
+              style={{
+                width: swoopDash.interpolate({
+                  inputRange: [0, 220],
+                  outputRange: [176, 0],
+                }),
+                opacity: swoopOpacity,
+                overflow: 'hidden',
+              }}
+            >
+              <Svg width={176} height={16} viewBox="0 0 210 18">
+                <Defs>
+                  <LinearGradient id="lmSwoopGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <Stop offset="0%" stopColor="#3E9C0C" />
+                    <Stop offset="55%" stopColor="#7AD613" />
+                    <Stop offset="100%" stopColor="#53B10E" />
+                  </LinearGradient>
+                </Defs>
+                <Path
+                  d="M8,13 Q105,1 202,11"
+                  fill="none"
+                  stroke="url(#lmSwoopGrad)"
+                  strokeWidth={5.5}
+                  strokeLinecap="round"
+                />
+              </Svg>
+            </Animated.View>
           </View>
         </View>
       </View>

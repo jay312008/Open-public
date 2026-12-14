@@ -19,7 +19,7 @@ const PROSE_WORD_RX = /^[a-zA-Z]{4,}$/;
 
 export type MathToken =
   | { kind: 'text'; value: string }
-  | { kind: 'frac'; num: string; den: string };
+  | { kind: 'frac'; num: string; den: string; prefix?: string; suffix?: string };
 
 /** Check whether a candidate `num / den` should be rendered as a stacked vertical fraction. */
 function isMathFraction(num: string, den: string, fullLine: string): boolean {
@@ -42,18 +42,19 @@ function isMathFraction(num: string, den: string, fullLine: string): boolean {
  * Extract math fractions from a single line of text.
  * Supports:
  *   - Parenthesized numerator & denominator: `(a + b) / (c + d)`
- *   - Parenthesized numerator & compact denominator: `(v - u) / t` or `(-b ± √(b² - 4ac)) / 2a`
- *   - Compact numerator & parenthesized denominator: `1 / (x + 1)`
+ *   - Radical numerators/denominators: `√3/2`, `√(b² - 4ac) / (2a)`
  *   - Compact math ratios/derivatives/numeric fractions: `dy/dx`, `Δy/Δx`, `3/4`, `2x/3`, `π/2`
+ *   - Keeps surrounding `(...)` grouped with the fraction so `)` never wraps alone!
  */
 export function tokenizeMathFractions(line: string): MathToken[] {
   if (!line || !line.includes('/')) return [{ kind: 'text', value: line }];
   if (/https?:\/\//i.test(line)) return [{ kind: 'text', value: line }];
 
   const tokens: MathToken[] = [];
-  // Match balanced-one-level parens or compact math atoms around `/`
-  const fracRx =
-    /(\([^()]+(?:\([^()]*\)[^()]*)*\)|(?:[Δd∂]?[A-Za-zπθλμΩ][\w²³⁰¹⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉]*|\d+(?:\.\d+)?[A-Za-zπθ]?))\s*\/\s*(\([^()]+(?:\([^()]*\)[^()]*)*\)|(?:[Δd∂]?[A-Za-zπθλμΩ][\w²³⁰¹⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉]*|\d+(?:\.\d+)?[A-Za-zπθ]?))/g;
+  // Match balanced-one-level parens, radicals (√3, √(x+1)), or compact math atoms around `/`
+  const atom =
+    '(?:√\\([^()]+\\)|√[A-Za-z0-9πθ]+|\\([^()]+(?:\\([^()]*\\)[^()]*)*\\)|[Δd∂]?[A-Za-zπθλμΩ][\\w²³⁰¹⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉]*|\\d+(?:\\.\\d+)?[A-Za-zπθ]?)';
+  const fracRx = new RegExp(`(${atom})\\s*\\/\\s*(${atom})`, 'g');
 
   let lastIdx = 0;
   let match: RegExpExecArray | null;
@@ -61,8 +62,8 @@ export function tokenizeMathFractions(line: string): MathToken[] {
   while ((match = fracRx.exec(line)) !== null) {
     const rawNum = match[1];
     const rawDen = match[2];
-    const start = match.index;
-    const end = fracRx.lastIndex;
+    let start = match.index;
+    let end = fracRx.lastIndex;
 
     // Skip chained slashes like 12/12/2026
     const nextChar = line[end];
@@ -70,6 +71,18 @@ export function tokenizeMathFractions(line: string): MathToken[] {
     if (nextChar === '/' || prevChar === '/') continue;
 
     if (!isMathFraction(rawNum, rawDen, line)) continue;
+
+    // If directly wrapped in `(...)` like `(√3/2)` or `(1/2)`, absorb the parens into the fraction token
+    // so the closing `)` NEVER wraps alone onto a new line!
+    let prefix = '';
+    let suffix = '';
+    if (prevChar === '(' && nextChar === ')') {
+      prefix = '(';
+      suffix = ')';
+      start -= 1;
+      end += 1;
+      fracRx.lastIndex = end;
+    }
 
     if (start > lastIdx) {
       tokens.push({ kind: 'text', value: line.slice(lastIdx, start) });
@@ -79,7 +92,7 @@ export function tokenizeMathFractions(line: string): MathToken[] {
     const cleanDen =
       rawDen.startsWith('(') && rawDen.endsWith(')') ? rawDen.slice(1, -1).trim() : rawDen.trim();
 
-    tokens.push({ kind: 'frac', num: cleanNum, den: cleanDen });
+    tokens.push({ kind: 'frac', num: cleanNum, den: cleanDen, prefix, suffix });
     lastIdx = end;
   }
 
@@ -185,25 +198,37 @@ export function MathExpressionText({
                   />
                 );
               }
+              const parenStyle = [
+                style,
+                {
+                  fontSize: Math.round(fontSize * 1.28),
+                  lineHeight: Math.round(fontSize * 1.5),
+                  fontWeight: '400' as const,
+                },
+              ];
               return (
-                <View key={`fr-${tIdx}`} style={styles.fracBox}>
-                  <SubscriptSafeText
-                    text={tok.num}
-                    style={[
-                      style,
-                      styles.fracPart,
-                      { fontSize: fracFontSize, lineHeight: Math.round(fracFontSize * 1.25) },
-                    ]}
-                  />
-                  <View style={[styles.fracBar, { backgroundColor: textColor }]} />
-                  <SubscriptSafeText
-                    text={tok.den}
-                    style={[
-                      style,
-                      styles.fracPart,
-                      { fontSize: fracFontSize, lineHeight: Math.round(fracFontSize * 1.25) },
-                    ]}
-                  />
+                <View key={`fr-${tIdx}`} style={styles.fracGroup}>
+                  {tok.prefix ? <Text style={parenStyle}>{tok.prefix}</Text> : null}
+                  <View style={styles.fracBox}>
+                    <SubscriptSafeText
+                      text={tok.num}
+                      style={[
+                        style,
+                        styles.fracPart,
+                        { fontSize: fracFontSize, lineHeight: Math.round(fracFontSize * 1.25) },
+                      ]}
+                    />
+                    <View style={[styles.fracBar, { backgroundColor: textColor }]} />
+                    <SubscriptSafeText
+                      text={tok.den}
+                      style={[
+                        style,
+                        styles.fracPart,
+                        { fontSize: fracFontSize, lineHeight: Math.round(fracFontSize * 1.25) },
+                      ]}
+                    />
+                  </View>
+                  {tok.suffix ? <Text style={parenStyle}>{tok.suffix}</Text> : null}
                 </View>
               );
             })}
@@ -221,10 +246,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     rowGap: 4,
   },
+  fracGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   fracBox: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginHorizontal: 4,
+    marginHorizontal: 3,
     paddingHorizontal: 3,
   },
   fracPart: {

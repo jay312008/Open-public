@@ -32,6 +32,7 @@ import { requireCoins } from '@/lib/coinGuard';
 import { askMollyAI, generateLiveLessonSteps } from '@/lib/aiGateway';
 import { formatMathText } from '@/lib/formatMathText';
 import { MathTextWithMatrices } from '@/components/MathMatrixBlock';
+import { SubscriptSafeText } from '@/components/MathExpressionText';
 import { getCompanionById } from '@/constants/assets';
 import { LiveBoardElement, LiveLessonStep } from '@/types/models';
 import { LessonStateManager } from '@/services/teaching/LessonStateManager';
@@ -1856,7 +1857,8 @@ export default function LiveTeacherScreen() {
                   ]}
                 >
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                    <Text
+                    <SubscriptSafeText
+                      text={`${idx + 1}. ${formatMathText(item.label)}`}
                       style={{
                         fontSize: 11,
                         fontWeight: '900',
@@ -1864,9 +1866,7 @@ export default function LiveTeacherScreen() {
                         textAlign: 'left',
                         letterSpacing: 0.3,
                       }}
-                    >
-                      {idx + 1}. {formatMathText(item.label)}
-                    </Text>
+                    />
                     {isActive && (
                       <View style={{ backgroundColor: '#EC4899', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 6 }}>
                         <Text style={{ fontSize: 9, fontWeight: '900', color: '#FFFFFF' }}>ACTIVE</Text>

@@ -410,18 +410,31 @@ export function UniversalSceneGraphWidget({ spec }: { spec: SceneGraphSpec }) {
                   <Circle cx={ax} cy={ay} r={3.6} fill={e.color || '#FF6B4A'} stroke="#FFFFFF" strokeWidth={1.2} />
                 </>
               )}
-              {showLabels && e.label && (
-                <SvgText
-                  x={isWire ? (a.x + b.x) / 2 : (sx + ex) / 2}
-                  y={isWire ? a.y - 6 : (sy + ey) / 2 - 6}
-                  fontSize={9}
-                  fontWeight="bold"
-                  textAnchor="middle"
-                  fill={color}
-                >
-                  {e.label}
-                </SvgText>
-              )}
+              {showLabels && e.label && (() => {
+                const isVertical = !isWire && Math.abs(ex - sx) < Math.abs(ey - sy);
+                const lx = isWire
+                  ? (a.x + b.x) / 2
+                  : isVertical
+                    ? (sx + ex) / 2 + 16
+                    : (sx + ex) / 2;
+                const ly = isWire
+                  ? a.y - 6
+                  : isVertical
+                    ? (sy + ey) / 2 + 3
+                    : (sy + ey) / 2 - 6;
+                return (
+                  <SvgText
+                    x={lx}
+                    y={ly}
+                    fontSize={9}
+                    fontWeight="bold"
+                    textAnchor={isVertical ? 'start' : 'middle'}
+                    fill={color}
+                  >
+                    {e.label}
+                  </SvgText>
+                );
+              })()}
             </React.Fragment>
           );
         })}
@@ -429,7 +442,37 @@ export function UniversalSceneGraphWidget({ spec }: { spec: SceneGraphSpec }) {
         {/* Nodes / Scientific Symbols */}
         {Array.from(nodePositions.values()).map(({ node, x, y }) => {
           const color = node.color || '#7C3AED';
-          const isBoxOrLabel = node.symbol === 'box' || node.symbol === 'label';
+          const sym = String(node.symbol || 'box').toLowerCase().trim();
+          const iconSymbols = new Set([
+            'battery',
+            'resistor',
+            'capacitor',
+            'lamp',
+            'switch_open',
+            'switch_closed',
+            'ammeter',
+            'voltmeter',
+            'diode',
+            'earth',
+            'sun',
+            'moon',
+            'cell',
+            'nucleus',
+            'atom',
+            'beaker',
+            'flask',
+            'magnet',
+            'prism',
+            'lens',
+            'pulley',
+            'spring',
+            'wave',
+            'person',
+            'heart',
+            'lung',
+            'leaf',
+          ]);
+          const isBoxOrLabel = !iconSymbols.has(sym);
           return (
             <React.Fragment key={node.id}>
               {renderSymbol(node.symbol, x, y, color, isDark)}
