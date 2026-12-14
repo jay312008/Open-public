@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Image, Platform, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import * as SplashScreen from 'expo-splash-screen';
 import { BrandAssets } from '@/constants/assets';
@@ -23,17 +23,19 @@ interface AnimatedSplashScreenProps {
 
 /**
  * LearnyMol Splash — V1 Sprout Bloom (Native Android, iOS & Web)
- * Faithfully implements the V1 Sprout Bloom choreography:
+ * Starts instantaneously on the exact OS Light (#FFF5F8) / Dark (#081C10) canvas
+ * with zero static logo beforehand:
  * 1. Energy leaf-seed drop + dual expanding ripple rings
  * 2. Organic emerald blob bloom + soft radial aura
  * 3. Real LearnyMol mascot pop-in + 4 twinkling star sparkles
  * 4. Open book-sprout mark + staggered letter-by-letter "LearnyMol" reveal
  * 5. "Your AI Learning Companion" italic tagline + animated curved green swoop
  * 6. Gradient progress bar + "Ready to learn!" -> smooth scale-fade exit
- * Automatically follows Light Mode (#FFF5F8 blush-light) & Dark Mode (#081C10 forest-emerald).
  */
 export function AnimatedSplashScreen({ ready }: AnimatedSplashScreenProps) {
-  const { isDark, reducedMotion } = useTheme();
+  const systemScheme = useColorScheme();
+  const { isDark: themeIsDark, mode, reducedMotion } = useTheme();
+  const isDark = mode === 'system' ? systemScheme === 'dark' : themeIsDark;
   const [visible, setVisible] = useState(true);
   const [animDone, setAnimDone] = useState(false);
 
