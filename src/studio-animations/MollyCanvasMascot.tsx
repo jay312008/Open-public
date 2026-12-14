@@ -1,15 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { WebView } from 'react-native-webview';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '@/theme/ThemeContext';
-import {
-  buildMollyCanvasHtml,
-  MASCOT_STATES,
-  MascotController,
-  MascotState,
-  mountMollyCanvas,
-} from './mollyCanvasEngine';
-import { mountLeoCanvas } from './leoCanvasEngine';
+import { LeoPoseAssets, MollyPoseAssets } from '@/constants/assets';
+import type { MascotState } from './mollyCanvasEngine';
+
+export const MASCOT_STATES: MascotState[] = ['walk', 'run', 'fly', 'happy', 'wave'];
 
 export interface MollyCanvasMascotProps {
   character?: 'molly' | 'leo';
@@ -22,9 +17,9 @@ export interface MollyCanvasMascotProps {
 }
 
 /**
- * Cross-platform Pure Canvas 2D Animated Companion Mascot (Universal Visual Studio integration).
- * - Web: native HTML5 <canvas> with 60fps requestAnimationFrame, 2nd-order spring physics, & window cursor eye tracking.
- * - Android / iOS: transparent WebView Canvas running the exact same pure Canvas 2D engine with touch eye tracking.
+ * Animated Companion Mascot powered by the actual generated 3D-illustrated pose artwork
+ * (MollyPoseAssets / LeoPoseAssets) with spring physics, squash & stretch, hover/stride motion,
+ * dynamic ground shadow, and cursor parallax tracking across Web, Android, and iOS.
  */
 export function MollyCanvasMascot({
   character = 'molly',
@@ -39,49 +34,137 @@ export function MollyCanvasMascot({
   const [internalState, setInternalState] = useState<MascotState>(initialState);
   const activeState = controlledState ?? internalState;
 
-  const canvasRef = useRef<any>(null);
-  const controllerRef = useRef<MascotController | null>(null);
-  const webViewRef = useRef<any>(null);
+  const bounce = useRef(new Animated.Value(0)).current;
+  const scaleY = useRef(new Animated.Value(1)).current;
+  const scaleX = useRef(new Animated.Value(1)).current;
+  const tilt = useRef(new Animated.Value(0)).current;
+  const ptrX = useRef(new Animated.Value(0)).current;
+  const ptrY = useRef(new Animated.Value(0)).current;
 
-  const html = useMemo(() => buildMollyCanvasHtml(initialState, size), [initialState, size]);
+  const poseSource =
+    character === 'leo'
+      ? activeState === 'run'
+        ? LeoPoseAssets.run
+        : activeState === 'fly'
+          ? LeoPoseAssets.fly
+          : activeState === 'happy'
+            ? LeoPoseAssets.happy
+            : activeState === 'wave'
+              ? LeoPoseAssets.wave
+              : LeoPoseAssets.idle
+      : activeState === 'run'
+        ? MollyPoseAssets.run
+        : activeState === 'fly'
+          ? MollyPoseAssets.fly
+          : activeState === 'happy'
+            ? MollyPoseAssets.happy
+            : activeState === 'walk'
+              ? MollyPoseAssets.walk
+              : MollyPoseAssets.wave;
 
-  // Web native <canvas> mount + global cursor eye tracking
+  // Spring pop + state-specific continuous loop
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
-    const el = canvasRef.current as HTMLCanvasElement | null;
-    if (!el) return;
-    const ctrl =
-      character === 'leo'
-        ? mountLeoCanvas(el, activeState)
-        : mountMollyCanvas(el, activeState);
-    controllerRef.current = ctrl;
+    bounce.stopAnimation();
+    scaleY.stopAnimation();
+    scaleX.stopAnimation();
+    tilt.stopAnimation();
 
-    const handleMove = (e: PointerEvent) => {
-      const rect = el.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const nx = ((e.clientX - (rect.left + rect.width / 2)) / (rect.width * 1.4));
-      const ny = ((e.clientY - (rect.top + rect.height / 2)) / (rect.height * 1.4));
-      ctrl.setPointer(nx, ny);
-    };
-    window.addEventListener('pointermove', handleMove);
-    return () => {
-      window.removeEventListener('pointermove', handleMove);
-      ctrl.destroy();
-      controllerRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [character]);
+    // Spring pop on every state transition
+    scaleY.setValue(0.84);
+    scaleX.setValue(1.16);
+    Animated.parallel([
+      Animated.spring(scaleY, { toValue: 1, friction: 4, tension: 140, useNativeDriver: true }),
+      Animated.spring(scaleX, { toValue: 1, friction: 4, tension: 140, useNativeDriver: true }),
+    ]).start();
 
-  // Sync state changes to Web canvas or Native WebView
-  useEffect(() => {
-    if (Platform.OS === 'web') {
-      controllerRef.current?.setState(activeState);
-    } else if (webViewRef.current) {
-      webViewRef.current.injectJavaScript(
-        `window.setMascotState && window.setMascotState(${JSON.stringify(activeState)}); true;`
+    let loop: Animated.CompositeAnimation;
+    if (activeState === 'run') {
+      loop = Animated.loop(
+        Animated.sequence([
+          Animated.parallel([
+            Animated.timing(bounce, { toValue: -8, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+            Animated.timing(tilt, { toValue: 6, duration: 180, useNativeDriver: true }),
+          ]),
+          Animated.parallel([
+            Animated.timing(bounce, { toValue: 0, duration: 180, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+            Animated.timing(tilt, { toValue: 2, duration: 180, useNativeDriver: true }),
+          ]),
+        ])
+      );
+    } else if (activeState === 'fly') {
+      loop = Animated.loop(
+        Animated.sequence([
+          Animated.parallel([
+            Animated.timing(bounce, { toValue: -14, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+            Animated.timing(tilt, { toValue: 5, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+          ]),
+          Animated.parallel([
+            Animated.timing(bounce, { toValue: -4, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+            Animated.timing(tilt, { toValue: -2, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+          ]),
+        ])
+      );
+    } else if (activeState === 'happy') {
+      loop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(bounce, { toValue: -12, duration: 280, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+          Animated.timing(bounce, { toValue: 0, duration: 280, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+        ])
+      );
+    } else if (activeState === 'walk') {
+      loop = Animated.loop(
+        Animated.sequence([
+          Animated.parallel([
+            Animated.timing(bounce, { toValue: -5, duration: 320, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+            Animated.timing(tilt, { toValue: -3, duration: 320, useNativeDriver: true }),
+          ]),
+          Animated.parallel([
+            Animated.timing(bounce, { toValue: 0, duration: 320, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+            Animated.timing(tilt, { toValue: 3, duration: 320, useNativeDriver: true }),
+          ]),
+        ])
+      );
+    } else {
+      // wave
+      loop = Animated.loop(
+        Animated.sequence([
+          Animated.parallel([
+            Animated.timing(bounce, { toValue: -4, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+            Animated.timing(tilt, { toValue: -2.5, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+          ]),
+          Animated.parallel([
+            Animated.timing(bounce, { toValue: 0, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+            Animated.timing(tilt, { toValue: 2.5, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+          ]),
+        ])
       );
     }
-  }, [activeState]);
+    loop.start();
+    return () => loop.stop();
+  }, [activeState, bounce, scaleX, scaleY, tilt]);
+
+  // Cursor / pointer tracking parallax on Web
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onMove = (e: PointerEvent) => {
+      const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 10;
+      const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 6;
+      ptrX.setValue(nx);
+      ptrY.setValue(ny);
+    };
+    window.addEventListener('pointermove', onMove);
+    return () => window.removeEventListener('pointermove', onMove);
+  }, [ptrX, ptrY]);
+
+  const rotateStr = tilt.interpolate({
+    inputRange: [-15, 15],
+    outputRange: ['-15deg', '15deg'],
+  });
+  const shadowScale = bounce.interpolate({
+    inputRange: [-16, 0],
+    outputRange: [0.68, 1],
+    extrapolate: 'clamp',
+  });
 
   const selectState = (next: MascotState) => {
     if (controlledState === undefined) setInternalState(next);
@@ -98,27 +181,37 @@ export function MollyCanvasMascot({
     <View style={{ alignItems: 'center' }}>
       <Pressable
         onPress={cycleNextState}
-        accessibilityLabel={`Animated ${character} mascot (${activeState}). Tap to change animation.`}
-        style={{ width: size, height: size }}
+        accessibilityLabel={`Animated ${character} mascot (${activeState}). Tap to change pose.`}
+        style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
       >
-        {Platform.OS === 'web' ? (
-          // @ts-ignore — native DOM <canvas> on react-native-web
-          <canvas
-            ref={canvasRef}
-            style={{ width: size, height: size, display: 'block', cursor: tapToCycle ? 'pointer' : 'default' }}
-          />
-        ) : (
-          <WebView
-            ref={webViewRef}
-            source={{ html }}
-            style={{ width: size, height: size, backgroundColor: 'transparent' }}
-            scrollEnabled={false}
-            bounces={false}
-            overScrollMode="never"
-            javaScriptEnabled
-            originWhitelist={['*']}
-          />
-        )}
+        {/* Dynamic ground shadow */}
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            bottom: 4,
+            width: size * 0.58,
+            height: size * 0.11,
+            borderRadius: size,
+            backgroundColor: 'rgba(15, 23, 42, 0.22)',
+            transform: [{ scaleX: shadowScale }],
+          }}
+        />
+        <Animated.View
+          style={{
+            width: size,
+            height: size,
+            transform: [
+              { translateX: ptrX },
+              { translateY: Animated.add(bounce, ptrY) },
+              { rotate: rotateStr },
+              { scaleX },
+              { scaleY },
+            ],
+          }}
+        >
+          <Image source={poseSource} resizeMode="contain" style={{ width: size, height: size }} />
+        </Animated.View>
       </Pressable>
 
       {showControls && (
