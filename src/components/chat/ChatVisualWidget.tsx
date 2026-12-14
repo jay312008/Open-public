@@ -21,6 +21,8 @@ import { AnimationKind, EDUCATIONAL_ASSETS } from '@/components/visuals/Educatio
 import { SceneEdge, SceneNode, UniversalSceneGraphWidget } from '@/components/visuals/UniversalSceneGraphWidget';
 import { SimSceneWidget } from '@/components/visuals/SimSceneWidget';
 import { SimScene } from '@/services/visuals/SceneSpec';
+import { OnDemandImagePlaceholder } from '@/components/visuals/OnDemandImagePlaceholder';
+import { EducationalCodePreview } from '@/components/visuals/EducationalCodePreview';
 
 export type ChatWidgetType =
   | 'function_plot'
@@ -37,7 +39,9 @@ export type ChatWidgetType =
   | 'logic_gates'
   | 'scene_graph'
   | 'sim_scene'
-  | 'generated_image';
+  | 'generated_image'
+  | 'image_placeholder'
+  | 'code_preview';
 
 export interface DiagramPrimitive {
   kind: 'line' | 'arrow' | 'polygon' | 'arc' | 'right_angle' | 'circle' | 'rect' | 'path' | 'text';
@@ -216,6 +220,43 @@ export function ChatVisualWidget({
     switch (widget.type) {
       case 'generated_image':
         return <GeneratedImageDiagramWidget widget={widget} />;
+      case 'image_placeholder': {
+        const wAny = widget as ChatWidgetSpec & {
+          placeholderId?: string;
+          imagePrompt?: string;
+          subject?: string;
+        };
+        return (
+          <OnDemandImagePlaceholder
+            feature="chat"
+            spec={{
+              id: wAny.placeholderId || `chat-vis-${(widget.title || 'img').slice(0, 20)}`,
+              title: widget.title || 'Educational Illustration',
+              description: widget.caption || 'Generate a labeled educational diagram for this concept.',
+              imagePrompt: wAny.imagePrompt || widget.title || 'Labeled educational diagram',
+              subject: wAny.subject || 'Science',
+            }}
+          />
+        );
+      }
+      case 'code_preview': {
+        const wAny = widget as ChatWidgetSpec & {
+          language?: 'html' | 'python';
+          code?: string;
+          expectedOutput?: string;
+        };
+        return wAny.code ? (
+          <EducationalCodePreview
+            spec={{
+              language: wAny.language === 'python' ? 'python' : 'html',
+              title: widget.title,
+              code: wAny.code,
+              expectedOutput: wAny.expectedOutput,
+              explanation: widget.caption,
+            }}
+          />
+        ) : null;
+      }
       case 'sim_scene':
         return widget.simScene ? (
           <SimSceneWidget spec={widget.simScene} onStateChange={onStateChange} />

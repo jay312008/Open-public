@@ -207,12 +207,32 @@ export async function generateAITimetableAPI(input: {
   return { data: fallback, source: 'local-prototype' };
 }
 
+export interface TopicNoteSection {
+  heading: string;
+  body: string;
+  visualPlaceholder?: {
+    id: string;
+    title: string;
+    description: string;
+    imagePrompt: string;
+    visualType?: 'illustration' | 'diagram' | 'cross_section';
+    subject?: string;
+  };
+  codePreview?: {
+    language: 'html' | 'python';
+    title?: string;
+    code: string;
+    expectedOutput?: string;
+    explanation?: string;
+  };
+}
+
 export interface GeneratedTopicNotes {
   title: string;
   introduction?: string;
   objectives?: string[];
   keyTerms?: { term: string; definition: string }[];
-  sections: { heading: string; body: string }[];
+  sections: TopicNoteSection[];
   workedExample?: string;
   commonMistakes?: string;
   examTip?: string;
@@ -224,14 +244,51 @@ export interface GeneratedTopicNotes {
 
 function sanitizeTopicNotes(raw: GeneratedTopicNotes): GeneratedTopicNotes {
   const cleanSections = (Array.isArray(raw.sections) ? raw.sections : [])
-    .map((sec) => {
+    .map((sec, idx): TopicNoteSection | null => {
       if (!sec || typeof sec !== 'object') return null;
       const heading = formatMathText(sec.heading ?? '').trim();
       const body = formatMathText(sec.body ?? '').trim();
       if (!heading && !body) return null;
-      return { heading: heading || 'Key Concept', body };
+      const vp =
+        sec.visualPlaceholder &&
+        typeof sec.visualPlaceholder === 'object' &&
+        (sec.visualPlaceholder.title || sec.visualPlaceholder.imagePrompt)
+          ? {
+              id: String(sec.visualPlaceholder.id || `vis-${idx + 1}`),
+              title: String(sec.visualPlaceholder.title || heading || 'Educational Illustration').trim(),
+              description: String(
+                sec.visualPlaceholder.description || `Visual diagram illustrating ${heading || 'this concept'}.`
+              ).trim(),
+              imagePrompt: String(
+                sec.visualPlaceholder.imagePrompt || sec.visualPlaceholder.title || heading
+              ).trim(),
+              visualType: sec.visualPlaceholder.visualType,
+              subject: sec.visualPlaceholder.subject,
+            }
+          : undefined;
+      const cp =
+        sec.codePreview &&
+        typeof sec.codePreview === 'object' &&
+        typeof sec.codePreview.code === 'string' &&
+        sec.codePreview.code.trim().length > 0
+          ? {
+              language: (sec.codePreview.language === 'python' ? 'python' : 'html') as 'html' | 'python',
+              title: sec.codePreview.title ? String(sec.codePreview.title).trim() : undefined,
+              code: sec.codePreview.code,
+              expectedOutput: sec.codePreview.expectedOutput
+                ? String(sec.codePreview.expectedOutput)
+                : undefined,
+              explanation: sec.codePreview.explanation ? String(sec.codePreview.explanation) : undefined,
+            }
+          : undefined;
+      return {
+        heading: heading || 'Key Concept',
+        body,
+        ...(vp ? { visualPlaceholder: vp } : {}),
+        ...(cp ? { codePreview: cp } : {}),
+      };
     })
-    .filter((s): s is { heading: string; body: string } => Boolean(s && s.body.length > 0));
+    .filter((s): s is TopicNoteSection => Boolean(s && s.body.length > 0));
 
   return {
     ...raw,

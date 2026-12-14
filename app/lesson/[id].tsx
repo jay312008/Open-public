@@ -8,6 +8,8 @@ import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { ChatVisualWidget } from '@/components/chat/ChatVisualWidget';
+import { OnDemandImagePlaceholder } from '@/components/visuals/OnDemandImagePlaceholder';
+import { EducationalCodePreview } from '@/components/visuals/EducationalCodePreview';
 import { LessonSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
@@ -576,6 +578,8 @@ export default function LessonViewerScreen() {
                   .map((sec) => ({
                     heading: formatMathText(String(sec?.heading ?? '')).trim(),
                     lines: splitIntoReadableUnits(String(sec?.body ?? '')),
+                    visualPlaceholder: sec?.visualPlaceholder,
+                    codePreview: sec?.codePreview,
                   }))
                   .filter((sec) => sec.lines.length > 0);
 
@@ -764,6 +768,27 @@ export default function LessonViewerScreen() {
                             />
                           );
                         })}
+
+                        {/* Independent On-Demand Generate Image Placeholder (never auto-generated!) */}
+                        {sec.visualPlaceholder && (
+                          <View style={{ marginTop: 6 }}>
+                            <OnDemandImagePlaceholder
+                              feature="notes"
+                              sourceId={lesson.id}
+                              spec={{
+                                ...sec.visualPlaceholder,
+                                subject: sec.visualPlaceholder.subject || subject.name,
+                              }}
+                            />
+                          </View>
+                        )}
+
+                        {/* Interactive [Code] [Preview] Educational Sandbox (HTML / Python) */}
+                        {sec.codePreview && (
+                          <View style={{ marginTop: 6 }}>
+                            <EducationalCodePreview spec={sec.codePreview} />
+                          </View>
+                        )}
                       </View>
                   ))}
 

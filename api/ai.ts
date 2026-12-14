@@ -852,26 +852,203 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       return;
     }
 
+    if (route === 'entitlements/status') {
+      const userId = String(body.userId ?? 'guest').trim().slice(0, 120);
+      const rawTier = String(body.planTier ?? 'free').trim().toLowerCase();
+      const planTier = (['free', 'scholar', 'pro', 'group_pass'].includes(rawTier) ? rawTier : 'free') as
+        | 'free'
+        | 'scholar'
+        | 'pro'
+        | 'group_pass';
+      const entitlementMode =
+        process.env.LEARNLY_ENTITLEMENT_MODE === 'production' ? 'production' : 'testing';
+      const limits: Record<typeof planTier, { enabled: boolean; monthly: number; daily: number }> = {
+        free: { enabled: false, monthly: 0, daily: 0 },
+        scholar: { enabled: true, monthly: 15, daily: 5 },
+        pro: { enabled: true, monthly: 50, daily: 15 },
+        group_pass: { enabled: true, monthly: 100, daily: 25 },
+      };
+      const lim = limits[planTier];
+      const now = new Date();
+      const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const dayKey = `${monthKey}-${String(now.getDate()).padStart(2, '0')}`;
+      const g = globalThis as unknown as {
+        __learnlyImgUsage?: Map<string, { monthKey: string; monthCount: number; dayKey: string; dayCount: number }>;
+      };
+      const usageMap = g.__learnlyImgUsage ?? new Map();
+      g.__learnlyImgUsage = usageMap;
+      const cur = usageMap.get(userId);
+      const usedThisMonth = cur && cur.monthKey === monthKey ? cur.monthCount : 0;
+      const usedToday = cur && cur.dayKey === dayKey ? cur.dayCount : 0;
+      const nextReset = new Date(now.getFullYear(), now.getMonth() + 1, 1).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+
+      res.status(200).json({
+        planTier,
+        entitlementMode,
+        designatedImageModel: process.env.ATLAS_CLOUD_IMAGE_MODEL || DEFAULT_ATLAS_IMAGE_MODEL,
+        estimatedCostUsdPerImage: Number(process.env.ATLAS_IMAGE_ESTIMATED_COST_USD || '0.011'),
+        imageGenerationEnabled: entitlementMode === 'testing' ? true : lim.enabled,
+        monthlyAllowance: lim.monthly,
+        usedThisMonth,
+        remainingThisMonth: Math.max(0, lim.monthly - usedThisMonth),
+        dailyLimit: lim.daily,
+        usedToday,
+        periodKey: monthKey,
+        resetLabel: nextReset,
+      });
+      return;
+    }
+
     if (route === 'generate-image') {
-      const prompt = String(body.prompt ?? '').trim().slice(0, 800);
+      const prompt = String(body.prompt ?? '').trim().slice(0, 900);
       const subject = String(body.subject ?? 'Science').trim().slice(0, 60);
       const topic = String(body.topic ?? '').trim().slice(0, 120);
-      const modelOverride = typeof body.model === 'string' ? body.model.trim() : undefined;
+      const userId = String(body.userId ?? 'guest').trim().slice(0, 120);
+      const rawTier = String(body.planTier ?? 'free').trim().toLowerCase();
+      const planTier = (['free', 'scholar', 'pro', 'group_pass'].includes(rawTier) ? rawTier : 'free') as
+        | 'free'
+        | 'scholar'
+        | 'pro'
+        | 'group_pass';
+      const feature = String(body.feature ?? 'notes').trim().slice(0, 40);
+      const sourceId = String(body.sourceId ?? '').trim().slice(0, 120);
+      const requestId = String(body.requestId ?? `${userId}-${topic}-${prompt.slice(0, 40)}`).trim().slice(0, 160);
+
       if (!prompt && !topic) {
-        res.status(400).json({ error: 'Missing prompt or topic for image generation.' });
+        res.status(400).json({ code: 'INVALID_REQUEST', error: 'Missing prompt or topic for image generation.' });
         return;
       }
+
+      // Single designated Atlas Cloud image model (no client model switching allowed)
+      const designatedModel = process.env.ATLAS_CLOUD_IMAGE_MODEL || DEFAULT_ATLAS_IMAGE_MODEL;
+      const estimatedCostUsd = Number(process.env.ATLAS_IMAGE_ESTIMATED_COST_USD || '0.011');
+
+      // Production mode is ALWAYS controlled server-side (client can only tighten via enforceProduction for tests, NEVER bypass)
+      const isProductionMode =
+        process.env.LEARNLY_ENTITLEMENT_MODE === 'production' || Boolean(body.enforceProduction);
+
+      const limits: Record<typeof planTier, { enabled: boolean; monthly: number; daily: number }> = {
+        free: { enabled: false, monthly: 0, daily: 0 },
+        scholar: { enabled: true, monthly: 15, daily: 5 },
+        pro: { enabled: true, monthly: 50, daily: 15 },
+        group_pass: { enabled: true, monthly: 100, daily: 25 },
+      };
+      const lim = limits[planTier];
+
+      const now = new Date();
+      const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const dayKey = `${monthKey}-${String(now.getDate()).padStart(2, '0')}`;
+
+      const g = globalThis as unknown as {
+        __learnlyImgUsage?: Map<string, { monthKey: string; monthCount: number; dayKey: string; dayCount: number }>;
+        __learnlyImgIdem?: Map<string, { imageUrl: string; model: string; title: string; usageRecord: Record<string, unknown> }>;
+      };
+      const usageMap = g.__learnlyImgUsage ?? new Map();
+      const idemMap = g.__learnlyImgIdem ?? new Map();
+      g.__learnlyImgUsage = usageMap;
+      g.__learnlyImgIdem = idemMap;
+
+      // 1. Idempotency / duplicate-tap protection (never double-charge or double-count)
+      if (idemMap.has(requestId)) {
+        const cached = idemMap.get(requestId)!;
+        res.status(200).json({ ...cached, deduplicated: true });
+        return;
+      }
+
+      // 2. Backend Entitlement Enforcement (Free users NEVER access image generation in production even with unused coins)
+      const existingUsage = usageMap.get(userId);
+      const usedThisMonth = existingUsage && existingUsage.monthKey === monthKey ? existingUsage.monthCount : 0;
+      const usedToday = existingUsage && existingUsage.dayKey === dayKey ? existingUsage.dayCount : 0;
+
+      if (isProductionMode) {
+        if (!lim.enabled || lim.monthly <= 0) {
+          res.status(403).json({
+            code: 'UPGRADE_REQUIRED',
+            error:
+              'AI educational image generation is available on paid subscription plans (Scholar Plus, Exam Pro, or Group Pass). General coins cannot unlock image generation on the Free plan.',
+            planTier,
+            entitlementMode: 'production',
+          });
+          return;
+        }
+        if (usedThisMonth >= lim.monthly) {
+          res.status(429).json({
+            code: 'ALLOWANCE_EXHAUSTED',
+            error: `You have used all ${lim.monthly} monthly image generations on your ${planTier} plan. Your allowance resets next month.`,
+            planTier,
+            usedThisMonth,
+            monthlyAllowance: lim.monthly,
+          });
+          return;
+        }
+        if (usedToday >= lim.daily) {
+          res.status(429).json({
+            code: 'DAILY_LIMIT_REACHED',
+            error: `Daily image generation limit (${lim.daily}/day) reached. Please try again tomorrow.`,
+            planTier,
+            usedToday,
+            dailyLimit: lim.daily,
+          });
+          return;
+        }
+      }
+
+      // 3. Generate image via the single designated Atlas Cloud model (NEVER charge if generation fails)
       const fullPrompt = prompt || `Labeled ${subject} educational diagram of ${topic}`;
-      const result = await generateAtlasEducationalImage(fullPrompt, modelOverride);
+      const result = await generateAtlasEducationalImage(fullPrompt, designatedModel);
       if (!result) {
-        res.status(502).json({ error: 'Educational image generation failed or Atlas Cloud key is missing.' });
+        res.status(502).json({
+          code: 'GENERATION_FAILED',
+          error: 'Educational image generation failed. No coins or monthly image allowance were deducted.',
+        });
         return;
       }
-      res.status(200).json({
+
+      // 4. Record usage & cost ONLY AFTER confirmed successful generation
+      const nextMonthCount = usedThisMonth + 1;
+      const nextDayCount = usedToday + 1;
+      usageMap.set(userId, {
+        monthKey,
+        monthCount: nextMonthCount,
+        dayKey,
+        dayCount: nextDayCount,
+      });
+
+      const usageRecord = {
+        userId,
+        planTier,
+        entitlementMode: isProductionMode ? 'production' : 'testing',
+        model: result.model,
+        requestId,
+        timestamp: new Date().toISOString(),
+        quantity: 1,
+        estimatedCostUsd,
+        feature,
+        sourceId,
+        coinDeduction: 0, // Tracked via separate subscription image allowance
+        status: 'succeeded',
+        usedThisMonth: nextMonthCount,
+        remainingThisMonth: Math.max(0, lim.monthly - nextMonthCount),
+      };
+
+      const payload = {
         imageUrl: result.imageUrl,
         model: result.model,
         title: topic || `${subject} Diagram`,
-      });
+        usage: usageRecord,
+        usageRecord,
+      };
+      idemMap.set(requestId, payload);
+      if (idemMap.size > 400) {
+        const firstKey = idemMap.keys().next().value;
+        if (firstKey) idemMap.delete(firstKey);
+      }
+
+      res.status(200).json(payload);
       return;
     }
 
@@ -1417,8 +1594,8 @@ Only if the student explicitly asks for a visual, choose from: "sim_scene", "sce
       if (!explicitlyWantsVisual) {
         parsed.widgets = [];
       } else {
-        // CHAT-ONLY ILLUSTRATED DIAGRAM ENGINE (Atlas Cloud GPT Image Mini)
-        // Best for Biology, Anatomy, Geography, Earth Science, Chemistry apparatus/reactions, or explicit image/illustration requests.
+        // ON-DEMAND ILLUSTRATED DIAGRAM PLACEHOLDER (Never auto-generates — student clicks Generate Image!)
+        // Best for Biology, Anatomy, Geography, Earth Science, Chemistry apparatus/reactions, or explicit illustration requests.
         const isParametricOnly = Boolean(
           asksPeriodicTable ||
             (eqMatch && asksGraph) ||
@@ -1427,29 +1604,22 @@ Only if the student explicitly asks for a visual, choose from: "sim_scene", "sce
             )
         );
         const isIllustratedSubject =
-          /\b(biology|anatomy|cell|mitochondri|chloroplast|heart|lung|kidney|brain|neuron|nephron|digestive|respiratory|reproductive|flower|leaf|photosynthesis|mitosis|meiosis|dna|osmosis|geography|volcano|river|meander|water\s+cycle|carbon\s+cycle|nitrogen\s+cycle|plate\s+tectonic|earthquake|soil\s+profile|ecosystem|food\s+web|atmosphere|chemistry|distillation|titration|electrolysis|fractional\s+distillation|blast\s+furnace|haber\s+process|apparatus|microscope|generate\s+an?\s+image|draw\s+an?\s+image|illustration|picture\s+of)\b/i.test(
+          /\b(biology|anatomy|cell|mitochondri|chloroplast|heart|lung|kidney|brain|neuron|nephron|digestive|respiratory|reproductive|flower|leaf|photosynthesis|mitosis|meiosis|dna|osmosis|geography|volcano|river|meander|water\s+cycle|carbon\s+cycle|nitrogen\s+cycle|plate\s+tectonic|earthquake|soil\s+profile|ecosystem|food\s+web|atmosphere|chemistry|distillation|titration|electrolysis|fractional\s+distillation|blast\s+furnace|haber\s+process|apparatus|microscope|projectile\s+motion|generate\s+an?\s+image|draw\s+an?\s+image|illustration|picture\s+of)\b/i.test(
             `${subject} ${question}`
           );
 
         const existingWidgets = Array.isArray(parsed.widgets) ? parsed.widgets : [];
-        if (asksVisual && !isParametricOnly && isIllustratedSubject && existingWidgets.length === 0) {
-          try {
-            const imgResult = await generateAtlasEducationalImage(
-              `Labeled ${educationLevel} ${subject} textbook diagram illustrating: ${question.slice(0, 260)}`
-            );
-            if (imgResult?.imageUrl) {
-              parsed.widgets = [
-                {
-                  type: 'generated_image',
-                  title: String(parsed.heading || `${subject} Diagram`),
-                  imageUrl: imgResult.imageUrl,
-                  caption: `Generated educational illustration for ${educationLevel} ${subject}.`,
-                },
-              ];
-            }
-          } catch {
-            // Fall through to native canvas synthesizer if image generation fails
-          }
+        if ((asksVisual || isIllustratedSubject) && !isParametricOnly && isIllustratedSubject && existingWidgets.length === 0) {
+          parsed.widgets = [
+            {
+              type: 'image_placeholder',
+              placeholderId: `chat-${Date.now().toString(36)}`,
+              title: String(parsed.heading || `${subject || 'Science'} Illustration`),
+              caption: `Optional labeled ${educationLevel} ${subject || 'Science'} visual for this concept.`,
+              imagePrompt: `Scientifically accurate labeled ${educationLevel} ${subject || 'Science'} textbook diagram illustrating: ${question.slice(0, 260)}`,
+              subject: subject || 'Science',
+            },
+          ];
         }
 
         // NATIVE CANVAS VISUAL SYNTHESIZER (sim_scene, scene_graph, parametric STEM — NO code_sim!)
@@ -2018,8 +2188,16 @@ FORMATTING & ORGANIZATION RULES (CRITICAL — ESPECIALLY FOR MATH, PHYSICS & CHE
    Step 2: [...]
    Answer: [...]
 5. Match the exact class level (${level}): thorough, crystal-clear definitions & examples for O-Level; rigorous derivations & laws for A-Level; formal proofs & applications for University.
-6. Return ONLY raw valid JSON (no markdown fences, no trailing commas) with exact schema:
-{ "title": string, "introduction": string, "objectives": string[], "keyTerms": [{ "term": string, "definition": string }], "sections": [{ "heading": string, "body": string }], "workedExample": string, "commonMistakes": string, "examTip": string, "summaryPoints": string[], "exercises": [{ "question": string, "solution": string }] }.`,
+6. INTELLIGENT VISUAL REQUIREMENT & PRACTICAL PREVIEW DETECTION (CRITICAL):
+   - For EACH section in "sections", decide thoughtfully whether that section genuinely benefits from an on-demand illustration or interactive code preview:
+   - Include optional "visualPlaceholder" ONLY when the concept truly needs an illustration or diagram (e.g., Human Heart anatomy, Blood circulation, Heart valves, Atomic structure, Plate tectonics, Projectile motion trajectory, Cell organelles).
+   - DO NOT include "visualPlaceholder" for simple text definitions (e.g., "What is HTML?", grammar rules, or abstract introductions) — leave it omitted when unnecessary!
+   - Multiple sections in the same topic MAY each have their own distinct "visualPlaceholder" (each with unique "id" like "vis-1", "vis-2", and a detailed scientifically accurate "imagePrompt" describing exact structures, arrows, and labels).
+   - For Computer Science / Web Development / Programming topics:
+     * When teaching HTML structure/tags, include optional "codePreview": { "language": "html", "title": string, "code": string, "explanation": string } with clean working HTML (no <script> tags).
+     * When teaching Python, include optional "codePreview": { "language": "python", "title": string, "code": string, "expectedOutput": string, "explanation": string } with working Python code.
+7. Return ONLY raw valid JSON (no markdown fences, no trailing commas) with exact schema:
+{ "title": string, "introduction": string, "objectives": string[], "keyTerms": [{ "term": string, "definition": string }], "sections": [{ "heading": string, "body": string, "visualPlaceholder"?: { "id": string, "title": string, "description": string, "imagePrompt": string, "visualType": "illustration" | "diagram" | "cross_section", "subject": string }, "codePreview"?: { "language": "html" | "python", "title": string, "code": string, "expectedOutput"?: string, "explanation"?: string } }], "workedExample": string, "commonMistakes": string, "examTip": string, "summaryPoints": string[], "exercises": [{ "question": string, "solution": string }] }.`,
           },
           {
             role: 'user',

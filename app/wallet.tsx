@@ -29,6 +29,10 @@ import {
   PlanTierId,
   SUBSCRIPTION_TIERS,
 } from '@/constants/pricing';
+import {
+  getNextMonthResetLabel,
+  getPlanEntitlement,
+} from '@/services/economy/EntitlementConfig';
 
 const PAYMENTS_API_BASE =
   Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin
@@ -258,6 +262,40 @@ export default function CreditWalletScreen() {
               <Text style={styles.claimBtnText}>Claim +5 Free Daily Coins</Text>
             </AnimatedPressable>
           </LinearGradient>
+
+          {/* 1b. Active Plan Entitlements & Monthly Image Allowance Summary */}
+          {(() => {
+            const ent = getPlanEntitlement(currentTier);
+            return (
+              <View
+                style={{
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                  borderRadius: 18,
+                  padding: 14,
+                  gap: 8,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                    <Ionicons name="image-outline" size={16} color={colors.coral} />
+                    <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: '900' }}>
+                      AI Educational Images ({ent.displayName})
+                    </Text>
+                  </View>
+                  <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>
+                    Resets {getNextMonthResetLabel()}
+                  </Text>
+                </View>
+                <Text style={{ color: colors.textSecondary, fontSize: 12.5, lineHeight: 18 }}>
+                  {ent.imageGenerationEnabled
+                    ? `Included allowance: ${ent.monthlyImageAllowance} illustrations / month (max ${ent.dailyImageRateLimit}/day), tracked separately from general Learnly Coins.`
+                    : 'Not included on Free Starter (general coins cannot unlock image generation in production). Upgrade to Scholar Plus, Exam Pro, or Group Pass to unlock monthly educational illustrations.'}
+                </Text>
+              </View>
+            );
+          })()}
 
           {statusBanner && (
             <View
