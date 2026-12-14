@@ -680,6 +680,18 @@ export default function HomeScreen() {
             onPress={() => router.push('/tools/teacher-studio' as never)}
           />
 
+          {/* Layered Card 10: BrainPlay Educational Games (Warm Storybook World + 3D Explorer FG) */}
+          <LayeredFeatureCard
+            title="BrainPlay"
+            badgeText="8 Playable Games · Balance Mode"
+            subtitle="Play, think and discover across Math, Science, Words, Geography & Logic"
+            accentColor="#EA580C"
+            backgroundSource={HomeCardAssets.brainplayBg}
+            foregroundSource={HomeCardAssets.brainplayFg}
+            foregroundWidthPercent="43%"
+            onPress={() => router.push('/brainplay' as never)}
+          />
+
           {/* Continue Learning Module (real next recommended lesson) */}
           {recommended && (
             <AnimatedPressable

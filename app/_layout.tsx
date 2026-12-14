@@ -147,6 +147,8 @@ function RootNavigator() {
           <Stack.Screen name="legal" />
           <Stack.Screen name="admin" />
           <Stack.Screen name="widgets-gallery" />
+          <Stack.Screen name="brainplay/index" />
+          <Stack.Screen name="brainplay/[gameId]" />
         </Stack>
       </Suspense>
       <FloatingCalculator />
