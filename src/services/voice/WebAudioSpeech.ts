@@ -459,29 +459,38 @@ async function speakWithInworld(
         }
         return;
       }
-      const data = (await res.json()) as { audioDataUrl?: string };
-      if (!data.audioDataUrl) {
+      const data = (await res.json()) as { audioUrl?: string; audioDataUrl?: string };
+      if (!data.audioDataUrl && !data.audioUrl) {
         if (token === activeSpeechToken) {
           speakTextEngine(clean, { ...opts, inworldVoiceEnabled: false, naturalStudioVoice: false });
         }
         return;
       }
-      audioPayload = { audioUrl: data.audioDataUrl, audioDataUrl: data.audioDataUrl };
+      audioPayload = {
+        audioUrl: data.audioUrl || data.audioDataUrl || '',
+        audioDataUrl: data.audioDataUrl,
+      };
       ttsCache.set(cacheKey, audioPayload);
     }
 
     if (token !== activeSpeechToken) return;
 
+    const fallbackToDevice = () => {
+      if (token === activeSpeechToken) {
+        speakTextEngine(clean, { ...opts, inworldVoiceEnabled: false, naturalStudioVoice: false });
+      }
+    };
+
     if (Platform.OS === 'web') {
       const audio = getSharedWebAudio();
       if (!audio) {
-        opts.onError?.();
+        fallbackToDevice();
         return;
       }
       audio.muted = false;
       audio.volume = 1.0;
       audio.src = audioPayload.audioDataUrl || audioPayload.audioUrl;
-      audio.playbackRate = 1.0;
+      audio.playbackRate = Math.max(0.7, Math.min(1.5, rate));
       audio.onplay = () => {
         if (token === activeSpeechToken) opts.onStart?.();
       };
@@ -489,26 +498,48 @@ async function speakWithInworld(
         if (token === activeSpeechToken) opts.onDone?.();
       };
       audio.onerror = () => {
-        if (token === activeSpeechToken) opts.onError?.();
+        fallbackToDevice();
       };
       audio.load();
-      await audio.play();
+      try {
+        await audio.play();
+      } catch {
+        fallbackToDevice();
+      }
       return;
     }
 
-    const player = createAudioPlayer({ uri: audioPayload.audioUrl });
+    const nativeUri = audioPayload.audioUrl || audioPayload.audioDataUrl || '';
+    if (!nativeUri) {
+      fallbackToDevice();
+      return;
+    }
+    const player = createAudioPlayer({ uri: nativeUri });
     activeNativePlayer = player;
     let started = false;
+    const startWatchdog = setTimeout(() => {
+      if (!started && token === activeSpeechToken) {
+        try {
+          player.pause();
+          player.remove();
+        } catch {}
+        if (activeNativePlayer === player) activeNativePlayer = null;
+        fallbackToDevice();
+      }
+    }, 5500);
     const sub = player.addListener('playbackStatusUpdate', (status) => {
       if (token !== activeSpeechToken) {
+        clearTimeout(startWatchdog);
         sub.remove();
         return;
       }
       if (status.playing && !started) {
         started = true;
+        clearTimeout(startWatchdog);
         opts.onStart?.();
       }
       if (status.didJustFinish) {
+        clearTimeout(startWatchdog);
         sub.remove();
         if (activeNativePlayer === player) {
           try {
@@ -521,7 +552,9 @@ async function speakWithInworld(
     });
     player.play();
   } catch {
-    if (token === activeSpeechToken) opts.onError?.();
+    if (token === activeSpeechToken) {
+      speakTextEngine(clean, { ...opts, inworldVoiceEnabled: false, naturalStudioVoice: false });
+    }
   }
 }
 

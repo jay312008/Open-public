@@ -334,15 +334,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
   }, []);
 
+  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const persist = useCallback((next: PersistedState) => {
-    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
-    syncProfileToCloud(next.profile).catch(() => {});
-    if (Platform.OS === 'android') {
-      try {
-        const { scheduleAndroidWidgetRefresh } = require('@/widgets/widget-task-handler');
-        scheduleAndroidWidgetRefresh();
-      } catch {}
-    }
+    if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
+    persistTimerRef.current = setTimeout(() => {
+      persistTimerRef.current = null;
+      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+      syncProfileToCloud(next.profile).catch(() => {});
+      if (Platform.OS === 'android') {
+        try {
+          const { scheduleAndroidWidgetRefresh } = require('@/widgets/widget-task-handler');
+          scheduleAndroidWidgetRefresh();
+        } catch {}
+      }
+    }, 500);
   }, []);
 
   const updateState = useCallback(

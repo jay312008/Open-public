@@ -164,7 +164,7 @@ async function synthesizeAtlasAudio(
   text: string,
   requestedVoice: string,
   language = 'en'
-): Promise<{ audioUrl: string; voiceId: string; model: string } | null> {
+): Promise<{ audioUrl: string; audioDataUrl?: string; voiceId: string; model: string } | null> {
   const atlasKey = getAtlasApiKey();
   if (!atlasKey) return null;
   const ttsModel = process.env.ATLAS_CLOUD_TTS_MODEL || DEFAULT_ATLAS_TTS_MODEL;
@@ -214,7 +214,17 @@ async function synthesizeAtlasAudio(
     }
   }
   if (!audioUrl) return null;
-  return { audioUrl, voiceId: normalizedVoice, model: ttsModel };
+  let audioDataUrl: string | undefined;
+  try {
+    const mp3Res = await fetch(audioUrl);
+    if (mp3Res.ok) {
+      const buf = Buffer.from(await mp3Res.arrayBuffer());
+      audioDataUrl = `data:audio/mpeg;base64,${buf.toString('base64')}`;
+    }
+  } catch {
+    // Non-fatal; client still has direct audioUrl
+  }
+  return { audioUrl, audioDataUrl, voiceId: normalizedVoice, model: ttsModel };
 }
 
 async function generateAtlasEducationalImage(
@@ -771,7 +781,8 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         const atlasAudio = await synthesizeAtlasAudio(text, voiceId, lang);
         if (atlasAudio) {
           res.status(200).json({
-            audioDataUrl: atlasAudio.audioUrl,
+            audioUrl: atlasAudio.audioUrl,
+            audioDataUrl: atlasAudio.audioDataUrl || atlasAudio.audioUrl,
             voiceId: atlasAudio.voiceId,
             provider: atlasAudio.model,
             activeProvider: 'atlascloud',
@@ -807,7 +818,8 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         const atlasAudio = await synthesizeAtlasAudio(text, voiceId, lang);
         if (atlasAudio) {
           res.status(200).json({
-            audioDataUrl: atlasAudio.audioUrl,
+            audioUrl: atlasAudio.audioUrl,
+            audioDataUrl: atlasAudio.audioDataUrl || atlasAudio.audioUrl,
             voiceId: atlasAudio.voiceId,
             provider: `${atlasAudio.model} (fallback)`,
             activeProvider: 'atlascloud',
