@@ -533,10 +533,15 @@ export function AnimatedSplashScreen({ ready }: AnimatedSplashScreenProps) {
           <View style={styles.swoopWrap}>
             <Animated.View
               style={{
-                width: swoopDash.interpolate({
-                  inputRange: [0, 220],
-                  outputRange: [176, 0],
-                }),
+                width: 176,
+                transform: [
+                  {
+                    scaleX: swoopDash.interpolate({
+                      inputRange: [0, 220],
+                      outputRange: [1, 0.01],
+                    }),
+                  },
+                ],
                 opacity: swoopOpacity,
                 overflow: 'hidden',
               }}
@@ -573,7 +578,15 @@ export function AnimatedSplashScreen({ ready }: AnimatedSplashScreenProps) {
         ]}
       >
         <View style={[styles.loaderTrack, { backgroundColor: trackBg }]}>
-          <Animated.View style={[styles.loaderFill, { width: loaderWidth }]} />
+          <Animated.View
+            style={[
+              styles.loaderFill,
+              {
+                width: '100%',
+                transform: [{ scaleX: loaderProgress }],
+              },
+            ]}
+          />
         </View>
         <Text style={[styles.loaderLabel, { color: statusColor }]}>Ready to learn!</Text>
       </Animated.View>
