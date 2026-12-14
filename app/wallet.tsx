@@ -7,6 +7,7 @@ import {
   NativeScrollEvent,
   NativeSyntheticEvent,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -212,8 +213,8 @@ export default function CreditWalletScreen() {
     PAYMENT_METHODS.find((m) => m.id === paymentMethod) ?? PAYMENT_METHODS[0];
 
   const getPlanArtwork = (tierId: PlanTierId) => {
-    if (tierId === 'pro') return WalletPlanAssets.pro;
-    if (tierId === 'plus') return WalletPlanAssets.plus;
+    if (tierId === 'pro' || tierId === 'group_pass') return WalletPlanAssets.pro;
+    if (tierId === 'scholar') return WalletPlanAssets.plus;
     return WalletPlanAssets.free;
   };
 
@@ -355,7 +356,7 @@ export default function CreditWalletScreen() {
                   {SUBSCRIPTION_TIERS.map((tier, idx) => {
                     const isActive = idx === activeSlide;
                     return (
-                      <AnimatedPressable
+                      <Pressable
                         key={tier.id}
                         onPress={() => scrollToPlan(idx)}
                         hitSlop={8}
@@ -378,9 +379,9 @@ export default function CreditWalletScreen() {
                   {activeTierObj.name} · {activeSlide + 1} of {SUBSCRIPTION_TIERS.length}
                   {activeSlide === 0
                     ? ' (Swipe for Scholar Plus)'
-                    : activeSlide === 1
-                      ? ' (Most Popular)'
-                      : ' (Best Value)'}
+                    : activeTierObj.badge
+                      ? ` (${activeTierObj.badge})`
+                      : ''}
                 </Text>
               </View>
 
@@ -396,12 +397,11 @@ export default function CreditWalletScreen() {
                 contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}
                 style={{ marginHorizontal: -18 }}
               >
-                {SUBSCRIPTION_TIERS.map((tier, idx) => {
+                {SUBSCRIPTION_TIERS.map((tier) => {
                   const isCurrent = currentTier === tier.id;
                   const isPro = tier.id === 'pro';
-                  const isPlus = tier.id === 'plus';
+                  const isPlus = tier.id === 'scholar';
                   const isFree = tier.id === 'free';
-                  const accentColor = isPro ? '#B7791F' : isPlus ? '#128551' : colors.mintDark;
                   const cardBorder = isPro
                     ? isDark
                       ? '#B7791F'
@@ -409,6 +409,11 @@ export default function CreditWalletScreen() {
                     : isPlus
                       ? '#128551'
                       : colors.border;
+
+                  const breakdownText =
+                    tier.bonusCredits > 0
+                      ? `${tier.baseCredits} Base + ${tier.bonusCredits} Bonus = ${tier.monthlyCredits.toLocaleString()} Coins${isPro ? ' (MAX VALUE)' : ''}`
+                      : `${tier.monthlyCredits.toLocaleString()} Coins / month`;
 
                   return (
                     <View
@@ -471,11 +476,10 @@ export default function CreditWalletScreen() {
                               },
                             ]}
                           >
-                            {tier.priceXaf.toLocaleString()} FCFA
-                            <Text style={{ fontSize: 12, fontWeight: '700' }}> / mo</Text>
+                            {tier.priceXaf}
                           </Text>
                           <Text style={{ color: colors.textMuted, fontSize: 11.5, fontWeight: '600' }}>
-                            (${tier.priceUsd.toFixed(2)} / mo)
+                            ({tier.priceUsd})
                           </Text>
                         </View>
                       </View>
@@ -489,7 +493,7 @@ export default function CreditWalletScreen() {
                         />
                       </View>
 
-                      {/* Current Plan Pill OR Highlighted Coins Value Strip */}
+                      {/* Current Plan Pill */}
                       {isCurrent ? (
                         <View
                           style={[
@@ -504,6 +508,7 @@ export default function CreditWalletScreen() {
                         </View>
                       ) : null}
 
+                      {/* Highlighted Coins Value Strip */}
                       {!isFree && (
                         <View
                           style={[
@@ -535,15 +540,14 @@ export default function CreditWalletScreen() {
                               flexShrink: 1,
                             }}
                           >
-                            {tier.coinBreakdownLabel}
-                            {isPro ? ' (MAX VALUE)' : ''}
+                            {breakdownText}
                           </Text>
                         </View>
                       )}
 
                       {/* Feature Checkmark List */}
                       <View style={styles.featuresList}>
-                        {tier.highlights.map((feat) => (
+                        {tier.perks.map((feat: string) => (
                           <View key={feat} style={styles.featureRow}>
                             <Ionicons
                               name="checkmark-circle"
@@ -633,7 +637,7 @@ export default function CreditWalletScreen() {
                               handleCheckout(
                                 `plan_${tier.id}`,
                                 `${tier.name} Monthly`,
-                                tier.monthlyCoins,
+                                tier.monthlyCredits,
                                 tier.id
                               )
                             }
@@ -653,13 +657,13 @@ export default function CreditWalletScreen() {
                               <>
                                 <Text style={styles.subscribeBtnMain}>
                                   {isCurrent
-                                    ? `Renew ${tier.name} · ${tier.priceXaf.toLocaleString()} FCFA`
-                                    : `Subscribe & Pay ${tier.priceXaf.toLocaleString()} FCFA / mo`}
+                                    ? `Renew ${tier.name} · ${tier.priceXaf}`
+                                    : `Subscribe & Pay ${tier.priceXaf}`}
                                 </Text>
                                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                                   <Ionicons name="lock-closed" size={11} color="#FDE68A" />
                                   <Text style={styles.subscribeBtnSub}>
-                                    Pay & Get +{tier.monthlyCoins.toLocaleString()} Coins
+                                    Pay & Get +{tier.monthlyCredits.toLocaleString()} Coins
                                   </Text>
                                 </View>
                               </>
@@ -701,23 +705,15 @@ export default function CreditWalletScreen() {
                   ]}
                 >
                   <View style={{ flex: 1, gap: 2 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={{ color: colors.text, fontSize: 15, fontWeight: '800' }}>
-                        {pack.name}
-                      </Text>
-                      {pack.badge && (
-                        <View style={[styles.smallBadge, { backgroundColor: colors.surfaceCoralSoft }]}>
-                          <Text style={{ color: colors.coral, fontSize: 10, fontWeight: '800' }}>
-                            {pack.badge}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text style={{ color: colors.textSecondary, fontSize: 12.5, fontWeight: '700' }}>
-                      {pack.coins} Learnly Coins · {pack.priceXaf.toLocaleString()} FCFA ($
-                      {pack.priceUsd.toFixed(2)})
+                    <Text style={{ color: colors.text, fontSize: 15, fontWeight: '800' }}>
+                      {pack.name}
                     </Text>
-                    <Text style={{ color: colors.textMuted, fontSize: 11.5 }}>{pack.note}</Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 12.5, fontWeight: '700' }}>
+                      {pack.coins} Learnly Coins · {pack.priceXaf} ({pack.priceUsd})
+                    </Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 11.5 }}>
+                      {pack.description}
+                    </Text>
                   </View>
                   <AnimatedPressable
                     onPress={() => handleCheckout(pack.id, pack.name, pack.coins)}
@@ -752,7 +748,7 @@ export default function CreditWalletScreen() {
             </View>
             {FEATURE_CREDIT_RULES.map((rule) => (
               <View
-                key={rule.feature}
+                key={rule.id}
                 style={[styles.ruleRow, { borderBottomColor: colors.border }]}
               >
                 <View style={{ flex: 1 }}>
@@ -760,7 +756,7 @@ export default function CreditWalletScreen() {
                     {rule.label}
                   </Text>
                   <Text style={{ color: colors.textSecondary, fontSize: 11.5 }}>
-                    {rule.description}
+                    {rule.avgTokens}
                   </Text>
                 </View>
                 <View
@@ -768,18 +764,20 @@ export default function CreditWalletScreen() {
                     styles.costChip,
                     {
                       backgroundColor:
-                        rule.cost === 0 ? colors.surfaceMint : colors.surfaceCoralSoft,
+                        rule.credits === 0 ? colors.surfaceMint : colors.surfaceCoralSoft,
                     },
                   ]}
                 >
                   <Text
                     style={{
-                      color: rule.cost === 0 ? colors.mintDark : colors.coral,
+                      color: rule.credits === 0 ? colors.mintDark : colors.coral,
                       fontSize: 11.5,
                       fontWeight: '800',
                     }}
                   >
-                    {rule.cost === 0 ? 'FREE' : `${rule.cost} Coin${rule.cost > 1 ? 's' : ''}`}
+                    {rule.credits === 0
+                      ? 'FREE'
+                      : `${rule.credits} Coin${rule.credits > 1 ? 's' : ''}`}
                   </Text>
                 </View>
               </View>
