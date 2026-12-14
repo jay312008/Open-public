@@ -1,3 +1,4 @@
+'use no memo';
 /**
  * Widget 2 — Exam Preparation (Countdown & Readiness)
  * ------------------------------------------------------------

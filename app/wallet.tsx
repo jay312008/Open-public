@@ -1,12 +1,27 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Linking,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
+import { WalletPlanAssets } from '@/constants/assets';
 import {
   FEATURE_CREDIT_RULES,
   ONE_TIME_COIN_PACKS,
@@ -26,24 +41,92 @@ interface PendingCheckout {
   planTier?: PlanTierId | null;
 }
 
+type PaymentMethodId = 'momo' | 'orange' | 'card' | 'paypal';
+
+const PAYMENT_METHODS: {
+  id: PaymentMethodId;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  tint: string;
+  caption: string;
+}[] = [
+  {
+    id: 'momo',
+    label: 'MTN MoMo',
+    icon: 'phone-portrait-outline',
+    tint: '#D97706',
+    caption: 'Paying via MTN Mobile Money (Fapshi)',
+  },
+  {
+    id: 'orange',
+    label: 'Orange Money',
+    icon: 'wallet-outline',
+    tint: '#EA580C',
+    caption: 'Paying via Orange Money (Fapshi)',
+  },
+  {
+    id: 'card',
+    label: 'Visa / Card',
+    icon: 'card-outline',
+    tint: '#2563EB',
+    caption: 'Paying via Debit / Credit Card',
+  },
+  {
+    id: 'paypal',
+    label: 'PayPal',
+    icon: 'logo-paypal',
+    tint: '#0284C7',
+    caption: 'Paying via PayPal Checkout',
+  },
+];
+
 export default function CreditWalletScreen() {
-  const { colors } = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
+  const { colors, isDark } = useTheme();
   const { profile, creditTransactions, claimDailyCoins, applyPurchase } = useApp();
-  const [storeTab, setStoreTab] = useState<'packs' | 'plans'>('plans');
+
+  const [storeTab, setStoreTab] = useState<'plans' | 'packs'>('plans');
+  const [activeSlide, setActiveSlide] = useState<number>(1); // Start focused on Scholar Plus or user's tier
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>('momo');
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [pendingCheckout, setPendingCheckout] = useState<PendingCheckout | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
+  const carouselRef = useRef<any>(null);
+
   const currentTier = profile.planTier ?? 'free';
   const currentTierLabel =
     SUBSCRIPTION_TIERS.find((t) => t.id === currentTier)?.name ?? 'Free Starter';
+
+  const carouselWidth = Math.min(screenWidth, 560);
+  const cardWidth = carouselWidth - 36;
+  const snapStep = cardWidth + 12;
+
+  const scrollToPlan = (index: number) => {
+    const clamped = Math.max(0, Math.min(SUBSCRIPTION_TIERS.length - 1, index));
+    setActiveSlide(clamped);
+    carouselRef.current?.scrollTo({ x: clamped * snapStep, animated: true });
+  };
+
+  const handleCarouselScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const x = e.nativeEvent.contentOffset.x;
+    const idx = Math.round(x / Math.max(1, snapStep));
+    if (idx !== activeSlide && idx >= 0 && idx < SUBSCRIPTION_TIERS.length) {
+      setActiveSlide(idx);
+    }
+  };
 
   const handleClaimDaily = () => {
     const res = claimDailyCoins();
     setStatusBanner(res.message);
   };
 
-  const handleCheckout = async (itemId: string, label: string, coins: number, planTier?: PlanTierId) => {
+  const handleCheckout = async (
+    itemId: string,
+    label: string,
+    coins: number,
+    planTier?: PlanTierId
+  ) => {
     if (busyItemId) return;
     setBusyItemId(itemId);
     setStatusBanner(null);
@@ -53,6 +136,7 @@ export default function CreditWalletScreen() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           itemId,
+          paymentMethod,
           userId: profile.id,
           email: profile.email || undefined,
           redirectUrl:
@@ -63,13 +147,18 @@ export default function CreditWalletScreen() {
       });
       const data = await res.json();
       if (!res.ok) {
-        Alert.alert('Checkout Unavailable', data?.error || 'Could not start payment. Please try again.');
+        Alert.alert(
+          'Checkout Unavailable',
+          data?.error || 'Could not start payment. Please try again.'
+        );
         return;
       }
 
       if (data.mode === 'sandbox') {
         applyPurchase(coins, `${label} (Preview Mode)`, planTier, data.transId);
-        setStatusBanner(`+${coins} Learnly Coins added (${label} — Sandbox Preview). Add Fapshi keys in Vercel to collect live MTN MoMo & Orange Money.`);
+        setStatusBanner(
+          `+${coins} Learnly Coins added (${label} — Sandbox Preview). Add Fapshi keys in Vercel to collect live MTN MoMo & Orange Money.`
+        );
         return;
       }
 
@@ -78,7 +167,10 @@ export default function CreditWalletScreen() {
         await Linking.openURL(data.link);
       }
     } catch {
-      Alert.alert('Network Error', 'Could not reach the payment server. Check your internet connection.');
+      Alert.alert(
+        'Network Error',
+        'Could not reach the payment server. Check your internet connection.'
+      );
     } finally {
       setBusyItemId(null);
     }
@@ -99,10 +191,14 @@ export default function CreditWalletScreen() {
           pendingCheckout.planTier ?? undefined,
           pendingCheckout.transId
         );
-        setStatusBanner(`Payment confirmed! +${pendingCheckout.coins} Learnly Coins added to your wallet.`);
+        setStatusBanner(
+          `Payment confirmed! +${pendingCheckout.coins} Learnly Coins added to your wallet.`
+        );
         setPendingCheckout(null);
       } else {
-        setStatusBanner(`Payment status: ${data?.status || 'PENDING'}. Complete the Mobile Money prompt on your phone, then tap Verify again.`);
+        setStatusBanner(
+          `Payment status: ${data?.status || 'PENDING'}. Complete the Mobile Money prompt on your phone, then tap Verify again.`
+        );
       }
     } catch {
       setStatusBanner('Could not check payment status right now. Please try again in a moment.');
@@ -111,34 +207,56 @@ export default function CreditWalletScreen() {
     }
   };
 
+  const activeTierObj = SUBSCRIPTION_TIERS[activeSlide] ?? SUBSCRIPTION_TIERS[0];
+  const activePaymentObj =
+    PAYMENT_METHODS.find((m) => m.id === paymentMethod) ?? PAYMENT_METHODS[0];
+
+  const getPlanArtwork = (tierId: PlanTierId) => {
+    if (tierId === 'pro') return WalletPlanAssets.pro;
+    if (tierId === 'plus') return WalletPlanAssets.plus;
+    return WalletPlanAssets.free;
+  };
+
   return (
     <AppBackground>
       <SafeAreaView style={styles.safe} edges={['top']}>
         <BrandHeader showBack title="Learnly Coins & Plans" />
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-          {/* Hero Balance Card */}
-          <View style={[styles.balanceCard, { backgroundColor: colors.mintDark }]}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          {/* 1. Emerald Hero Balance Card */}
+          <LinearGradient
+            colors={isDark ? ['#1A5C3A', '#13472C', '#1D5233'] : ['#168B56', '#10784A', '#1E8D52']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.balanceCard}
+          >
+            <View style={styles.balanceTopRow}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Ionicons name="sparkles" size={16} color="#E8F7EE" />
+                <Ionicons name="sparkles" size={16} color="#FDE68A" />
                 <Text style={styles.balanceLabel}>Learnly Coins Balance</Text>
               </View>
               <View style={styles.tierPill}>
                 <Text style={styles.tierText}>{currentTierLabel.toUpperCase()}</Text>
               </View>
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+
+            <View style={styles.balanceAmountRow}>
               <Text style={styles.balanceNum}>{profile.credits}</Text>
-              <Text style={{ color: '#E8F7EE', fontSize: 15, fontWeight: '800' }}>Coins</Text>
+              <Text style={styles.balanceUnit}>Coins</Text>
+              <View style={styles.coinIconCircle}>
+                <Ionicons name="disc" size={22} color="#F59E0B" />
+              </View>
             </View>
+
             <Text style={styles.balanceNote}>
-              Pay with MTN MoMo or Orange Money. Core notes, flashcards, timetable, novels & peer groups stay free forever.
+              Pay with MTN MoMo or Orange Money. Core notes, flashcards, timetable, novels & peer
+              groups stay free forever.
             </Text>
-            <AnimatedPressable onPress={handleClaimDaily} style={styles.topupBtn}>
-              <Ionicons name="gift-outline" size={17} color={colors.mintDark} />
-              <Text style={[styles.topupText, { color: colors.mintDark }]}>Claim +5 Free Daily Coins</Text>
+
+            <AnimatedPressable onPress={handleClaimDaily} style={styles.claimBtn}>
+              <Ionicons name="gift-outline" size={18} color="#127247" />
+              <Text style={styles.claimBtnText}>Claim +5 Free Daily Coins</Text>
             </AnimatedPressable>
-          </View>
+          </LinearGradient>
 
           {statusBanner && (
             <View
@@ -157,44 +275,55 @@ export default function CreditWalletScreen() {
           {pendingCheckout && (
             <View
               style={[
-                styles.card,
-                { backgroundColor: colors.surfaceCoralSoft, borderColor: colors.coral },
+                styles.pendingCard,
+                { backgroundColor: colors.surface, borderColor: colors.coral },
               ]}
             >
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                Confirm Mobile Money Payment
-              </Text>
-              <Text style={{ color: colors.textSecondary, fontSize: 12.5 }}>
-                Finished approving {pendingCheckout.label} on MTN MoMo or Orange Money? Tap below to credit +{pendingCheckout.coins} Coins.
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Ionicons name="time-outline" size={18} color={colors.coral} />
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                  Confirm Mobile Money Payment
+                </Text>
+              </View>
+              <Text style={{ color: colors.textSecondary, fontSize: 12.5, lineHeight: 18 }}>
+                Finished approving {pendingCheckout.label} on your phone? Tap below to credit +
+                {pendingCheckout.coins} Coins.
               </Text>
               <AnimatedPressable
                 onPress={handleVerifyPending}
-                style={[styles.payBtn, { backgroundColor: colors.coral }]}
+                disabled={busyItemId === 'verify'}
+                style={[styles.primaryCta, { backgroundColor: colors.coral }]}
               >
                 {busyItemId === 'verify' ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <ActivityIndicator color="#FFFFFF" size="small" />
                 ) : (
-                  <Text style={styles.payBtnText}>Verify & Claim +{pendingCheckout.coins} Coins</Text>
+                  <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
                 )}
+                <Text style={styles.primaryCtaText}>Verify Payment & Credit Coins</Text>
               </AnimatedPressable>
             </View>
           )}
 
-          {/* Store Mode Toggle: Monthly Plans vs One-Time Coin Packs */}
-          <View style={[styles.segmentWrap, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          {/* 2. Segmented Store Switcher */}
+          <View
+            style={[
+              styles.segmentWrap,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <AnimatedPressable
               onPress={() => setStoreTab('plans')}
               style={[
                 styles.segmentBtn,
-                storeTab === 'plans' && { backgroundColor: colors.mintDark },
+                storeTab === 'plans' && { backgroundColor: '#128551' },
               ]}
             >
               <Text
-                style={{
-                  color: storeTab === 'plans' ? '#FFFFFF' : colors.textSecondary,
-                  fontWeight: '800',
-                  fontSize: 13,
-                }}
+                style={[
+                  styles.segmentText,
+                  { color: storeTab === 'plans' ? '#FFFFFF' : colors.textSecondary },
+                ]}
+                numberOfLines={1}
               >
                 Monthly Plans (Best Value)
               </Text>
@@ -203,246 +332,495 @@ export default function CreditWalletScreen() {
               onPress={() => setStoreTab('packs')}
               style={[
                 styles.segmentBtn,
-                storeTab === 'packs' && { backgroundColor: colors.coral },
+                storeTab === 'packs' && { backgroundColor: '#128551' },
               ]}
             >
               <Text
-                style={{
-                  color: storeTab === 'packs' ? '#FFFFFF' : colors.textSecondary,
-                  fontWeight: '800',
-                  fontSize: 13,
-                }}
+                style={[
+                  styles.segmentText,
+                  { color: storeTab === 'packs' ? '#FFFFFF' : colors.textSecondary },
+                ]}
+                numberOfLines={1}
               >
                 One-Time Coin Packs
               </Text>
             </AnimatedPressable>
           </View>
 
-          {/* MONTHLY PLANS */}
-          {storeTab === 'plans' && (
-            <View style={{ gap: 12 }}>
-              {SUBSCRIPTION_TIERS.map((tier) => {
-                const isCurrent = currentTier === tier.id;
-                const isBusy = busyItemId === tier.id;
-                return (
-                  <View
-                    key={tier.id}
-                    style={[
-                      styles.planCard,
-                      {
-                        borderWidth: tier.highlight ? 1.8 : 1,
-                        borderColor: tier.highlight ? colors.coral : colors.border,
-                        backgroundColor: tier.highlight ? colors.surfaceCoralSoft : colors.surface,
-                      },
-                    ]}
-                  >
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <View style={{ flex: 1 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <Text style={{ fontSize: 16, fontWeight: '900', color: colors.text }}>{tier.name}</Text>
-                          {tier.badge && (
-                            <View style={{ backgroundColor: colors.coral, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
-                              <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>{tier.badge}</Text>
-                            </View>
-                          )}
-                        </View>
-                        <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>{tier.tagline}</Text>
-                      </View>
-                      <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={{ fontSize: 15, fontWeight: '900', color: colors.coral }}>{tier.priceXaf}</Text>
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted }}>{tier.priceUsd}</Text>
-                      </View>
-                    </View>
-
-                    {tier.bonusCredits > 0 && (
-                      <View
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          backgroundColor: colors.surfaceMint,
-                          borderRadius: 12,
-                          paddingHorizontal: 10,
-                          paddingVertical: 7,
-                        }}
-                      >
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Ionicons name="sparkles" size={14} color={colors.mintDark} />
-                          <Text style={{ color: colors.mintDark, fontSize: 12, fontWeight: '900' }}>
-                            {tier.baseCredits} Base + {tier.bonusCredits} Bonus = {tier.monthlyCredits} Coins
-                          </Text>
-                        </View>
-                        {tier.savingsLabel && (
-                          <Text style={{ color: colors.coral, fontSize: 10, fontWeight: '900' }}>{tier.savingsLabel}</Text>
-                        )}
-                      </View>
-                    )}
-
-                    <View style={{ gap: 6, marginTop: 4 }}>
-                      {tier.perks.map((perk) => (
-                        <View key={perk} style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-                          <Ionicons name="checkmark-circle" size={15} color={colors.mintDark} />
-                          <Text style={{ fontSize: 12.5, color: colors.text, flex: 1, lineHeight: 17 }}>{perk}</Text>
-                        </View>
-                      ))}
-                    </View>
-
-                    {tier.amountXaf > 0 && (
+          {storeTab === 'plans' ? (
+            <View style={{ gap: 10 }}>
+              {/* 3. Interactive Pagination Dots + Caption */}
+              <View style={styles.dotsWrap}>
+                <View style={styles.dotsRow}>
+                  {SUBSCRIPTION_TIERS.map((tier, idx) => {
+                    const isActive = idx === activeSlide;
+                    return (
                       <AnimatedPressable
-                        onPress={() => handleCheckout(tier.id, tier.name, tier.monthlyCredits, tier.id)}
-                        disabled={Boolean(busyItemId)}
+                        key={tier.id}
+                        onPress={() => scrollToPlan(idx)}
+                        hitSlop={8}
                         style={[
-                          styles.payBtn,
+                          styles.dot,
                           {
-                            backgroundColor: isCurrent ? colors.surfaceMuted : tier.highlight ? colors.coral : colors.mintDark,
-                            marginTop: 6,
+                            width: isActive ? 22 : 8,
+                            backgroundColor: isActive
+                              ? tier.id === 'pro'
+                                ? '#C58B16'
+                                : '#128551'
+                              : colors.border,
                           },
                         ]}
-                      >
-                        {isBusy ? (
-                          <ActivityIndicator size="small" color="#FFFFFF" />
-                        ) : (
-                          <>
-                            <Ionicons name="phone-portrait-outline" size={15} color={isCurrent ? colors.text : '#FFFFFF'} />
-                            <Text style={[styles.payBtnText, isCurrent && { color: colors.text }]}>
-                              {isCurrent ? 'Renew Plan with MoMo / OM' : `Activate ${tier.name} · ${tier.priceXaf}`}
-                            </Text>
-                          </>
-                        )}
-                      </AnimatedPressable>
-                    )}
-                  </View>
-                );
-              })}
-            </View>
-          )}
-
-          {/* ONE-TIME EMERGENCY COIN REFILLS (No bonus, decoy contrast to Monthly Plans) */}
-          {storeTab === 'packs' && (
-            <View style={{ gap: 12 }}>
-              <AnimatedPressable
-                onPress={() => setStoreTab('plans')}
-                style={[
-                  styles.banner,
-                  { backgroundColor: colors.surfaceCoralSoft, borderColor: colors.coral },
-                ]}
-              >
-                <Ionicons name="trending-up" size={18} color={colors.coral} />
-                <Text style={{ flex: 1, color: colors.text, fontSize: 12.5, lineHeight: 17, fontWeight: '700' }}>
-                  Smart Tip: Quick Refill gives 115 Coins for 1,500 FCFA — Scholar Plus gives 300 Coins + Studio Voice + Rollover for just 500 FCFA more. Tap to switch!
+                      />
+                    );
+                  })}
+                </View>
+                <Text style={[styles.dotsCaption, { color: colors.textSecondary }]}>
+                  {activeTierObj.name} · {activeSlide + 1} of {SUBSCRIPTION_TIERS.length}
+                  {activeSlide === 0
+                    ? ' (Swipe for Scholar Plus)'
+                    : activeSlide === 1
+                      ? ' (Most Popular)'
+                      : ' (Best Value)'}
                 </Text>
-              </AnimatedPressable>
-              {ONE_TIME_COIN_PACKS.map((pack) => {
-                const isBusy = busyItemId === pack.id;
-                return (
-                  <View
-                    key={pack.id}
-                    style={[
-                      styles.planCard,
-                      {
-                        borderWidth: 1,
-                        borderColor: colors.border,
-                        backgroundColor: colors.surface,
-                      },
-                    ]}
-                  >
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 16, fontWeight: '900', color: colors.text }}>{pack.name}</Text>
-                        <Text style={{ color: colors.textSecondary, fontSize: 13.5, fontWeight: '800', marginTop: 2 }}>
-                          +{pack.coins} Learnly Coins
-                        </Text>
-                      </View>
-                      <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={{ fontSize: 16, fontWeight: '900', color: colors.text }}>{pack.priceXaf}</Text>
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted }}>{pack.priceUsd}</Text>
-                      </View>
-                    </View>
-                    <Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 17 }}>
-                      {pack.description}
-                    </Text>
-                    <AnimatedPressable
-                      onPress={() => handleCheckout(pack.id, `${pack.name} (+${pack.coins} Coins)`, pack.coins)}
-                      disabled={Boolean(busyItemId)}
+              </View>
+
+              {/* 4. Swipeable Plan Carousel */}
+              <ScrollView
+                ref={carouselRef}
+                horizontal
+                pagingEnabled={false}
+                snapToInterval={snapStep}
+                decelerationRate="fast"
+                showsHorizontalScrollIndicator={false}
+                onMomentumScrollEnd={handleCarouselScroll}
+                contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}
+                style={{ marginHorizontal: -18 }}
+              >
+                {SUBSCRIPTION_TIERS.map((tier, idx) => {
+                  const isCurrent = currentTier === tier.id;
+                  const isPro = tier.id === 'pro';
+                  const isPlus = tier.id === 'plus';
+                  const isFree = tier.id === 'free';
+                  const accentColor = isPro ? '#B7791F' : isPlus ? '#128551' : colors.mintDark;
+                  const cardBorder = isPro
+                    ? isDark
+                      ? '#B7791F'
+                      : '#E5C675'
+                    : isPlus
+                      ? '#128551'
+                      : colors.border;
+
+                  return (
+                    <View
+                      key={tier.id}
                       style={[
-                        styles.payBtn,
-                        { backgroundColor: colors.surfaceMuted, marginTop: 4 },
+                        styles.carouselCard,
+                        {
+                          width: cardWidth,
+                          backgroundColor: colors.surface,
+                          borderColor: cardBorder,
+                          borderWidth: isPlus || isPro ? 1.8 : 1.2,
+                        },
                       ]}
                     >
-                      {isBusy ? (
-                        <ActivityIndicator size="small" color={colors.text} />
-                      ) : (
-                        <>
-                          <Ionicons name="wallet-outline" size={15} color={colors.text} />
-                          <Text style={[styles.payBtnText, { color: colors.text }]}>
-                            Emergency Refill · {pack.priceXaf}
+                      {/* Card Header: Name + Badge + Price */}
+                      <View style={styles.planCardHeader}>
+                        <View style={{ flex: 1, gap: 3 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <Text style={[styles.planName, { color: colors.text }]}>
+                              {tier.name}
+                            </Text>
+                            {tier.badge && (
+                              <View
+                                style={[
+                                  styles.planBadge,
+                                  {
+                                    backgroundColor: isPro
+                                      ? '#B7791F'
+                                      : isPlus
+                                        ? colors.coral
+                                        : colors.mintDark,
+                                  },
+                                ]}
+                              >
+                                <Ionicons
+                                  name={isPro ? 'trophy' : 'flame'}
+                                  size={10}
+                                  color="#FFFFFF"
+                                />
+                                <Text style={styles.planBadgeText}>{tier.badge}</Text>
+                              </View>
+                            )}
+                          </View>
+                          <Text style={[styles.planTagline, { color: colors.textSecondary }]}>
+                            {tier.tagline}
                           </Text>
-                        </>
+                        </View>
+                        <View style={{ alignItems: 'flex-end' }}>
+                          <Text
+                            style={[
+                              styles.planPrice,
+                              {
+                                color: isFree
+                                  ? colors.coral
+                                  : isPro
+                                    ? isDark
+                                      ? '#FBBF24'
+                                      : '#B7791F'
+                                    : '#128551',
+                              },
+                            ]}
+                          >
+                            {tier.priceXaf.toLocaleString()} FCFA
+                            <Text style={{ fontSize: 12, fontWeight: '700' }}> / mo</Text>
+                          </Text>
+                          <Text style={{ color: colors.textMuted, fontSize: 11.5, fontWeight: '600' }}>
+                            (${tier.priceUsd.toFixed(2)} / mo)
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* 3D Plan Artwork */}
+                      <View style={styles.artworkWrap}>
+                        <Image
+                          source={getPlanArtwork(tier.id)}
+                          style={styles.artworkImg}
+                          resizeMode="contain"
+                        />
+                      </View>
+
+                      {/* Current Plan Pill OR Highlighted Coins Value Strip */}
+                      {isCurrent ? (
+                        <View
+                          style={[
+                            styles.currentPill,
+                            { backgroundColor: colors.surfaceMint },
+                          ]}
+                        >
+                          <Ionicons name="checkmark" size={14} color={colors.mintDark} />
+                          <Text style={[styles.currentPillText, { color: colors.mintDark }]}>
+                            YOUR CURRENT PLAN
+                          </Text>
+                        </View>
+                      ) : null}
+
+                      {!isFree && (
+                        <View
+                          style={[
+                            styles.coinBanner,
+                            {
+                              backgroundColor: isPro
+                                ? isDark
+                                  ? 'rgba(217, 119, 6, 0.18)'
+                                  : '#FEF3C7'
+                                : colors.surfaceMint,
+                              borderColor: isPro
+                                ? isDark
+                                  ? '#B7791F'
+                                  : '#F5D061'
+                                : colors.mintDark,
+                            },
+                          ]}
+                        >
+                          <Ionicons
+                            name="sparkles"
+                            size={14}
+                            color={isPro ? (isDark ? '#FBBF24' : '#B7791F') : colors.mintDark}
+                          />
+                          <Text
+                            style={{
+                              color: isPro ? (isDark ? '#FDE68A' : '#92400E') : colors.mintDark,
+                              fontSize: 12,
+                              fontWeight: '800',
+                              flexShrink: 1,
+                            }}
+                          >
+                            {tier.coinBreakdownLabel}
+                            {isPro ? ' (MAX VALUE)' : ''}
+                          </Text>
+                        </View>
                       )}
-                    </AnimatedPressable>
+
+                      {/* Feature Checkmark List */}
+                      <View style={styles.featuresList}>
+                        {tier.highlights.map((feat) => (
+                          <View key={feat} style={styles.featureRow}>
+                            <Ionicons
+                              name="checkmark-circle"
+                              size={16}
+                              color={isPro ? '#C58B16' : '#128551'}
+                            />
+                            <Text style={[styles.featureText, { color: colors.text }]}>
+                              {feat}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+
+                      {/* Embedded Secure Payment Gateway + CTA */}
+                      {isFree ? (
+                        <View style={{ gap: 8, marginTop: 4 }}>
+                          <AnimatedPressable
+                            onPress={() => scrollToPlan(1)}
+                            style={[styles.primaryCta, { backgroundColor: '#128551' }]}
+                          >
+                            <Text style={styles.primaryCtaText}>Swipe to See Premium Plans</Text>
+                            <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+                          </AnimatedPressable>
+                          <Text style={[styles.securityFoot, { color: colors.textMuted }]}>
+                            No credit card required · Free forever
+                          </Text>
+                        </View>
+                      ) : (
+                        <View
+                          style={[
+                            styles.gatewayBox,
+                            {
+                              backgroundColor: isDark ? colors.surfaceMuted : '#F8FAFC',
+                              borderColor: colors.border,
+                            },
+                          ]}
+                        >
+                          <View style={styles.gatewayHeader}>
+                            <Ionicons name="lock-closed" size={13} color={colors.textSecondary} />
+                            <Text style={[styles.gatewayTitle, { color: colors.text }]}>
+                              Secure Payment Gateway
+                            </Text>
+                          </View>
+
+                          <View style={styles.methodsGrid}>
+                            {PAYMENT_METHODS.map((pm) => {
+                              const selected = paymentMethod === pm.id;
+                              return (
+                                <AnimatedPressable
+                                  key={pm.id}
+                                  onPress={() => setPaymentMethod(pm.id)}
+                                  style={[
+                                    styles.methodPill,
+                                    {
+                                      backgroundColor: selected
+                                        ? isDark
+                                          ? 'rgba(18, 133, 81, 0.22)'
+                                          : '#EBF8F1'
+                                        : colors.surface,
+                                      borderColor: selected ? '#128551' : colors.border,
+                                      borderWidth: selected ? 1.6 : 1,
+                                    },
+                                  ]}
+                                >
+                                  <Ionicons name={pm.icon} size={13} color={pm.tint} />
+                                  <Text
+                                    style={{
+                                      color: colors.text,
+                                      fontSize: 11,
+                                      fontWeight: selected ? '800' : '600',
+                                    }}
+                                    numberOfLines={1}
+                                  >
+                                    {pm.label}
+                                  </Text>
+                                </AnimatedPressable>
+                              );
+                            })}
+                          </View>
+
+                          <Text style={[styles.payingCaption, { color: colors.textSecondary }]}>
+                            {activePaymentObj.caption}
+                          </Text>
+
+                          <AnimatedPressable
+                            onPress={() =>
+                              handleCheckout(
+                                `plan_${tier.id}`,
+                                `${tier.name} Monthly`,
+                                tier.monthlyCoins,
+                                tier.id
+                              )
+                            }
+                            disabled={Boolean(busyItemId)}
+                            style={[
+                              styles.subscribeBtn,
+                              {
+                                backgroundColor: isPro ? '#127A4B' : '#128551',
+                                borderColor: isPro ? '#D99B26' : '#128551',
+                                borderWidth: isPro ? 1.5 : 0,
+                              },
+                            ]}
+                          >
+                            {busyItemId === `plan_${tier.id}` ? (
+                              <ActivityIndicator color="#FFFFFF" size="small" />
+                            ) : (
+                              <>
+                                <Text style={styles.subscribeBtnMain}>
+                                  {isCurrent
+                                    ? `Renew ${tier.name} · ${tier.priceXaf.toLocaleString()} FCFA`
+                                    : `Subscribe & Pay ${tier.priceXaf.toLocaleString()} FCFA / mo`}
+                                </Text>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                  <Ionicons name="lock-closed" size={11} color="#FDE68A" />
+                                  <Text style={styles.subscribeBtnSub}>
+                                    Pay & Get +{tier.monthlyCoins.toLocaleString()} Coins
+                                  </Text>
+                                </View>
+                              </>
+                            )}
+                          </AnimatedPressable>
+
+                          <Text style={[styles.securityFoot, { color: colors.textMuted }]}>
+                            Secure payment · Cancel anytime via App Settings
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          ) : (
+            /* One-Time Coin Refill Packs */
+            <View style={{ gap: 10 }}>
+              <View
+                style={[
+                  styles.infoNote,
+                  { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                ]}
+              >
+                <Ionicons name="bulb-outline" size={16} color={colors.coral} />
+                <Text style={{ flex: 1, color: colors.textSecondary, fontSize: 12, lineHeight: 17 }}>
+                  Need extra coins before exams? One-time refills never expire — or switch to Monthly
+                  Plans for up to 3x more coins per FCFA.
+                </Text>
+              </View>
+
+              {ONE_TIME_COIN_PACKS.map((pack) => (
+                <View
+                  key={pack.id}
+                  style={[
+                    styles.packCard,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={{ color: colors.text, fontSize: 15, fontWeight: '800' }}>
+                        {pack.name}
+                      </Text>
+                      {pack.badge && (
+                        <View style={[styles.smallBadge, { backgroundColor: colors.surfaceCoralSoft }]}>
+                          <Text style={{ color: colors.coral, fontSize: 10, fontWeight: '800' }}>
+                            {pack.badge}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={{ color: colors.textSecondary, fontSize: 12.5, fontWeight: '700' }}>
+                      {pack.coins} Learnly Coins · {pack.priceXaf.toLocaleString()} FCFA ($
+                      {pack.priceUsd.toFixed(2)})
+                    </Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 11.5 }}>{pack.note}</Text>
                   </View>
-                );
-              })}
+                  <AnimatedPressable
+                    onPress={() => handleCheckout(pack.id, pack.name, pack.coins)}
+                    disabled={Boolean(busyItemId)}
+                    style={[styles.packBuyBtn, { backgroundColor: '#128551' }]}
+                  >
+                    {busyItemId === pack.id ? (
+                      <ActivityIndicator color="#FFFFFF" size="small" />
+                    ) : (
+                      <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>
+                        Buy
+                      </Text>
+                    )}
+                  </AnimatedPressable>
+                </View>
+              ))}
             </View>
           )}
 
-          {/* Coin Cost Schedule */}
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Coin Cost per Feature</Text>
-            <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-              Transparent pricing — you only spend Coins when AI generates new answers, vision OCR, or studio voice.
-            </Text>
-            {FEATURE_CREDIT_RULES.map((row) => (
-              <View key={row.id} style={styles.ruleRow}>
+          {/* 5. Coin Usage Guide */}
+          <View
+            style={[
+              styles.sectionCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name="shield-checkmark-outline" size={18} color={colors.mintDark} />
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                Transparent Coin Costs
+              </Text>
+            </View>
+            {FEATURE_CREDIT_RULES.map((rule) => (
+              <View
+                key={rule.feature}
+                style={[styles.ruleRow, { borderBottomColor: colors.border }]}
+              >
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.ruleLabel, { color: colors.text }]}>{row.label}</Text>
-                  <Text style={{ fontSize: 11, color: colors.textMuted }}>{row.avgTokens}</Text>
+                  <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>
+                    {rule.label}
+                  </Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 11.5 }}>
+                    {rule.description}
+                  </Text>
                 </View>
                 <View
                   style={[
-                    styles.costBadge,
-                    { backgroundColor: row.credits === 0 ? colors.surfaceMint : 'rgba(240, 120, 103, 0.16)' },
+                    styles.costChip,
+                    {
+                      backgroundColor:
+                        rule.cost === 0 ? colors.surfaceMint : colors.surfaceCoralSoft,
+                    },
                   ]}
                 >
                   <Text
                     style={{
-                      color: row.credits === 0 ? colors.mintDark : colors.coral,
-                      fontWeight: '800',
+                      color: rule.cost === 0 ? colors.mintDark : colors.coral,
                       fontSize: 11.5,
+                      fontWeight: '800',
                     }}
                   >
-                    {row.credits === 0 ? 'FREE' : `${row.credits} ${row.credits === 1 ? 'Coin' : 'Coins'}`}
+                    {rule.cost === 0 ? 'FREE' : `${rule.cost} Coin${rule.cost > 1 ? 's' : ''}`}
                   </Text>
                 </View>
               </View>
             ))}
           </View>
 
-          {/* Transaction Ledger */}
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Coin Activity</Text>
-            {creditTransactions.length === 0 ? (
-              <Text style={{ color: colors.textSecondary, fontSize: 13 }}>No Coin activity yet.</Text>
-            ) : (
-              creditTransactions.map((tx) => (
-                <View key={tx.id} style={[styles.txRow, { borderTopColor: colors.borderSubtle }]}>
+          {/* 6. Recent Wallet History */}
+          {creditTransactions.length > 0 && (
+            <View
+              style={[
+                styles.sectionCard,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Activity</Text>
+              {creditTransactions.slice(0, 8).map((tx) => (
+                <View
+                  key={tx.id}
+                  style={[styles.ruleRow, { borderBottomColor: colors.border }]}
+                >
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.txReason, { color: colors.text }]}>{tx.reason}</Text>
-                    <Text style={{ color: colors.textMuted, fontSize: 11.5 }}>{tx.createdAt}</Text>
+                    <Text style={{ color: colors.text, fontSize: 12.5, fontWeight: '700' }}>
+                      {tx.reason}
+                    </Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 11 }}>
+                      {new Date(tx.createdAt).toLocaleDateString()}
+                    </Text>
                   </View>
                   <Text
                     style={{
                       color: tx.delta >= 0 ? colors.mintDark : colors.coral,
-                      fontWeight: '900',
-                      fontSize: 14,
+                      fontSize: 13,
+                      fontWeight: '800',
                     }}
                   >
                     {tx.delta >= 0 ? `+${tx.delta}` : tx.delta}
                   </Text>
                 </View>
-              ))
-            )}
-          </View>
+              ))}
+            </View>
+          )}
         </ScrollView>
       </SafeAreaView>
     </AppBackground>
@@ -451,26 +829,207 @@ export default function CreditWalletScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { paddingHorizontal: 18, paddingBottom: 44, gap: 14 },
-  balanceCard: { borderRadius: 24, padding: 20, gap: 8 },
-  balanceLabel: { color: '#E8F7EE', fontSize: 13, fontWeight: '700' },
-  tierPill: { backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  tierText: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '900' },
-  balanceNum: { color: '#FFFFFF', fontSize: 42, fontWeight: '900', letterSpacing: -1 },
-  balanceNote: { color: '#E8F7EE', fontSize: 12.5, lineHeight: 18 },
-  topupBtn: {
-    marginTop: 6,
-    backgroundColor: '#FFFFFF',
+  scroll: {
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 48,
+    gap: 14,
+    maxWidth: 560,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  balanceCard: {
+    borderRadius: 24,
+    padding: 18,
+    gap: 10,
+    shadowColor: '#0A4D2E',
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  balanceTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  balanceLabel: { color: '#E8F7EE', fontSize: 13.5, fontWeight: '700' },
+  tierPill: {
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: 999,
-    paddingVertical: 11,
-    paddingHorizontal: 16,
+  },
+  tierText: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '800', letterSpacing: 0.5 },
+  balanceAmountRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  balanceNum: { color: '#FFFFFF', fontSize: 38, fontWeight: '900', letterSpacing: -1 },
+  balanceUnit: { color: '#E8F7EE', fontSize: 16, fontWeight: '800', marginTop: 8 },
+  coinIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(254, 243, 199, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 2,
+  },
+  balanceNote: { color: 'rgba(255,255,255,0.9)', fontSize: 12.5, lineHeight: 18 },
+  claimBtn: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 2,
+  },
+  claimBtnText: { color: '#127247', fontSize: 14, fontWeight: '800' },
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 12,
+  },
+  pendingCard: {
+    borderRadius: 18,
+    borderWidth: 1.5,
+    padding: 14,
+    gap: 10,
+  },
+  segmentWrap: {
+    flexDirection: 'row',
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 4,
+    gap: 4,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentText: { fontSize: 12.5, fontWeight: '800' },
+  dotsWrap: { alignItems: 'center', gap: 5 },
+  dotsRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { height: 8, borderRadius: 4 },
+  dotsCaption: { fontSize: 12, fontWeight: '700' },
+  carouselCard: {
+    borderRadius: 22,
+    padding: 16,
+    gap: 12,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
+  },
+  planCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  planName: { fontSize: 18, fontWeight: '900', letterSpacing: -0.3 },
+  planBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  planBadgeText: { color: '#FFFFFF', fontSize: 9.5, fontWeight: '900', letterSpacing: 0.4 },
+  planTagline: { fontSize: 12.5, lineHeight: 17 },
+  planPrice: { fontSize: 16, fontWeight: '900' },
+  artworkWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 116,
+    marginVertical: 2,
+  },
+  artworkImg: { width: 116, height: 116 },
+  currentPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  currentPillText: { fontSize: 10.5, fontWeight: '900', letterSpacing: 0.4 },
+  coinBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
   },
-  topupText: { fontWeight: '800', fontSize: 13.5 },
-  banner: {
+  featuresList: { gap: 8 },
+  featureRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  featureText: { flex: 1, fontSize: 13, fontWeight: '600', lineHeight: 18 },
+  gatewayBox: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 12,
+    gap: 9,
+    marginTop: 2,
+  },
+  gatewayHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  gatewayTitle: { fontSize: 12, fontWeight: '800' },
+  methodsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    justifyContent: 'center',
+  },
+  methodPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 9,
+  },
+  payingCaption: { fontSize: 11.5, fontWeight: '600', textAlign: 'center' },
+  subscribeBtn: {
+    borderRadius: 13,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  subscribeBtnMain: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
+  subscribeBtnSub: { color: '#FDE68A', fontSize: 11.5, fontWeight: '800' },
+  primaryCta: {
+    borderRadius: 13,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  primaryCtaText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  securityFoot: { fontSize: 11, fontWeight: '600', textAlign: 'center' },
+  infoNote: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -478,44 +1037,35 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
   },
-  segmentWrap: {
+  packCard: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
     borderRadius: 16,
     borderWidth: 1,
-    padding: 4,
-    gap: 4,
   },
-  segmentBtn: {
-    flex: 1,
+  smallBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 },
+  packBuyBtn: {
+    paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  planCard: {
-    borderRadius: 20,
+  sectionCard: {
+    borderRadius: 18,
+    borderWidth: 1,
     padding: 16,
     gap: 8,
   },
-  payBtn: {
-    borderRadius: 999,
-    paddingVertical: 11,
-    paddingHorizontal: 14,
+  sectionTitle: { fontSize: 15, fontWeight: '800' },
+  ruleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
+    gap: 10,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  payBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 13,
-  },
-  card: { borderRadius: 20, borderWidth: 1, padding: 16, gap: 10 },
-  sectionTitle: { fontSize: 15.5, fontWeight: '900' },
-  ruleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 4 },
-  ruleLabel: { fontSize: 13, fontWeight: '700' },
-  costBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  txRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10, borderTopWidth: 1 },
-  txReason: { fontSize: 13, fontWeight: '700' },
+  costChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
 });

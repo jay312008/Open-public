@@ -1,3 +1,4 @@
+'use no memo';
 /**
  * Native Android Home-Screen Widget Task Handler
  * ------------------------------------------------------------

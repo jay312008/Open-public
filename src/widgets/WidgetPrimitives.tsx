@@ -1,3 +1,4 @@
+'use no memo';
 /**
  * Reusable Native Android Widget Components & Crisp Vector Primitives
  * ------------------------------------------------------------

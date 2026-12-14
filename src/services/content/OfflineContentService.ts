@@ -99,6 +99,11 @@ export function isCorruptedOrOffTopicNote(note: GeneratedTopicNotes | null | und
     return true;
   }
 
+  // Catch raw JSON keys leaked into section body from truncated AI responses
+  if (/objectives\s*:\s*\[|keyTerms\s*:\s*\[|summaryPoints\s*:\s*\[|workedExample\s*:/i.test(combinedText)) {
+    return true;
+  }
+
   return false;
 }
 

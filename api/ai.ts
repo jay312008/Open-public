@@ -1606,21 +1606,92 @@ FORMATTING & ORGANIZATION RULES (CRITICAL — ESPECIALLY FOR MATH, PHYSICS & CHE
         }
         res.status(200).json(parsed);
       } catch {
+        // Recover cleanly from slightly truncated JSON without EVER leaking raw "objectives: [" / "keyTerms: [" syntax
+        const decodeStr = (s: string) =>
+          s
+            .replace(/\\n/g, '\n')
+            .replace(/\\"/g, '"')
+            .replace(/\\t/g, '  ')
+            .replace(/\\\\/g, '\\')
+            .trim();
+
+        const pickStringField = (key: string): string => {
+          const m = cleaned.match(new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`, 's'));
+          return m ? decodeStr(m[1]) : '';
+        };
+
+        const pickStringArray = (key: string): string[] => {
+          const m = cleaned.match(new RegExp(`"${key}"\\s*:\\s*\\[([\\s\\S]*?)(?:\\]|$)`, 'i'));
+          if (!m) return [];
+          const out: string[] = [];
+          const itemRe = /"((?:[^"\\]|\\.)*)"/g;
+          let im: RegExpExecArray | null;
+          while ((im = itemRe.exec(m[1])) !== null) {
+            const val = decodeStr(im[1]);
+            if (val.length > 3) out.push(val);
+          }
+          return out;
+        };
+
+        const recoveredKeyTerms: { term: string; definition: string }[] = [];
+        const ktRe = /"term"\s*:\s*"((?:[^"\\]|\\.)*)"[\s\S]*?"definition"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+        let ktm: RegExpExecArray | null;
+        while ((ktm = ktRe.exec(cleaned)) !== null) {
+          const term = decodeStr(ktm[1]);
+          const definition = decodeStr(ktm[2]);
+          if (term && definition) recoveredKeyTerms.push({ term, definition });
+        }
+
+        const recoveredSections: { heading: string; body: string }[] = [];
+        const secRe = /"heading"\s*:\s*"((?:[^"\\]|\\.)*)"[\s\S]*?"body"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+        let sm: RegExpExecArray | null;
+        while ((sm = secRe.exec(cleaned)) !== null) {
+          const heading = decodeStr(sm[1]);
+          const body = decodeStr(sm[2]);
+          if (heading && body) recoveredSections.push({ heading, body });
+        }
+
+        const intro =
+          pickStringField('introduction') ||
+          `Structured ${level} study notes on ${topic} (${subject}).`;
+        const recoveredObjectives = pickStringArray('objectives');
+        const recoveredSummary = pickStringArray('summaryPoints');
+        const recoveredWorked = pickStringField('workedExample');
+        const recoveredMistakes = pickStringField('commonMistakes');
+        const recoveredTip =
+          pickStringField('examTip') ||
+          'Always show every step clearly and include units where applicable.';
+
+        // Never dump raw JSON keys into section body if sections were truncated
+        const safeSections =
+          recoveredSections.length > 0
+            ? recoveredSections
+            : [
+                {
+                  heading: `Core Concepts of ${topic}`,
+                  body: intro,
+                },
+              ];
+
         res.status(200).json({
-          title: `${topic} — ${level} ${subject} Notes`,
-          introduction: `Structured ${level} study notes on ${topic} (${subject}). Tap Regenerate if you'd like an expanded version.`,
-          objectives: [`Understand the core principles of ${topic}`, `Apply key methods and formulas accurately in ${level} exams`],
-          keyTerms: [],
-          sections: [
-            {
-              heading: `Core Concepts of ${topic}`,
-              body: cleaned.replace(/[{}"]/g, '').replace(/\*\*/g, '').slice(0, 2400),
-            },
-          ],
-          workedExample: '',
-          commonMistakes: '',
-          examTip: `Always show every step clearly and include units where applicable.`,
-          summaryPoints: [`Review definitions, formulas, and worked examples for ${topic}.`],
+          title: pickStringField('title') || `${topic} — ${level} ${subject} Notes`,
+          introduction: intro,
+          objectives:
+            recoveredObjectives.length > 0
+              ? recoveredObjectives
+              : [
+                  `Understand the core principles of ${topic}`,
+                  `Apply key methods and formulas accurately in ${level} exams`,
+                ],
+          keyTerms: recoveredKeyTerms,
+          sections: safeSections,
+          workedExample: recoveredWorked,
+          commonMistakes: recoveredMistakes,
+          examTip: recoveredTip,
+          summaryPoints:
+            recoveredSummary.length > 0
+              ? recoveredSummary
+              : [`Review definitions, formulas, and worked examples for ${topic}.`],
           exercises: [],
         });
       }

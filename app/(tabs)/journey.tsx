@@ -345,29 +345,44 @@ export default function JourneyScreen() {
                       ]}
                     >
                       {journeyPlan.todayTasks.map((task) => (
-                        <AnimatedPressable
-                          key={task.id}
-                          onPress={() => toggleDailyTask(task.id)}
-                          style={styles.taskRow}
-                        >
-                          <Ionicons
-                            name={task.completed ? 'checkmark-circle' : 'ellipse-outline'}
-                            size={22}
-                            color={task.completed ? colors.mint : colors.textMuted}
-                          />
-                          <Text
-                            style={[
-                              styles.taskTitle,
-                              {
-                                color: task.completed ? colors.textMuted : colors.text,
-                                textDecorationLine: task.completed ? 'line-through' : 'none',
-                              },
-                            ]}
+                        <View key={task.id} style={styles.taskRow}>
+                          <AnimatedPressable
+                            onPress={() => toggleDailyTask(task.id)}
+                            hitSlop={8}
+                            accessibilityLabel={`Mark "${task.title}" as ${task.completed ? 'incomplete' : 'complete'}`}
                           >
-                            {task.title}
-                          </Text>
-                          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-                        </AnimatedPressable>
+                            <Ionicons
+                              name={task.completed ? 'checkmark-circle' : 'ellipse-outline'}
+                              size={22}
+                              color={task.completed ? colors.mint : colors.textMuted}
+                            />
+                          </AnimatedPressable>
+                          <AnimatedPressable
+                            onPress={() => {
+                              if (task.lessonId) {
+                                router.push(`/lesson/${task.lessonId}` as never);
+                              } else if (/quiz/i.test(task.title)) {
+                                router.push('/tools/quiz-generator' as never);
+                              } else {
+                                toggleDailyTask(task.id);
+                              }
+                            }}
+                            style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                          >
+                            <Text
+                              style={[
+                                styles.taskTitle,
+                                {
+                                  color: task.completed ? colors.textMuted : colors.text,
+                                  textDecorationLine: task.completed ? 'line-through' : 'none',
+                                },
+                              ]}
+                            >
+                              {task.title}
+                            </Text>
+                            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+                          </AnimatedPressable>
+                        </View>
                       ))}
                     </View>
 

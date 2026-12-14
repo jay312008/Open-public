@@ -147,3 +147,9 @@ export const LeoPoseAssets = {
   wave: require('../../assets/images/leo/leo_wave.webp') as ImageSourcePropType,
 };
 
+export const WalletPlanAssets = {
+  free: require('../../assets/images/wallet/plan_free.webp') as ImageSourcePropType,
+  plus: require('../../assets/images/wallet/plan_plus.webp') as ImageSourcePropType,
+  pro: require('../../assets/images/wallet/plan_pro.webp') as ImageSourcePropType,
+};
+

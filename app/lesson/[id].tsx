@@ -45,7 +45,16 @@ type LessonTab = 'notes' | 'flashcards' | 'exercise';
 export default function LessonViewerScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors, isDark } = useTheme();
-  const { profile, subjects, completedLessonIds, completeJourneyLesson, logStudyActivity, consumeCredits } = useApp();
+  const {
+    hydrated,
+    profile,
+    subjects,
+    journeyPlan,
+    completedLessonIds,
+    completeJourneyLesson,
+    logStudyActivity,
+    consumeCredits,
+  } = useApp();
   const companion = getCompanionById(profile.companionId);
   const router = useRouter();
 
@@ -68,11 +77,42 @@ export default function LessonViewerScreen() {
   const [essayGrade, setEssayGrade] = useState<EssayGradeResult | null>(null);
   const [lessonDiagram, setLessonDiagram] = useState<EducationalDiagramAsset | null>(null);
 
-  const match = subjects
-    .flatMap((s) =>
+  const decodedId = useMemo(() => {
+    const raw = Array.isArray(id) ? id[0] : id;
+    if (!raw) return '';
+    try {
+      return decodeURIComponent(raw).trim();
+    } catch {
+      return String(raw).trim();
+    }
+  }, [id]);
+
+  const match = useMemo(() => {
+    const all = subjects.flatMap((s) =>
       s.topics.flatMap((t) => t.lessons.map((l) => ({ subject: s, topic: t, lesson: l })))
-    )
-    .find((item) => item.lesson.id === id);
+    );
+    if (!decodedId) return undefined;
+    // 1. Exact lesson.id match
+    const exact = all.find((item) => item.lesson.id === decodedId);
+    if (exact) return exact;
+    // 2. Fallback: topic.id match (e.g. if a link passed a topic ID)
+    const byTopic = all.find((item) => item.topic.id === decodedId);
+    if (byTopic) return byTopic;
+    // 3. Fallback: resolve via journeyPlan lesson title if ID format migrated
+    const jNode = journeyPlan?.levels
+      .flatMap((lvl) => lvl.lessons.map((l) => ({ lvl, l })))
+      .find((x) => x.l.lessonId === decodedId || x.l.id === decodedId);
+    if (jNode) {
+      const targetTitle = jNode.l.title.toLowerCase().trim();
+      const byTitle = all.find(
+        (item) =>
+          item.lesson.title.toLowerCase().trim() === targetTitle ||
+          item.topic.title.toLowerCase().trim() === jNode.lvl.topicTitle.toLowerCase().trim()
+      );
+      if (byTitle) return byTitle;
+    }
+    return undefined;
+  }, [subjects, decodedId, journeyPlan]);
 
   // Fetch free educational diagram / PubChem chemical structure in background (cached locally + Supabase)
   useEffect(() => {
@@ -227,6 +267,19 @@ export default function LessonViewerScreen() {
       unsub();
     };
   }, [match, logStudyActivity]);
+
+  if (!hydrated) {
+    return (
+      <AppBackground>
+        <SafeAreaView style={styles.safe} edges={['top']}>
+          <BrandHeader showBack title="Lesson" />
+          <View style={{ flex: 1, padding: 16 }}>
+            <LessonSkeleton />
+          </View>
+        </SafeAreaView>
+      </AppBackground>
+    );
+  }
 
   if (!match) {
     return (
