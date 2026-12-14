@@ -683,8 +683,8 @@ export default function HomeScreen() {
           {/* Layered Card 10: BrainPlay Educational Games (Warm Storybook World + 3D Explorer FG) */}
           <LayeredFeatureCard
             title="BrainPlay"
-            badgeText="8 Playable Games · Balance Mode"
-            subtitle="Play, think and discover across Math, Science, Words, Geography & Logic"
+            badgeText="10 Playable Games · Balance Mode"
+            subtitle="Play, challenge your mind and learn across Words, Math, Science & Logic"
             accentColor="#EA580C"
             backgroundSource={HomeCardAssets.brainplayBg}
             foregroundSource={HomeCardAssets.brainplayFg}

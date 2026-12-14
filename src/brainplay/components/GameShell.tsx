@@ -64,6 +64,7 @@ export function GameShell({ game, GameComponent }: GameShellProps) {
   const [balance, setBalance] = useState<BalanceModeState | null>(null);
   const [balanceNotice, setBalanceNotice] = useState<string | null>(null);
   const [showExpiredModal, setShowExpiredModal] = useState(false);
+  const [showInstructions, setShowInstructions] = useState(false);
   const [sessionResult, setSessionResult] = useState<GameSessionResult | null>(null);
   const [isNewBest, setIsNewBest] = useState(false);
   const [gameKey, setGameKey] = useState(1);
@@ -304,13 +305,22 @@ export function GameShell({ game, GameComponent }: GameShellProps) {
             </AnimatedPressable>
 
             {phase === 'playing' && (
-              <AnimatedPressable
-                onPress={() => setIsPaused(true)}
-                style={[styles.iconBtn, { backgroundColor: colors.surfaceMuted }]}
-                accessibilityLabel="Pause game"
-              >
-                <Ionicons name="pause" size={17} color={colors.text} />
-              </AnimatedPressable>
+              <>
+                <AnimatedPressable
+                  onPress={() => setShowInstructions(true)}
+                  style={[styles.iconBtn, { backgroundColor: colors.surfaceMuted }]}
+                  accessibilityLabel="Game instructions"
+                >
+                  <Ionicons name="help-circle-outline" size={18} color={colors.text} />
+                </AnimatedPressable>
+                <AnimatedPressable
+                  onPress={() => setIsPaused(true)}
+                  style={[styles.iconBtn, { backgroundColor: colors.surfaceMuted }]}
+                  accessibilityLabel="Pause game"
+                >
+                  <Ionicons name="pause" size={17} color={colors.text} />
+                </AnimatedPressable>
+              </>
             )}
           </View>
         </View>
@@ -578,6 +588,32 @@ export function GameShell({ game, GameComponent }: GameShellProps) {
           </View>
         </Modal>
 
+        {/* IN-GAME INSTRUCTIONS MODAL */}
+        <Modal visible={showInstructions} transparent animationType="fade">
+          <View style={styles.modalBackdrop}>
+            <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Ionicons name="help-circle-outline" size={38} color={game.accentColor} />
+              <Text style={[styles.modalTitle, { color: colors.text }]}>How to Play {game.name}</Text>
+              <View style={{ width: '100%', gap: 8, marginVertical: 4 }}>
+                {game.instructions.map((line, i) => (
+                  <View key={i} style={styles.instrRow}>
+                    <View style={[styles.instrNum, { backgroundColor: `${game.accentColor}22` }]}>
+                      <Text style={[styles.instrNumText, { color: game.accentColor }]}>{i + 1}</Text>
+                    </View>
+                    <Text style={[styles.instrText, { color: colors.textSecondary }]}>{line}</Text>
+                  </View>
+                ))}
+              </View>
+              <AnimatedPressable
+                onPress={() => setShowInstructions(false)}
+                style={[styles.primaryBtn, { backgroundColor: game.accentColor, width: '100%', marginTop: 6 }]}
+              >
+                <Text style={styles.primaryBtnText}>Back to Game</Text>
+              </AnimatedPressable>
+            </View>
+          </View>
+        </Modal>
+
         {/* BALANCE MODE EXPIRED MODAL */}
         <Modal visible={showExpiredModal} transparent animationType="fade">
           <View style={styles.modalBackdrop}>
@@ -587,7 +623,10 @@ export function GameShell({ game, GameComponent }: GameShellProps) {
                 Time for a Study Boost!
               </Text>
               <Text style={[styles.modalSub, { color: colors.textSecondary }]}>
-                Your Balance Mode play allowance for today has reached 0:00. We saved your game progress so you can pick up right where you left off after completing a lesson (+5 min per lesson)!
+                Your Balance Mode play allowance for today has reached 0:00. Your progress in {game.name} ({DIFF_META[difficulty].label}, Score {score}) is safely saved!
+              </Text>
+              <Text style={[styles.modalSub, { color: colors.textMuted, fontSize: 12 }]}>
+                Daily allowance resets at midnight, or earn +5 bonus minutes right away for each lesson you complete.
               </Text>
               <View style={{ width: '100%', gap: 9, marginTop: 8 }}>
                 <AnimatedPressable

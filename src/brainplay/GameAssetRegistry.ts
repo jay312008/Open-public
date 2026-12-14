@@ -10,6 +10,8 @@ export const BrainPlayArtwork = {
   worldExplorer: require('../../assets/images/brainplay/world_explorer.jpg') as ImageSourcePropType,
   equationMaster: require('../../assets/images/brainplay/equation_master.jpg') as ImageSourcePropType,
   geometryChallenge: require('../../assets/images/brainplay/geometry_challenge.jpg') as ImageSourcePropType,
+  matchMaster: require('../../assets/images/brainplay/match_master.jpg') as ImageSourcePropType,
+  mysterySolver: require('../../assets/images/brainplay/mystery_solver.jpg') as ImageSourcePropType,
 };
 
 export const GAME_ARTWORK_MAP: Record<BrainPlayGameId, ImageSourcePropType> = {
@@ -21,6 +23,8 @@ export const GAME_ARTWORK_MAP: Record<BrainPlayGameId, ImageSourcePropType> = {
   'world-explorer': BrainPlayArtwork.worldExplorer,
   'equation-master': BrainPlayArtwork.equationMaster,
   'geometry-challenge': BrainPlayArtwork.geometryChallenge,
+  'match-master': BrainPlayArtwork.matchMaster,
+  'mystery-solver': BrainPlayArtwork.mysterySolver,
   // Stage 3 & 4 upcoming games map to themed art until their individual artwork & modules release
   'math-detective': BrainPlayArtwork.numberQuest,
   'grammar-fix': BrainPlayArtwork.wordBuilder,
@@ -34,5 +38,4 @@ export const GAME_ARTWORK_MAP: Record<BrainPlayGameId, ImageSourcePropType> = {
   'history-timeline': BrainPlayArtwork.worldExplorer,
   'economy-simulator': BrainPlayArtwork.equationMaster,
   'art-studio': BrainPlayArtwork.geometryChallenge,
-  'mystery-solver': BrainPlayArtwork.brainRush,
 };
