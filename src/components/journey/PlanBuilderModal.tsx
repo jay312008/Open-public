@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ExamType, JourneyPlan, KnowledgeLevel, LearningPace } from '@/types/models';
+import { ExamType, JourneyPlan, KnowledgeLevel, LearningPace, SubjectItem } from '@/types/models';
 import { CreatePlanInput, useApp } from '@/store/AppContext';
 import { useTheme } from '@/theme/ThemeContext';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
@@ -25,6 +25,15 @@ const EXAM_TYPES: ExamType[] = [
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const PACES: LearningPace[] = ['Relaxed', 'Balanced', 'Intensive'];
 const LEVELS: KnowledgeLevel[] = ['Beginner', 'Intermediate', 'Advanced'];
+type LevelFilter = 'O-Level' | 'A-Level' | 'University' | 'All';
+const LEVEL_TABS: LevelFilter[] = ['O-Level', 'A-Level', 'University', 'All'];
+
+function normalizeSubjectLevel(level: string): 'O-Level' | 'A-Level' | 'University' {
+  const low = level.toLowerCase();
+  if (low.includes('a-level')) return 'A-Level';
+  if (low.includes('univ')) return 'University';
+  return 'O-Level';
+}
 
 export function PlanBuilderModal({
   visible,
@@ -32,15 +41,28 @@ export function PlanBuilderModal({
   onClose,
   onCreated,
 }: PlanBuilderModalProps) {
-  const { colors } = useTheme();
-  const { subjects, generateJourneyPlan } = useApp();
+  const { colors, isDark } = useTheme();
+  const { subjects, profile, generateJourneyPlan } = useApp();
+
+  const defaultLevelTab: LevelFilter = useMemo(() => {
+    const raw = (profile.educationLevel || '').toLowerCase();
+    if (raw.includes('a-level')) return 'A-Level';
+    if (raw.includes('univ')) return 'University';
+    if (raw.includes('o-level')) return 'O-Level';
+    return 'All';
+  }, [profile.educationLevel]);
 
   const [goalName, setGoalName] = useState(existingPlan?.goalName ?? 'Final Exam Prep');
   const [examType, setExamType] = useState<ExamType>(existingPlan?.examType ?? 'Class Exam');
   const [examDate, setExamDate] = useState(existingPlan?.examDate ?? '2026-12-20');
   const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>(
-    existingPlan?.selectedSubjectIds ?? ['math', 'chem']
+    existingPlan?.selectedSubjectIds ??
+      (profile.selectedSubjectIds && profile.selectedSubjectIds.length > 0
+        ? profile.selectedSubjectIds.slice(0, 4)
+        : ['math', 'chem'])
   );
+  const [subjectSearch, setSubjectSearch] = useState('');
+  const [levelFilter, setLevelFilter] = useState<LevelFilter>(defaultLevelTab);
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>(
     existingPlan?.selectedTopicIds ?? []
   );
@@ -55,6 +77,13 @@ export function PlanBuilderModal({
   );
   const [difficultAreas, setDifficultAreas] = useState(existingPlan?.difficultAreas ?? '');
   const [pace, setPace] = useState<LearningPace>(existingPlan?.pace ?? 'Balanced');
+
+  const handleSelectExamType = (type: ExamType) => {
+    setExamType(type);
+    if (type === 'GCE O-Level') setLevelFilter('O-Level');
+    else if (type === 'GCE A-Level') setLevelFilter('A-Level');
+    else if (type === 'University Exam') setLevelFilter('University');
+  };
 
   const toggleSubject = (id: string) => {
     setSelectedSubjectIds((prev) =>
@@ -71,6 +100,43 @@ export function PlanBuilderModal({
   const toggleDay = (d: string) => {
     setAvailableDays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
   };
+
+  const levelCounts = useMemo(() => {
+    const counts: Record<LevelFilter, number> = {
+      'O-Level': 0,
+      'A-Level': 0,
+      University: 0,
+      All: subjects.length,
+    };
+    subjects.forEach((s) => {
+      counts[normalizeSubjectLevel(s.level)] += 1;
+    });
+    return counts;
+  }, [subjects]);
+
+  const groupedSubjects = useMemo(() => {
+    const q = subjectSearch.trim().toLowerCase();
+    const filtered = subjects
+      .filter((s) => {
+        if (levelFilter !== 'All' && normalizeSubjectLevel(s.level) !== levelFilter) {
+          return false;
+        }
+        if (!q) return true;
+        return (
+          s.name.toLowerCase().includes(q) ||
+          s.id.toLowerCase().includes(q) ||
+          (s.code?.toLowerCase().includes(q) ?? false)
+        );
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const groups: { level: 'O-Level' | 'A-Level' | 'University'; items: SubjectItem[] }[] = [];
+    (['O-Level', 'A-Level', 'University'] as const).forEach((lvl) => {
+      const items = filtered.filter((s) => normalizeSubjectLevel(s.level) === lvl);
+      if (items.length > 0) groups.push({ level: lvl, items });
+    });
+    return groups;
+  }, [subjects, levelFilter, subjectSearch]);
 
   const candidateTopics = subjects
     .filter((s) => selectedSubjectIds.includes(s.id))
@@ -106,7 +172,7 @@ export function PlanBuilderModal({
           </AnimatedPressable>
         </View>
 
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <Text style={[styles.label, { color: colors.text }]}>Examination or Learning Goal</Text>
           <TextInput
             value={goalName}
@@ -123,7 +189,7 @@ export function PlanBuilderModal({
               return (
                 <AnimatedPressable
                   key={type}
-                  onPress={() => setExamType(type)}
+                  onPress={() => handleSelectExamType(type)}
                   style={[
                     styles.chip,
                     {
@@ -149,29 +215,168 @@ export function PlanBuilderModal({
             style={[styles.input, { backgroundColor: colors.surface, color: colors.text, borderColor: colors.border }]}
           />
 
-          <Text style={[styles.label, { color: colors.text }]}>Select Subjects</Text>
-          <View style={styles.chipWrap}>
-            {subjects.map((sub) => {
-              const active = selectedSubjectIds.includes(sub.id);
+          {/* Organized Subject Picker: Header + Count + Search + Level Tabs + Grouped List */}
+          <View style={styles.subjectHeaderRow}>
+            <Text style={[styles.label, { color: colors.text, marginTop: 0 }]}>Select Subjects</Text>
+            <View style={[styles.countBadge, { backgroundColor: colors.surfaceMint }]}>
+              <Text style={{ color: colors.mintDark, fontSize: 11.5, fontWeight: '800' }}>
+                {selectedSubjectIds.length} selected
+              </Text>
+            </View>
+          </View>
+
+          <View
+            style={[
+              styles.searchRow,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
+            <TextInput
+              value={subjectSearch}
+              onChangeText={setSubjectSearch}
+              placeholder="Search subjects (e.g. ICT, Physics, 0796)..."
+              placeholderTextColor={colors.textMuted}
+              style={[styles.searchInput, { color: colors.text }]}
+              accessibilityLabel="Search subjects"
+            />
+            {subjectSearch.length > 0 && (
+              <AnimatedPressable onPress={() => setSubjectSearch('')} accessibilityLabel="Clear search">
+                <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+              </AnimatedPressable>
+            )}
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.levelTabsRow}
+          >
+            {LEVEL_TABS.map((lvl) => {
+              const active = levelFilter === lvl;
               return (
                 <AnimatedPressable
-                  key={sub.id}
-                  onPress={() => toggleSubject(sub.id)}
+                  key={lvl}
+                  onPress={() => setLevelFilter(lvl)}
                   style={[
-                    styles.chip,
+                    styles.levelTab,
                     {
-                      backgroundColor: active ? colors.mint : colors.surface,
-                      borderColor: active ? colors.mint : colors.border,
+                      backgroundColor: active ? colors.mintDark : colors.surface,
+                      borderColor: active ? colors.mintDark : colors.border,
                     },
                   ]}
                 >
-                  <Text style={{ color: active ? '#FFFFFF' : colors.text, fontSize: 12.5, fontWeight: '700' }}>
-                    {sub.name}
+                  <Text
+                    style={{
+                      color: active ? '#FFFFFF' : colors.textSecondary,
+                      fontSize: 12,
+                      fontWeight: '700',
+                    }}
+                  >
+                    {lvl} ({levelCounts[lvl]})
                   </Text>
                 </AnimatedPressable>
               );
             })}
-          </View>
+          </ScrollView>
+
+          {groupedSubjects.length === 0 ? (
+            <View
+              style={[
+                styles.emptySubjectsBox,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Ionicons name="search-outline" size={22} color={colors.textMuted} />
+              <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600' }}>
+                No subjects match &ldquo;{subjectSearch}&rdquo; in {levelFilter}.
+              </Text>
+              {levelFilter !== 'All' && (
+                <AnimatedPressable onPress={() => setLevelFilter('All')}>
+                  <Text style={{ color: colors.coral, fontSize: 12.5, fontWeight: '800' }}>
+                    Search across All Levels
+                  </Text>
+                </AnimatedPressable>
+              )}
+            </View>
+          ) : (
+            <View style={{ gap: 12 }}>
+              {groupedSubjects.map((group) => (
+                <View key={group.level} style={{ gap: 7 }}>
+                  <View style={styles.groupHeaderRow}>
+                    <View style={[styles.groupDot, { backgroundColor: colors.mintDark }]} />
+                    <Text style={[styles.groupTitle, { color: colors.textSecondary }]}>
+                      {group.level} ({group.items.length})
+                    </Text>
+                  </View>
+                  <View style={styles.subjectList}>
+                    {group.items.map((sub) => {
+                      const active = selectedSubjectIds.includes(sub.id);
+                      return (
+                        <AnimatedPressable
+                          key={sub.id}
+                          onPress={() => toggleSubject(sub.id)}
+                          style={[
+                            styles.subjectRow,
+                            {
+                              backgroundColor: active ? colors.surfaceMint : colors.surface,
+                              borderColor: active ? colors.mintDark : colors.border,
+                              borderWidth: active ? 1.6 : 1,
+                            },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.subjectIconBox,
+                              {
+                                backgroundColor: active
+                                  ? colors.mintDark
+                                  : isDark
+                                    ? colors.surfaceMuted
+                                    : sub.bgTint || colors.surfaceMuted,
+                              },
+                            ]}
+                          >
+                            <Ionicons
+                              name={(sub.icon as keyof typeof Ionicons.glyphMap) || 'book-outline'}
+                              size={16}
+                              color={active ? '#FFFFFF' : sub.color || colors.mintDark}
+                            />
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text
+                              style={{ color: colors.text, fontSize: 13.5, fontWeight: '700' }}
+                              numberOfLines={1}
+                            >
+                              {sub.name}
+                            </Text>
+                            <Text
+                              style={{ color: colors.textSecondary, fontSize: 11.5, fontWeight: '600' }}
+                              numberOfLines={1}
+                            >
+                              {sub.code ? `${sub.code} · ` : ''}
+                              {group.level}
+                            </Text>
+                          </View>
+                          <View
+                            style={[
+                              styles.checkCircle,
+                              {
+                                backgroundColor: active ? colors.mintDark : 'transparent',
+                                borderColor: active ? colors.mintDark : colors.border,
+                              },
+                            ]}
+                          >
+                            {active && <Ionicons name="checkmark" size={13} color="#FFFFFF" />}
+                          </View>
+                        </AnimatedPressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
 
           {candidateTopics.length > 0 && (
             <>
@@ -351,4 +556,90 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
   submitText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  subjectHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+  },
+  countBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    paddingVertical: 0,
+  },
+  levelTabsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  levelTab: {
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  emptySubjectsBox: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 18,
+    alignItems: 'center',
+    gap: 6,
+  },
+  groupHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 2,
+  },
+  groupDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  groupTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  subjectList: {
+    gap: 7,
+  },
+  subjectRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+  },
+  subjectIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

@@ -122,14 +122,22 @@ export default function OnboardingScreen() {
     return availableCategories[0]?.id ?? 'Science';
   }, [availableCategories, courseCategory]);
 
+  const allLevelSubjects = useMemo(
+    () =>
+      [...subjects]
+        .filter((s) => s.level.toLowerCase().includes(educationLevel.toLowerCase()))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [subjects, educationLevel]
+  );
+
   const availableSubjects = useMemo(
     () => getSubjectsForLevelAndCategory(subjects, educationLevel, effectiveCategory),
     [subjects, educationLevel, effectiveCategory]
   );
 
   const selectedSubjectObjs = useMemo(
-    () => availableSubjects.filter((s) => selectedSubjectIds.includes(s.id)),
-    [availableSubjects, selectedSubjectIds]
+    () => allLevelSubjects.filter((s) => selectedSubjectIds.includes(s.id)),
+    [allLevelSubjects, selectedSubjectIds]
   );
 
   const handleSelectLevel = (nextLevel: AcademicLevelId) => {
@@ -301,6 +309,7 @@ export default function OnboardingScreen() {
             educationLevel={educationLevel}
             courseCategory={effectiveCategory}
             subjects={availableSubjects}
+            allLevelSubjects={allLevelSubjects}
             selectedSubjectIds={selectedSubjectIds}
             onToggleSubject={handleToggleSubject}
             likesNovels={likesNovels}

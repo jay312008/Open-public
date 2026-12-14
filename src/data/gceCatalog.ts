@@ -283,6 +283,18 @@ const O_LEVEL_SEEDS: GceSeed[] = [
       { title: 'Algorithms, Logic Gates & Binary', desc: 'Number systems, AND/OR/NOT gates, flowcharts, and pseudocode.', points: ['Convert cleanly between binary, denary, and hexadecimal', 'Trace loops and selection statements step by step'] },
     ],
   },
+  {
+    id: 'ol-ict',
+    code: 'GCE 0596',
+    name: 'Information and Communication Technology',
+    level: 'O-Level',
+    icon: 'globe',
+    color: '#0891B2',
+    bgTint: '#CFFAFE',
+    topics: [
+      { title: 'Computer Systems, Networks & Digital Literacy', desc: 'Hardware, software, internet safety, spreadsheets, and databases.', points: ['Identify input, output, processing, and storage devices accurately', 'Apply safe online practices and basic spreadsheet formulas'] },
+    ],
+  },
 ];
 
 /**

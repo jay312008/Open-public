@@ -98,13 +98,13 @@ export function matchesCourseCategory(subjectName: string, category: CourseCateg
   if (category === 'Hybrid') return true;
   const n = subjectName.toLowerCase();
   if (category === 'Science') {
-    return /math|phys|chem|bio|comp|ict|geol|food|human|stat|calc|data|logic|further|algorithm|organic/.test(n);
+    return /math|phys|chem|bio|comp|ict|information|communication|tech|geol|food|human|stat|calc|data|logic|further|algorithm|organic|english/.test(n);
   }
   if (category === 'Commercial') {
-    return /econ|account|commerce|business|math|english|ict|comp|stat/.test(n);
+    return /econ|account|commerce|business|math|english|ict|information|communication|tech|comp|stat|citizen/.test(n);
   }
   // Arts
-  return /hist|lit|geo|french|english|relig|phil|civ|art|music|lang/.test(n);
+  return /hist|lit|geo|french|english|relig|phil|civ|citizen|art|music|lang|logic|ict|information|communication|math/.test(n);
 }
 
 export function getSubjectsForLevel(subjects: SubjectItem[], level: AcademicLevelId): SubjectItem[] {

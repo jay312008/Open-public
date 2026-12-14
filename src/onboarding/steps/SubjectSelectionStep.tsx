@@ -12,6 +12,7 @@ export function SubjectSelectionStep({
   educationLevel,
   courseCategory,
   subjects,
+  allLevelSubjects,
   selectedSubjectIds,
   onToggleSubject,
   likesNovels,
@@ -21,6 +22,7 @@ export function SubjectSelectionStep({
   educationLevel: AcademicLevelId;
   courseCategory: CourseCategoryId;
   subjects: SubjectItem[];
+  allLevelSubjects?: SubjectItem[];
   selectedSubjectIds: string[];
   onToggleSubject: (id: string) => void;
   likesNovels?: boolean;
@@ -30,19 +32,25 @@ export function SubjectSelectionStep({
   const { isDark } = useTheme();
   const palette = getOnboardingPalette(isDark);
   const [search, setSearch] = useState('');
+  const [showAllLevel, setShowAllLevel] = useState(false);
+
+  const hasExtraLevelSubjects =
+    Boolean(allLevelSubjects && allLevelSubjects.length > subjects.length);
+  const activePool = showAllLevel && allLevelSubjects ? allLevelSubjects : subjects;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return subjects;
-    return subjects.filter(
+    if (!q) return activePool;
+    return activePool.filter(
       (s) =>
         s.name.toLowerCase().includes(q) ||
+        s.id.toLowerCase().includes(q) ||
         (s.code?.toLowerCase().includes(q) ?? false)
     );
-  }, [subjects, search]);
+  }, [activePool, search]);
 
   const count = selectedSubjectIds.length;
-  const showSearch = subjects.length >= 6;
+  const showSearch = activePool.length >= 4;
 
   return (
     <View style={styles.flex}>
@@ -50,7 +58,7 @@ export function SubjectSelectionStep({
         <StaggeredEntrance delay={0}>
           <View style={styles.eyebrowRow}>
             <Text style={[ONBOARDING_FONT.eyebrow, { color: palette.coral }]}>
-              {educationLevel} · {courseCategory}
+              {educationLevel} · {showAllLevel ? 'All Subjects' : courseCategory}
             </Text>
             <View style={[styles.countPill, { backgroundColor: count > 0 ? palette.softSage : palette.softNeutral }]}>
               <Text
@@ -73,6 +81,59 @@ export function SubjectSelectionStep({
           </Text>
         </StaggeredEntrance>
 
+        {hasExtraLevelSubjects ? (
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+            <AnimatedPressable
+              onPress={() => setShowAllLevel(false)}
+              style={{
+                flex: 1,
+                paddingVertical: 8,
+                paddingHorizontal: 10,
+                borderRadius: ONBOARDING_RADII.pill,
+                backgroundColor: !showAllLevel ? palette.coral : palette.white,
+                borderWidth: 1,
+                borderColor: !showAllLevel ? palette.coral : palette.border,
+                alignItems: 'center',
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: '700',
+                  color: !showAllLevel ? '#FFFFFF' : palette.textSecondary,
+                }}
+                numberOfLines={1}
+              >
+                {courseCategory} ({subjects.length})
+              </Text>
+            </AnimatedPressable>
+            <AnimatedPressable
+              onPress={() => setShowAllLevel(true)}
+              style={{
+                flex: 1,
+                paddingVertical: 8,
+                paddingHorizontal: 10,
+                borderRadius: ONBOARDING_RADII.pill,
+                backgroundColor: showAllLevel ? palette.coral : palette.white,
+                borderWidth: 1,
+                borderColor: showAllLevel ? palette.coral : palette.border,
+                alignItems: 'center',
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: '700',
+                  color: showAllLevel ? '#FFFFFF' : palette.textSecondary,
+                }}
+                numberOfLines={1}
+              >
+                All {educationLevel} ({allLevelSubjects?.length ?? subjects.length})
+              </Text>
+            </AnimatedPressable>
+          </View>
+        ) : null}
+
         {showSearch ? (
           <View
             style={[
@@ -84,7 +145,7 @@ export function SubjectSelectionStep({
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder={`Search ${educationLevel} subjects...`}
+              placeholder={`Search ${educationLevel} subjects (e.g. ICT, Physics)...`}
               placeholderTextColor={palette.textMuted}
               style={[styles.searchInput, { color: palette.text }]}
               accessibilityLabel="Search subjects"
