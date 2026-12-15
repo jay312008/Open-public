@@ -30,7 +30,7 @@ export interface PlanEntitlement {
  * ~$0.005 (low) / ~$0.011 (medium) / ~$0.036 (high). Exact Atlas Cloud pass-through
  * cost is configurable via ATLAS_IMAGE_ESTIMATED_COST_USD on the backend.
  */
-export const DESIGNATED_IMAGE_MODEL = 'openai/gpt-image-1-mini/text-to-image';
+export const DESIGNATED_IMAGE_MODEL = 'openai/gpt-image-2/text-to-image';
 export const DEFAULT_ESTIMATED_IMAGE_COST_USD = 0.011;
 
 /**
