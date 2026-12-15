@@ -265,29 +265,42 @@ async function generateAtlasEducationalImage(
     outputs?: string[];
     image_url?: string;
   };
-  let imageUrl = genData.image_url || genData.outputs?.[0] || genData.data?.outputs?.[0] || '';
+  let imageUrl =
+    genData.image_url ||
+    genData.outputs?.[0] ||
+    genData.data?.outputs?.[0] ||
+    (genData as { data?: { url?: string } }).data?.url ||
+    '';
+  let lastPayload: unknown = genData;
   if (!imageUrl) {
     const pollUrl =
       genData.data?.urls?.get ||
       (genData.data?.id ? `https://api.atlascloud.ai/api/v1/model/prediction/${genData.data.id}` : '');
     if (pollUrl) {
-      for (let i = 0; i < 20; i++) {
-        await new Promise((r) => setTimeout(r, 750));
+      for (let i = 0; i < 25; i++) {
+        await new Promise((r) => setTimeout(r, 800));
         const pollRes = await fetch(pollUrl, {
           headers: { 'User-Agent': 'Learnly-Gateway/1.0', Authorization: `Bearer ${atlasKey}` },
         });
         if (!pollRes.ok) continue;
         const pj = (await pollRes.json()) as {
-          data?: { outputs?: string[]; status?: string };
+          data?: { outputs?: string[]; status?: string; url?: string };
           outputs?: string[];
         };
-        imageUrl = pj.outputs?.[0] || pj.data?.outputs?.[0] || '';
+        lastPayload = pj;
+        imageUrl = pj.outputs?.[0] || pj.data?.outputs?.[0] || pj.data?.url || '';
         if (imageUrl) break;
         if (pj.data?.status === 'failed') break;
       }
     }
   }
-  if (!imageUrl) return null;
+  if (!imageUrl) {
+    return {
+      imageUrl: '',
+      model,
+      errorDetail: `No imageUrl in Atlas response: ${JSON.stringify(lastPayload).slice(0, 240)}`,
+    };
+  }
   return { imageUrl, model };
 }
 
