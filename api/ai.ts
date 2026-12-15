@@ -282,7 +282,11 @@ async function generateAtlasEducationalImage(
         const pollRes = await fetch(pollUrl, {
           headers: { 'User-Agent': 'Learnly-Gateway/1.0', Authorization: `Bearer ${atlasKey}` },
         });
-        if (!pollRes.ok) continue;
+        if (!pollRes.ok) {
+          const pErr = await pollRes.text().catch(() => '');
+          lastPayload = { pollStatus: pollRes.status, pollUrl, pErr: pErr.slice(0, 120) };
+          continue;
+        }
         const pj = (await pollRes.json()) as {
           data?: { outputs?: string[]; status?: string; url?: string };
           outputs?: string[];
