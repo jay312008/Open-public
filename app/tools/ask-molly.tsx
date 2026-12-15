@@ -153,6 +153,7 @@ export default function AskMollyScreen() {
   const [explanationLevel, setExplanationLevel] = useState<ExplanationLevel>('medium');
   const [selectedSubject, setSelectedSubject] = useState<string>(paramSubject ?? '');
   const [showSubjectPicker, setShowSubjectPicker] = useState(false);
+  const [showAttachPanel, setShowAttachPanel] = useState(false);
   const [activeNoteCtx, setActiveNoteCtx] = useState<SharedNoteSourceContext | null>(null);
   const restoredRef = useRef<string | null>(null);
   const activeVisualStateRef = useRef<string | null>(null);
@@ -302,6 +303,11 @@ export default function AskMollyScreen() {
       (pendingFile
         ? `Analyze and explain this uploaded file: ${pendingFile.name}`
         : 'Explain what is in this image step by step');
+    const msgCost = computeMessageCoinCost(promptToShow, Boolean(pendingImg));
+    if (!requireCoins(consumeCredits, msgCost, `Chat with ${companion.name}: ${promptToShow.slice(0, 32)}`, 'ai-chat', router)) {
+      return;
+    }
+
     const questionForAI = pendingFile
       ? `${promptToShow}\n\n[Attached File: ${pendingFile.name}]\n${pendingFile.content}`
       : promptToShow;
@@ -317,14 +323,10 @@ export default function AskMollyScreen() {
     setInput('');
     setAttachedImage(null);
     setAttachedFile(null);
+    setShowAttachPanel(false);
     setLoading(true);
 
     logStudyActivity(`Asked ${companion.name}: ${promptToShow.slice(0, 60)}`);
-    const msgCost = computeMessageCoinCost(promptToShow, Boolean(attachedImage));
-    if (!requireCoins(consumeCredits, msgCost, `Chat with ${companion.name}: ${promptToShow.slice(0, 32)}`, 'ai-chat', router)) {
-      setLoading(false);
-      return;
-    }
     const activeVis = activeVisualStateRef.current;
     const memContext = [
       learningMemory.shareContextWithAI
@@ -972,28 +974,56 @@ export default function AskMollyScreen() {
             )}
           </ScrollView>
 
-          {/* 3 Follow-Up Quick Action Pills (fixed non-shrinking height so they never compress!) */}
-          <View style={{ flexShrink: 0, height: 48, justifyContent: 'center' }}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.followUpRow}
+          {/* Collapsible + Tools & Quick Actions Panel (keeps bottom bar clean & uncrowded) */}
+          {showAttachPanel && (
+            <View
+              style={[
+                styles.attachPanel,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
             >
-              {followUps.map((f) => (
+              <View style={styles.attachRow}>
                 <AnimatedPressable
-                  key={f.label}
-                  onPress={() => sendMessage(f.prompt)}
-                  style={[
-                    styles.followUpPill,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
-                  ]}
+                  onPress={() => {
+                    setShowAttachPanel(false);
+                    void handleAttachImage();
+                  }}
+                  style={[styles.attachTile, { backgroundColor: colors.surfaceMint }]}
                 >
-                  <Ionicons name={f.icon} size={14} color={f.color} />
-                  <Text style={[styles.followUpText, { color: colors.text }]}>{f.label}</Text>
+                  <Ionicons name="image-outline" size={18} color={colors.mintDark} />
+                  <Text style={[styles.attachTileText, { color: colors.mintDark }]}>Photo / Image</Text>
                 </AnimatedPressable>
-              ))}
-            </ScrollView>
-          </View>
+                <AnimatedPressable
+                  onPress={() => {
+                    setShowAttachPanel(false);
+                    void handleAttachFile();
+                  }}
+                  style={[styles.attachTile, { backgroundColor: colors.surfacePurpleSoft }]}
+                >
+                  <Ionicons name="document-attach-outline" size={18} color={colors.purple} />
+                  <Text style={[styles.attachTileText, { color: colors.purple }]}>PDF / File</Text>
+                </AnimatedPressable>
+              </View>
+              <View style={styles.quickActionsWrap}>
+                {followUps.map((f) => (
+                  <AnimatedPressable
+                    key={f.label}
+                    onPress={() => {
+                      setShowAttachPanel(false);
+                      void sendMessage(f.prompt);
+                    }}
+                    style={[
+                      styles.followUpPill,
+                      { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                    ]}
+                  >
+                    <Ionicons name={f.icon} size={13} color={f.color} />
+                    <Text style={[styles.followUpText, { color: colors.text }]}>{f.label}</Text>
+                  </AnimatedPressable>
+                ))}
+              </View>
+            </View>
+          )}
 
           {/* Attached Image Preview Bar */}
           {attachedImage && (
@@ -1080,7 +1110,7 @@ export default function AskMollyScreen() {
             </View>
           )}
 
-          {/* Rounded Floating Composer Bar */}
+          {/* Clean, Non-Overflowing Composer Bar: [+] [Input] [Mic] [Send] */}
           <View style={styles.composerOuter}>
             <View
               style={[
@@ -1089,25 +1119,24 @@ export default function AskMollyScreen() {
               ]}
             >
               <AnimatedPressable
-                onPress={handleAttachImage}
-                style={[styles.circleToolBtn, { backgroundColor: colors.surfaceMint }]}
-                accessibilityLabel="Attach image"
+                onPress={() => setShowAttachPanel((v) => !v)}
+                style={[
+                  styles.circleToolBtn,
+                  { backgroundColor: showAttachPanel ? colors.coral : colors.surfaceMint },
+                ]}
+                accessibilityLabel="Open tools and attachments"
               >
-                <Ionicons name="image-outline" size={18} color={colors.mintDark} />
-              </AnimatedPressable>
-
-              <AnimatedPressable
-                onPress={handleAttachFile}
-                style={[styles.circleToolBtn, { backgroundColor: colors.surfacePurpleSoft }]}
-                accessibilityLabel="Attach file or PDF"
-              >
-                <Ionicons name="document-attach-outline" size={18} color={colors.purple} />
+                <Ionicons
+                  name={showAttachPanel ? 'close' : 'add'}
+                  size={20}
+                  color={showAttachPanel ? '#FFFFFF' : colors.mintDark}
+                />
               </AnimatedPressable>
 
               <TextInput
                 value={input}
                 onChangeText={setInput}
-                placeholder={isListening ? 'Listening...' : `Ask ${companion.name} anything...`}
+                placeholder={isListening ? 'Listening...' : `Ask ${companion.name}...`}
                 placeholderTextColor={colors.textMuted}
                 style={[styles.input, { color: colors.text }]}
                 onSubmitEditing={() => sendMessage(input)}
@@ -1375,29 +1404,63 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   followUpText: { fontSize: 12, fontWeight: '700' },
-  composerOuter: { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 10 },
+  composerOuter: { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 10, gap: 8 },
+  attachPanel: {
+    marginHorizontal: 12,
+    marginBottom: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 10,
+    gap: 10,
+  },
+  attachRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  attachTile: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+  },
+  attachTileText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  quickActionsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
   composerPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     borderRadius: 999,
     borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 5,
+    width: '100%',
   },
   circleToolBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
-  input: { flex: 1, fontSize: 14.5, paddingVertical: 6 },
+  input: { flex: 1, minWidth: 0, fontSize: 14.5, paddingVertical: 6, paddingHorizontal: 4 },
   sendBtn: {
-    width: 40,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
 });

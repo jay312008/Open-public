@@ -57,6 +57,7 @@ export default function LessonViewerScreen() {
     completeJourneyLesson,
     logStudyActivity,
     consumeCredits,
+    pushNotification,
   } = useApp();
   const companion = getCompanionById(profile.companionId);
   const router = useRouter();
@@ -271,6 +272,34 @@ export default function LessonViewerScreen() {
     };
   }, [match, logStudyActivity]);
 
+  // Automatic 20-minute active Notes reading milestone (BEFORE early returns to obey Rules of Hooks)
+  const matchedLessonId = match?.lesson.id;
+  const matchedLessonTitle = match?.lesson.title;
+  const matchedSubjectName = match?.subject.name;
+  const matchedIsCompleted = matchedLessonId ? completedLessonIds.includes(matchedLessonId) : false;
+
+  useEffect(() => {
+    if (!hydrated || !matchedLessonId || matchedIsCompleted || activeTab !== 'notes') return;
+    let activeSeconds = 0;
+    const timer = setInterval(() => {
+      activeSeconds += 10;
+      if (activeSeconds >= 1200) {
+        clearInterval(timer);
+        const res = completeJourneyLesson(matchedLessonId);
+        if (!res.alreadyCompleted) {
+          logStudyActivity(`Read ${matchedSubjectName} — ${matchedLessonTitle} for 20 minutes (+${res.awardedXp} XP)`);
+          pushNotification({
+            title: `20-Minute Reading Milestone (+${res.awardedXp} XP)!`,
+            body: `You've been studying ${matchedLessonTitle} (${matchedSubjectName}) for 20 minutes. Keep going!`,
+            category: 'achievement',
+            route: `/lesson/${matchedLessonId}`,
+          });
+        }
+      }
+    }, 10_000);
+    return () => clearInterval(timer);
+  }, [hydrated, matchedLessonId, matchedLessonTitle, matchedSubjectName, matchedIsCompleted, activeTab, completeJourneyLesson, logStudyActivity, pushNotification]);
+
   if (!hydrated) {
     return (
       <AppBackground>
@@ -303,35 +332,10 @@ export default function LessonViewerScreen() {
 
   const fs = (base: number) => Math.round(base * fontScale * 10) / 10;
 
-  const { pushNotification } = useApp();
-
-  // Automatic 20-minute active Notes reading milestone (replaces manual Done button)
-  useEffect(() => {
-    if (isCompleted || activeTab !== 'notes') return;
-    let activeSeconds = 0;
-    const timer = setInterval(() => {
-      activeSeconds += 10;
-      if (activeSeconds >= 1200) {
-        clearInterval(timer);
-        const res = completeJourneyLesson(lesson.id);
-        if (!res.alreadyCompleted) {
-          logStudyActivity(`Read ${subject.name} — ${lesson.title} for 20 minutes (+${res.awardedXp} XP)`);
-          pushNotification({
-            title: `20-Minute Reading Milestone (+${res.awardedXp} XP)!`,
-            body: `You've been studying ${lesson.title} (${subject.name}) for 20 minutes. Keep going!`,
-            category: 'achievement',
-            route: `/lesson/${lesson.id}`,
-          });
-        }
-      }
-    }, 10_000);
-    return () => clearInterval(timer);
-  }, [isCompleted, activeTab, lesson.id, lesson.title, subject.name, completeJourneyLesson, logStudyActivity, pushNotification]);
-
   const handleGenerateNotes = async (mode: 'initial' | 'continue') => {
     if (loadingNotes) return;
-    setLoadingNotes(true);
     if (!requireCoins(consumeCredits, 1, `AI Notes: ${lesson.title}`, 'ai-chat', router)) return;
+    setLoadingNotes(true);
     logStudyActivity(`Generated AI Notes for ${subject.name} — ${lesson.title}`);
     await startBackgroundNoteGeneration({
       lessonId: lesson.id,

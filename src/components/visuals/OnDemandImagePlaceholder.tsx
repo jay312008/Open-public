@@ -54,7 +54,27 @@ export function OnDemandImagePlaceholder({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [remainingImages, setRemainingImages] = useState<number | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!loading) {
+      setElapsedSec(0);
+      return;
+    }
+    const id = setInterval(() => {
+      setElapsedSec((s) => s + 1);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [loading]);
 
   // Restore persisted image so reopening notes never regenerates automatically
   useEffect(() => {
@@ -77,46 +97,103 @@ export function OnDemandImagePlaceholder({
     setErrorMsg(null);
 
     const requestId = `${spec.id}-${isRegenerate ? Date.now() : 'v1'}`;
+    const commonPayload = {
+      subject: spec.subject || 'Science',
+      topic: spec.title,
+      userId: profile.id || profile.email || profile.username || 'student',
+      planTier: profile.planTier || 'free',
+      feature,
+      sourceId: sourceId || spec.id,
+      requestId,
+    };
+
     try {
       const res = await fetch(`${API_BASE}?route=generate-image`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          ...commonPayload,
           prompt: spec.imagePrompt || spec.description || spec.title,
-          subject: spec.subject || 'Science',
-          topic: spec.title,
-          userId: profile.id || profile.email || profile.username || 'student',
-          planTier: profile.planTier || 'free',
-          feature,
-          sourceId: sourceId || spec.id,
-          requestId,
+          async: true,
         }),
       });
-      const data = await res.json();
+      let data = await res.json();
       if (!res.ok) {
-        setErrorCode(data?.code || 'FAILED');
-        setErrorMsg(
-          data?.error ||
-            'Could not generate this illustration right now. No coins or image allowance were deducted.'
-        );
+        if (mountedRef.current) {
+          setErrorCode(data?.code || 'FAILED');
+          setErrorMsg(
+            data?.error ||
+              'Could not generate this illustration right now. No coins or image allowance were deducted.'
+          );
+        }
         return;
       }
+
+      // Client-side polling prevents Vercel serverless timeouts on slower image renders
+      if (data?.status === 'pending' && data?.pollUrl) {
+        const pollUrl = String(data.pollUrl);
+        const model = String(data.model || '');
+        for (let attempt = 0; attempt < 45; attempt++) {
+          if (!mountedRef.current) return;
+          await new Promise((r) => setTimeout(r, 2000));
+          if (!mountedRef.current) return;
+          const pollRes = await fetch(`${API_BASE}?route=generate-image-poll`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...commonPayload,
+              pollUrl,
+              model,
+            }),
+          });
+          const pollData = await pollRes.json().catch(() => ({}));
+          if (!pollRes.ok) {
+            if (mountedRef.current) {
+              setErrorCode(pollData?.code || 'FAILED');
+              setErrorMsg(
+                pollData?.error ||
+                  'Image generation failed. No coins or allowance were deducted. Tap Retry.'
+              );
+            }
+            return;
+          }
+          if (pollData?.status === 'succeeded' && pollData?.imageUrl) {
+            data = pollData;
+            break;
+          }
+          if (pollData?.status === 'failed') {
+            if (mountedRef.current) {
+              setErrorCode('FAILED');
+              setErrorMsg(
+                pollData?.error ||
+                  'Could not finish generating this illustration. No allowance was deducted.'
+              );
+            }
+            return;
+          }
+        }
+      }
+
       if (data?.imageUrl) {
-        setImageUrl(data.imageUrl);
-        if (typeof data?.usage?.remainingThisMonth === 'number') {
-          setRemainingImages(data.usage.remainingThisMonth);
+        if (mountedRef.current) {
+          setImageUrl(data.imageUrl);
+          if (typeof data?.usage?.remainingThisMonth === 'number') {
+            setRemainingImages(data.usage.remainingThisMonth);
+          }
         }
         await AsyncStorage.setItem(cacheKey, String(data.imageUrl)).catch(() => {});
-      } else {
+      } else if (mountedRef.current) {
         setErrorCode('FAILED');
-        setErrorMsg('Image generation returned an empty result. Please retry.');
+        setErrorMsg('Image is taking longer than expected. No allowance was deducted — tap Retry.');
       }
     } catch {
-      setErrorCode('NETWORK');
-      setErrorMsg('Connection interrupted — no allowance was deducted. Tap Retry.');
+      if (mountedRef.current) {
+        setErrorCode('NETWORK');
+        setErrorMsg('Connection interrupted — no allowance was deducted. Tap Retry.');
+      }
     } finally {
       inFlightRef.current = false;
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   };
 
@@ -184,10 +261,10 @@ export function OnDemandImagePlaceholder({
           <ActivityIndicator size="small" color={colors.coral} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.loadingTitle, { color: colors.text }]}>
-              Sketching your educational diagram...
+              Sketching your educational diagram... {elapsedSec > 0 ? `${elapsedSec}s` : ''}
             </Text>
             <Text style={[styles.loadingSub, { color: colors.textSecondary }]}>
-              Usually takes 5–12 seconds
+              Rendering high-resolution labeled diagram (usually 15–30s)
             </Text>
           </View>
         </View>

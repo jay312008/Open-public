@@ -308,6 +308,94 @@ async function generateAtlasEducationalImage(
   return { imageUrl, model };
 }
 
+async function submitAtlasEducationalImage(
+  prompt: string,
+  modelOverride?: string
+): Promise<{
+  imageUrl?: string;
+  predictionId?: string;
+  pollUrl?: string;
+  model: string;
+  errorDetail?: string;
+}> {
+  const atlasKey = getAtlasApiKey();
+  if (!atlasKey) return { model: '', errorDetail: 'Missing Atlas Cloud API key (atlascloud) on Vercel.' };
+  const model =
+    (modelOverride && modelOverride.trim()) ||
+    process.env.ATLAS_CLOUD_IMAGE_MODEL ||
+    DEFAULT_ATLAS_IMAGE_MODEL;
+
+  const genRes = await fetch(ATLAS_IMAGE_GEN_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'Learnly-Gateway/1.0',
+      Authorization: `Bearer ${atlasKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      prompt: `${prompt}. Clean high-resolution educational textbook illustration on a crisp white background with clear, legible English labels, accurate scientific proportions, no watermarks, no cluttered text.`,
+      size: '1024x1024',
+      n: 1,
+    }),
+  });
+  if (!genRes.ok) {
+    const errTxt = await genRes.text().catch(() => '');
+    return { model, errorDetail: `Atlas HTTP ${genRes.status}: ${errTxt.slice(0, 220)}` };
+  }
+  const genData = (await genRes.json()) as {
+    data?: { id?: string; outputs?: string[]; urls?: { get?: string }; url?: string };
+    outputs?: string[];
+    image_url?: string;
+  };
+  const immediateUrl =
+    genData.image_url ||
+    genData.outputs?.[0] ||
+    genData.data?.outputs?.[0] ||
+    genData.data?.url ||
+    '';
+  if (immediateUrl) {
+    return { imageUrl: immediateUrl, model };
+  }
+  const predictionId = genData.data?.id || '';
+  const pollUrl =
+    genData.data?.urls?.get ||
+    (predictionId ? `https://api.atlascloud.ai/api/v1/model/prediction/${predictionId}` : '');
+  if (!pollUrl) {
+    return { model, errorDetail: `Atlas Cloud did not return a poll URL: ${JSON.stringify(genData).slice(0, 200)}` };
+  }
+  return { predictionId, pollUrl, model };
+}
+
+async function pollAtlasEducationalImageOnce(pollUrl: string): Promise<{
+  status: 'pending' | 'succeeded' | 'failed';
+  imageUrl?: string;
+  errorDetail?: string;
+}> {
+  const atlasKey = getAtlasApiKey();
+  if (!atlasKey) return { status: 'failed', errorDetail: 'Missing Atlas Cloud API key.' };
+  const pollRes = await fetch(pollUrl, {
+    headers: { 'User-Agent': 'Learnly-Gateway/1.0', Authorization: `Bearer ${atlasKey}` },
+  });
+  if (!pollRes.ok) {
+    const pErr = await pollRes.text().catch(() => '');
+    return { status: 'pending', errorDetail: `Poll HTTP ${pollRes.status}: ${pErr.slice(0, 120)}` };
+  }
+  const pj = (await pollRes.json()) as {
+    data?: { outputs?: string[]; status?: string; url?: string; error?: string };
+    outputs?: string[];
+  };
+  const imageUrl = pj.outputs?.[0] || pj.data?.outputs?.[0] || pj.data?.url || '';
+  if (imageUrl) {
+    return { status: 'succeeded', imageUrl };
+  }
+  const st = String(pj.data?.status || '').toLowerCase();
+  if (st === 'failed' || st === 'canceled' || st === 'cancelled') {
+    return { status: 'failed', errorDetail: pj.data?.error || 'Atlas Cloud image job failed.' };
+  }
+  return { status: 'pending' };
+}
+
 function ensureSecurityGuard(messages: ChatMessage[]): ChatMessage[] {
   const alreadyHasGuard = messages.some(
     (m) => m.role === 'system' && typeof m.content === 'string' && m.content.includes('STRICT IDENTITY, CREATOR & SECURITY RULES')
@@ -1019,6 +1107,63 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
 
       // 3. Generate image via the single designated Atlas Cloud model (NEVER charge if generation fails)
       const fullPrompt = prompt || `Labeled ${subject} educational diagram of ${topic}`;
+      const isAsyncMode = Boolean(body.async);
+
+      if (isAsyncMode) {
+        const sub = await submitAtlasEducationalImage(fullPrompt, designatedModel);
+        if (sub.errorDetail && !sub.imageUrl && !sub.pollUrl) {
+          res.status(502).json({
+            code: 'GENERATION_FAILED',
+            error: 'Educational image generation failed. No coins or monthly image allowance were deducted.',
+            detail: sub.errorDetail,
+          });
+          return;
+        }
+        if (sub.pollUrl && !sub.imageUrl) {
+          res.status(200).json({
+            status: 'pending',
+            predictionId: sub.predictionId || '',
+            pollUrl: sub.pollUrl,
+            model: sub.model,
+            requestId,
+            title: topic || `${subject} Diagram`,
+          });
+          return;
+        }
+        if (sub.imageUrl) {
+          const nextMonthCount = usedThisMonth + 1;
+          const nextDayCount = usedToday + 1;
+          usageMap.set(userId, { monthKey, monthCount: nextMonthCount, dayKey, dayCount: nextDayCount });
+          const usageRecord = {
+            userId,
+            planTier,
+            entitlementMode: isProductionMode ? 'production' : 'testing',
+            model: sub.model,
+            requestId,
+            timestamp: new Date().toISOString(),
+            quantity: 1,
+            estimatedCostUsd,
+            feature,
+            sourceId,
+            coinDeduction: 0,
+            status: 'succeeded',
+            usedThisMonth: nextMonthCount,
+            remainingThisMonth: Math.max(0, lim.monthly - nextMonthCount),
+          };
+          const payload = {
+            status: 'succeeded',
+            imageUrl: sub.imageUrl,
+            model: sub.model,
+            title: topic || `${subject} Diagram`,
+            usage: usageRecord,
+            usageRecord,
+          };
+          idemMap.set(requestId, payload);
+          res.status(200).json(payload);
+          return;
+        }
+      }
+
       const result = await generateAtlasEducationalImage(fullPrompt, designatedModel);
       if (!result || !result.imageUrl) {
         res.status(502).json({
@@ -1057,6 +1202,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       };
 
       const payload = {
+        status: 'succeeded',
         imageUrl: result.imageUrl,
         model: result.model,
         title: topic || `${subject} Diagram`,
@@ -1069,6 +1215,96 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         if (firstKey) idemMap.delete(firstKey);
       }
 
+      res.status(200).json(payload);
+      return;
+    }
+
+    if (route === 'generate-image-poll') {
+      const pollUrl = String(body.pollUrl ?? '').trim();
+      const subject = String(body.subject ?? 'Science').trim().slice(0, 60);
+      const topic = String(body.topic ?? '').trim().slice(0, 120);
+      const userId = String(body.userId ?? 'guest').trim().slice(0, 120);
+      const rawTier = String(body.planTier ?? 'free').trim().toLowerCase();
+      const planTier = (['free', 'scholar', 'pro', 'group_pass'].includes(rawTier) ? rawTier : 'free') as
+        | 'free'
+        | 'scholar'
+        | 'pro'
+        | 'group_pass';
+      const feature = String(body.feature ?? 'notes').trim().slice(0, 40);
+      const sourceId = String(body.sourceId ?? '').trim().slice(0, 120);
+      const requestId = String(body.requestId ?? `${userId}-${topic}`).trim().slice(0, 160);
+      const model = String(body.model ?? process.env.ATLAS_CLOUD_IMAGE_MODEL ?? DEFAULT_ATLAS_IMAGE_MODEL).trim();
+
+      if (!pollUrl || !pollUrl.startsWith('https://api.atlascloud.ai/')) {
+        res.status(400).json({ code: 'INVALID_POLL_URL', error: 'Invalid Atlas Cloud poll URL.' });
+        return;
+      }
+
+      const poll = await pollAtlasEducationalImageOnce(pollUrl);
+      if (poll.status === 'pending') {
+        res.status(200).json({ status: 'pending', detail: poll.errorDetail });
+        return;
+      }
+      if (poll.status === 'failed' || !poll.imageUrl) {
+        res.status(200).json({
+          status: 'failed',
+          error: poll.errorDetail || 'Educational image generation failed. No allowance was deducted.',
+        });
+        return;
+      }
+
+      const estimatedCostUsd = Number(process.env.ATLAS_IMAGE_ESTIMATED_COST_USD || '0.011');
+      const isProductionMode = process.env.LEARNLY_ENTITLEMENT_MODE === 'production';
+      const limits: Record<typeof planTier, { monthly: number }> = {
+        free: { monthly: 0 },
+        scholar: { monthly: 15 },
+        pro: { monthly: 50 },
+        group_pass: { monthly: 100 },
+      };
+      const now = new Date();
+      const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const dayKey = `${monthKey}-${String(now.getDate()).padStart(2, '0')}`;
+      const g = globalThis as unknown as {
+        __learnlyImgUsage?: Map<string, { monthKey: string; monthCount: number; dayKey: string; dayCount: number }>;
+        __learnlyImgIdem?: Map<string, { imageUrl: string; model: string; title: string; usageRecord: Record<string, unknown> }>;
+      };
+      const usageMap = g.__learnlyImgUsage ?? new Map();
+      const idemMap = g.__learnlyImgIdem ?? new Map();
+      g.__learnlyImgUsage = usageMap;
+      g.__learnlyImgIdem = idemMap;
+
+      const existingUsage = usageMap.get(userId);
+      const usedThisMonth = existingUsage && existingUsage.monthKey === monthKey ? existingUsage.monthCount : 0;
+      const usedToday = existingUsage && existingUsage.dayKey === dayKey ? existingUsage.dayCount : 0;
+      const nextMonthCount = usedThisMonth + 1;
+      const nextDayCount = usedToday + 1;
+      usageMap.set(userId, { monthKey, monthCount: nextMonthCount, dayKey, dayCount: nextDayCount });
+
+      const usageRecord = {
+        userId,
+        planTier,
+        entitlementMode: isProductionMode ? 'production' : 'testing',
+        model,
+        requestId,
+        timestamp: new Date().toISOString(),
+        quantity: 1,
+        estimatedCostUsd,
+        feature,
+        sourceId,
+        coinDeduction: 0,
+        status: 'succeeded',
+        usedThisMonth: nextMonthCount,
+        remainingThisMonth: Math.max(0, limits[planTier].monthly - nextMonthCount),
+      };
+      const payload = {
+        status: 'succeeded',
+        imageUrl: poll.imageUrl,
+        model,
+        title: topic || `${subject} Diagram`,
+        usage: usageRecord,
+        usageRecord,
+      };
+      idemMap.set(requestId, payload);
       res.status(200).json(payload);
       return;
     }
