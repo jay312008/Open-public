@@ -228,8 +228,14 @@ export default function SettingsScreen() {
               {
                 icon: 'wallet-outline' as const,
                 title: 'Credit Wallet & Usage',
-                sub: `${profile.credits} test credits · Transparent usage log`,
+                sub: `${profile.credits} coins · Transparent usage log`,
                 route: '/wallet' as const,
+              },
+              {
+                icon: 'images-outline' as const,
+                title: 'Generated Images',
+                sub: 'View all saved diagrams & jump back to their lesson or chat',
+                route: '/settings/generated-images' as const,
               },
               {
                 icon: 'calendar-outline' as const,

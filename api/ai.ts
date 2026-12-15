@@ -139,7 +139,7 @@ interface VercelResponseLike {
   setHeader: (name: string, value: string) => void;
   status: (code: number) => VercelResponseLike;
   json: (body: unknown) => void;
-  end: (body?: string) => void;
+  end: (body?: string | Uint8Array) => void;
 }
 
 type MessageContent =
@@ -607,6 +607,42 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
   }
 
   if (req.method === 'GET') {
+    const rawGetRoute = req.query?.route;
+    const getRoute = Array.isArray(rawGetRoute) ? rawGetRoute.join('/') : rawGetRoute ?? '';
+    if (getRoute === 'proxy-image') {
+      const rawUrl = req.query?.url;
+      const targetUrl = (Array.isArray(rawUrl) ? rawUrl[0] : rawUrl ?? '').trim();
+      try {
+        const parsed = new URL(targetUrl);
+        const host = parsed.hostname.toLowerCase();
+        const allowed =
+          parsed.protocol === 'https:' &&
+          (host.endsWith('.aliyuncs.com') || host.endsWith('.atlascloud.ai') || host === 'api.atlascloud.ai');
+        if (!allowed) {
+          res.status(400).json({ error: 'Unsupported image host.' });
+          return;
+        }
+        const upstream = await fetch(targetUrl, {
+          headers: { 'User-Agent': 'Learnly-ImageProxy/1.0' },
+        });
+        if (!upstream.ok) {
+          res.status(upstream.status).json({ error: `Upstream image HTTP ${upstream.status}` });
+          return;
+        }
+        const contentType = upstream.headers.get('content-type') || 'image/png';
+        const arrayBuf = await upstream.arrayBuffer();
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Content-Disposition', 'inline');
+        res.setHeader('Cache-Control', 'public, max-age=604800, s-maxage=604800, immutable');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.status(200).end(new Uint8Array(arrayBuf));
+        return;
+      } catch (err) {
+        res.status(502).json({ error: err instanceof Error ? err.message : 'Image proxy failed' });
+        return;
+      }
+    }
+
     const hasSupabase = Boolean(
       process.env.EXPO_PUBLIC_SUPABASE_URL ||
         process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -1050,21 +1086,117 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       const now = new Date();
       const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
       const dayKey = `${monthKey}-${String(now.getDate()).padStart(2, '0')}`;
+      const effectiveMonthly = isProductionMode ? lim.monthly : Math.max(100, lim.monthly);
+      const forceRegenerate = Boolean(body.forceRegenerate);
+      const sharedImgKey = `img::${subject}::${topic}::${sourceId || 'topic'}`
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .slice(0, 180);
+
+      const sbUrl = process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL || '';
+      const sbKey =
+        process.env.SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.SUPABASE_ANON_KEY ||
+        process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
+        '';
 
       const g = globalThis as unknown as {
         __learnlyImgUsage?: Map<string, { monthKey: string; monthCount: number; dayKey: string; dayCount: number }>;
         __learnlyImgIdem?: Map<string, { imageUrl: string; model: string; title: string; usageRecord: Record<string, unknown> }>;
+        __learnlyImgShared?: Map<string, { imageUrl: string; model: string; title: string }>;
       };
       const usageMap = g.__learnlyImgUsage ?? new Map();
       const idemMap = g.__learnlyImgIdem ?? new Map();
+      const sharedImgMap = g.__learnlyImgShared ?? new Map();
       g.__learnlyImgUsage = usageMap;
       g.__learnlyImgIdem = idemMap;
+      g.__learnlyImgShared = sharedImgMap;
+
+      const saveSharedGeneratedImage = (imgUrl: string, mdl: string, ttl: string) => {
+        if (!imgUrl || feature !== 'notes') return;
+        sharedImgMap.set(sharedImgKey, { imageUrl: imgUrl, model: mdl, title: ttl });
+        if (sbUrl && sbKey) {
+          fetch(`${sbUrl.replace(/\/$/, '')}/rest/v1/shared_topic_notes`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: sbKey,
+              Authorization: `Bearer ${sbKey}`,
+              Prefer: 'resolution=merge-duplicates',
+            },
+            body: JSON.stringify({
+              cache_key: sharedImgKey,
+              subject,
+              topic: topic || ttl,
+              level: 'shared-image',
+              payload: { imageUrl: imgUrl, model: mdl, title: ttl, cachedAt: new Date().toISOString() },
+            }),
+          }).catch(() => {});
+        }
+      };
 
       // 1. Idempotency / duplicate-tap protection (never double-charge or double-count)
-      if (idemMap.has(requestId)) {
+      if (!forceRegenerate && idemMap.has(requestId)) {
         const cached = idemMap.get(requestId)!;
-        res.status(200).json({ ...cached, deduplicated: true });
+        res.status(200).json({ ...cached, status: 'succeeded', deduplicated: true });
         return;
+      }
+
+      // 1b. Shared Topic Image Cache for Notes ($0 instant reuse across all students!)
+      if (!forceRegenerate && feature === 'notes' && topic) {
+        const existingUsagePre = usageMap.get(userId);
+        const usedPre = existingUsagePre && existingUsagePre.monthKey === monthKey ? existingUsagePre.monthCount : 0;
+        let sharedHit = sharedImgMap.get(sharedImgKey);
+        if (!sharedHit && sbUrl && sbKey) {
+          try {
+            const cRes = await fetch(
+              `${sbUrl.replace(/\/$/, '')}/rest/v1/shared_topic_notes?cache_key=eq.${encodeURIComponent(sharedImgKey)}&select=payload&limit=1`,
+              { headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}` } }
+            );
+            if (cRes.ok) {
+              const rows = (await cRes.json()) as { payload?: { imageUrl?: string; model?: string; title?: string } }[];
+              if (rows?.[0]?.payload?.imageUrl) {
+                sharedHit = {
+                  imageUrl: rows[0].payload.imageUrl,
+                  model: rows[0].payload.model || designatedModel,
+                  title: rows[0].payload.title || topic,
+                };
+                sharedImgMap.set(sharedImgKey, sharedHit);
+              }
+            }
+          } catch {
+            // Optional shared cache — proceed to Atlas Cloud
+          }
+        }
+        if (sharedHit?.imageUrl) {
+          const usageRecord = {
+            userId,
+            planTier,
+            entitlementMode: isProductionMode ? 'production' : 'testing',
+            model: sharedHit.model,
+            requestId,
+            timestamp: new Date().toISOString(),
+            quantity: 0,
+            estimatedCostUsd: 0,
+            feature,
+            sourceId,
+            coinDeduction: 0,
+            status: 'succeeded',
+            cachedShared: true,
+            usedThisMonth: usedPre,
+            remainingThisMonth: Math.max(0, effectiveMonthly - usedPre),
+          };
+          res.status(200).json({
+            status: 'succeeded',
+            imageUrl: sharedHit.imageUrl,
+            model: sharedHit.model,
+            title: sharedHit.title,
+            cachedShared: true,
+            usage: usageRecord,
+            usageRecord,
+          });
+          return;
+        }
       }
 
       // 2. Backend Entitlement Enforcement (Free users NEVER access image generation in production even with unused coins)
@@ -1134,6 +1266,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
           const nextMonthCount = usedThisMonth + 1;
           const nextDayCount = usedToday + 1;
           usageMap.set(userId, { monthKey, monthCount: nextMonthCount, dayKey, dayCount: nextDayCount });
+          saveSharedGeneratedImage(sub.imageUrl, sub.model, topic || `${subject} Diagram`);
           const usageRecord = {
             userId,
             planTier,
@@ -1148,7 +1281,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
             coinDeduction: 0,
             status: 'succeeded',
             usedThisMonth: nextMonthCount,
-            remainingThisMonth: Math.max(0, lim.monthly - nextMonthCount),
+            remainingThisMonth: Math.max(0, effectiveMonthly - nextMonthCount),
           };
           const payload = {
             status: 'succeeded',
@@ -1183,6 +1316,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         dayKey,
         dayCount: nextDayCount,
       });
+      saveSharedGeneratedImage(result.imageUrl, result.model, topic || `${subject} Diagram`);
 
       const usageRecord = {
         userId,
@@ -1198,7 +1332,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         coinDeduction: 0, // Tracked via separate subscription image allowance
         status: 'succeeded',
         usedThisMonth: nextMonthCount,
-        remainingThisMonth: Math.max(0, lim.monthly - nextMonthCount),
+        remainingThisMonth: Math.max(0, effectiveMonthly - nextMonthCount),
       };
 
       const payload = {
@@ -1261,17 +1395,21 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         pro: { monthly: 50 },
         group_pass: { monthly: 100 },
       };
+      const effectiveMonthly = isProductionMode ? limits[planTier].monthly : Math.max(100, limits[planTier].monthly);
       const now = new Date();
       const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
       const dayKey = `${monthKey}-${String(now.getDate()).padStart(2, '0')}`;
       const g = globalThis as unknown as {
         __learnlyImgUsage?: Map<string, { monthKey: string; monthCount: number; dayKey: string; dayCount: number }>;
         __learnlyImgIdem?: Map<string, { imageUrl: string; model: string; title: string; usageRecord: Record<string, unknown> }>;
+        __learnlyImgShared?: Map<string, { imageUrl: string; model: string; title: string }>;
       };
       const usageMap = g.__learnlyImgUsage ?? new Map();
       const idemMap = g.__learnlyImgIdem ?? new Map();
+      const sharedImgMap = g.__learnlyImgShared ?? new Map();
       g.__learnlyImgUsage = usageMap;
       g.__learnlyImgIdem = idemMap;
+      g.__learnlyImgShared = sharedImgMap;
 
       const existingUsage = usageMap.get(userId);
       const usedThisMonth = existingUsage && existingUsage.monthKey === monthKey ? existingUsage.monthCount : 0;
@@ -1279,6 +1417,39 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       const nextMonthCount = usedThisMonth + 1;
       const nextDayCount = usedToday + 1;
       usageMap.set(userId, { monthKey, monthCount: nextMonthCount, dayKey, dayCount: nextDayCount });
+
+      // Persist in shared Notes image cache so future students get it instantly for $0
+      if (feature === 'notes' && topic) {
+        const sharedImgKey = `img::${subject}::${topic}::${sourceId || 'topic'}`
+          .toLowerCase()
+          .replace(/\s+/g, ' ')
+          .slice(0, 180);
+        sharedImgMap.set(sharedImgKey, { imageUrl: poll.imageUrl, model, title: topic || `${subject} Diagram` });
+        const sbUrl = process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL || '';
+        const sbKey =
+          process.env.SUPABASE_SERVICE_ROLE_KEY ||
+          process.env.SUPABASE_ANON_KEY ||
+          process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
+          '';
+        if (sbUrl && sbKey) {
+          fetch(`${sbUrl.replace(/\/$/, '')}/rest/v1/shared_topic_notes`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: sbKey,
+              Authorization: `Bearer ${sbKey}`,
+              Prefer: 'resolution=merge-duplicates',
+            },
+            body: JSON.stringify({
+              cache_key: sharedImgKey,
+              subject,
+              topic,
+              level: 'shared-image',
+              payload: { imageUrl: poll.imageUrl, model, title: topic || `${subject} Diagram`, cachedAt: new Date().toISOString() },
+            }),
+          }).catch(() => {});
+        }
+      }
 
       const usageRecord = {
         userId,
@@ -1294,7 +1465,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         coinDeduction: 0,
         status: 'succeeded',
         usedThisMonth: nextMonthCount,
-        remainingThisMonth: Math.max(0, limits[planTier].monthly - nextMonthCount),
+        remainingThisMonth: Math.max(0, effectiveMonthly - nextMonthCount),
       };
       const payload = {
         status: 'succeeded',

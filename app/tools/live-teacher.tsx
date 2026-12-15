@@ -30,6 +30,7 @@ import { BoardStepSkeleton, LiveBoardSkeleton } from '@/components/SkeletonLoade
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { requireCoins } from '@/lib/coinGuard';
+import { CoinCostHint } from '@/components/ui/CoinIndicators';
 import { askMollyAI, clarifyLiveLessonStep, generateLiveLessonSteps } from '@/lib/aiGateway';
 import { formatMathText } from '@/lib/formatMathText';
 import { MathTextWithMatrices } from '@/components/MathMatrixBlock';
@@ -1689,6 +1690,11 @@ export default function LiveTeacherScreen() {
             </Text>
           </AnimatedPressable>
         </View>
+        <CoinCostHint
+          cost="3–6"
+          label={`coins / live lesson · 1–2 / follow-up · ${profile.credits} left`}
+          align="left"
+        />
 
         {drawMode && (
           <View

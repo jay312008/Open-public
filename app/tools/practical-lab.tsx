@@ -44,6 +44,11 @@ import { askMollyAI } from '@/lib/aiGateway';
 import { exportDocumentAsPdf } from '@/lib/pdfExport';
 import { formatMathText } from '@/lib/formatMathText';
 import { requireCoins } from '@/lib/coinGuard';
+import { CoinCostHint } from '@/components/ui/CoinIndicators';
+import {
+  resolveDisplayImageUrl,
+  saveGeneratedImageRecord,
+} from '@/services/visuals/GeneratedImagesStore';
 import { playSound } from '@/services/sound/SoundManager';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
@@ -277,11 +282,21 @@ export default function PracticalLabScreen() {
       if (res.ok) {
         const data = await res.json();
         if (data?.imageUrl) {
+          const proxiedUrl = resolveDisplayImageUrl(String(data.imageUrl));
           setLabDiagramWidget({
             type: 'generated_image',
             title: `${guide.experimentTitle} — Apparatus Diagram`,
-            imageUrl: data.imageUrl,
+            imageUrl: proxiedUrl,
             caption: `Illustrative apparatus setup for ${guide.subject} (for visual guidance; use calibrated instruments for exact measurements).`,
+          });
+          await saveGeneratedImageRecord({
+            id: `practical_${sessionId}_${Date.now()}`,
+            title: `${guide.experimentTitle} — Apparatus Diagram`,
+            description: `Illustrative apparatus setup for ${guide.subject}`,
+            imageUrl: String(data.imageUrl),
+            subject: guide.subject,
+            feature: 'practical',
+            sourceId: sessionId,
           });
           return;
         }
@@ -719,6 +734,13 @@ export default function PracticalLabScreen() {
     <AppBackground>
       <SafeAreaView style={styles.safe} edges={['top']}>
         <BrandHeader showBack title="Practical Helper" />
+        <View style={{ paddingHorizontal: 16, paddingBottom: 4 }}>
+          <CoinCostHint
+            cost="3"
+            label={`coins / manual analysis · 2 / diagram or sim · 1 / follow-up · ${profile.credits} left`}
+            align="left"
+          />
+        </View>
 
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           {/* Saved Practicals Switcher (Save & Continue) */}

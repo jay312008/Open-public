@@ -24,6 +24,7 @@ import { StudentAvatar } from '@/components/StudentAvatar';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { computeMessageCoinCost, requireCoins } from '@/lib/coinGuard';
+import { CoinCostHint } from '@/components/ui/CoinIndicators';
 import { askMollyAI, MollyChatReply } from '@/lib/aiGateway';
 import { formatMathText } from '@/lib/formatMathText';
 import { RichText } from '@/components/RichText';
@@ -1165,6 +1166,14 @@ export default function AskMollyScreen() {
                 <Ionicons name="paper-plane" size={16} color="#FFFFFF" />
               </AnimatedPressable>
             </View>
+            <CoinCostHint
+              cost={attachedImage || attachedFile ? 2 : 1}
+              label={
+                attachedImage || attachedFile
+                  ? `coins / photo or file · ${profile.credits} left`
+                  : `coin / message · ${profile.credits} left`
+              }
+            />
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>

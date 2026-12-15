@@ -14,6 +14,7 @@ import { LessonSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { requireCoins } from '@/lib/coinGuard';
+import { CoinCostHint } from '@/components/ui/CoinIndicators';
 import { getCompanionById } from '@/constants/assets';
 import {
   EducationalDiagramAsset,
@@ -462,6 +463,17 @@ export default function LessonViewerScreen() {
               )}
             </View>
           )}
+          <CoinCostHint
+            cost={activeTab === 'exercise' ? 3 : 1}
+            label={
+              activeTab === 'exercise'
+                ? `coins / essay grade · ${profile.credits} left`
+                : activeTab === 'flashcards'
+                  ? `coin / AI flashcards · ${profile.credits} left`
+                  : `coin / fresh AI notes · ${profile.credits} left`
+            }
+            align="left"
+          />
         </View>
 
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>

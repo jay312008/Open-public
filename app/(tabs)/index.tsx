@@ -19,6 +19,7 @@ import { CompanionAssets, getCompanionById, HomeCardAssets } from '@/constants/a
 import { TourTarget } from '@/tour/TourTarget';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { DesktopHome } from '@/components/desktop/DesktopHome';
+import { CoinBalancePill } from '@/components/ui/CoinIndicators';
 
 export default function HomeScreen() {
   const { colors, isDark } = useTheme();
@@ -169,7 +170,11 @@ export default function HomeScreen() {
               </View>
             </AnimatedPressable>
 
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <CoinBalancePill
+                balance={profile.credits}
+                onPress={() => router.push('/wallet' as never)}
+              />
               <AnimatedPressable
                 onPress={() => router.push('/leaderboard')}
                 style={[

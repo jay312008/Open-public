@@ -15,6 +15,7 @@ import { useRouter } from 'expo-router';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
+import { saveGeneratedImageRecord } from '@/services/visuals/GeneratedImagesStore';
 
 export interface VisualPlaceholderSpec {
   id: string;
@@ -55,8 +56,15 @@ export function OnDemandImagePlaceholder({
   const [viewerOpen, setViewerOpen] = useState(false);
   const [remainingImages, setRemainingImages] = useState<number | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
   const inFlightRef = useRef(false);
   const mountedRef = useRef(true);
+
+  useEffect(() => {
+    setImgLoaded(false);
+    setImgFailed(false);
+  }, [imageUrl]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -115,6 +123,7 @@ export function OnDemandImagePlaceholder({
           ...commonPayload,
           prompt: spec.imagePrompt || spec.description || spec.title,
           async: true,
+          forceRegenerate: isRegenerate,
         }),
       });
       let data = await res.json();
@@ -182,6 +191,15 @@ export function OnDemandImagePlaceholder({
           }
         }
         await AsyncStorage.setItem(cacheKey, String(data.imageUrl)).catch(() => {});
+        await saveGeneratedImageRecord({
+          id: `${sourceId || 'global'}_${spec.id}_${Date.now()}`,
+          title: spec.title,
+          description: spec.description,
+          imageUrl: String(data.imageUrl),
+          subject: spec.subject || 'General',
+          feature,
+          sourceId,
+        });
       } else if (mountedRef.current) {
         setErrorCode('FAILED');
         setErrorMsg('Image is taking longer than expected. No allowance was deducted — tap Retry.');
@@ -308,42 +326,108 @@ export function OnDemandImagePlaceholder({
       )}
 
       {/* Generated Image Display + View / Regenerate Controls */}
-      {imageUrl && (
-        <View style={styles.imgWrap}>
-          <AnimatedPressable onPress={() => setViewerOpen(true)} scaleTo={0.985}>
-            <Image source={{ uri: imageUrl }} style={styles.previewImg} resizeMode="contain" />
-          </AnimatedPressable>
-          <View style={styles.imgFooter}>
-            <Text style={[styles.caption, { color: colors.textMuted }]}>
-              Educational Illustration
-              {remainingImages !== null ? ` · ${remainingImages} left this month` : ''}
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 6 }}>
-              <AnimatedPressable
-                onPress={() => setViewerOpen(true)}
-                style={[styles.smallBtn, { backgroundColor: colors.surfaceMuted }]}
-              >
-                <Ionicons name="expand-outline" size={13} color={colors.text} />
-                <Text style={[styles.smallBtnText, { color: colors.text }]}>View</Text>
-              </AnimatedPressable>
-              <AnimatedPressable
-                onPress={() => handleGenerate(true)}
-                disabled={loading}
-                style={[styles.smallBtn, { backgroundColor: colors.surfaceMuted }]}
-              >
-                {loading ? (
-                  <ActivityIndicator size="small" color={colors.coral} />
-                ) : (
-                  <>
-                    <Ionicons name="refresh-outline" size={13} color={colors.text} />
-                    <Text style={[styles.smallBtnText, { color: colors.text }]}>Regenerate</Text>
-                  </>
+      {imageUrl && (() => {
+        const displayUri =
+          imageUrl.startsWith('https://') &&
+          (imageUrl.includes('.aliyuncs.com/') || imageUrl.includes('atlascloud.ai/')) &&
+          !imageUrl.includes('route=proxy-image')
+            ? `${API_BASE}?route=proxy-image&url=${encodeURIComponent(imageUrl)}`
+            : imageUrl;
+        return (
+          <View style={styles.imgWrap}>
+            <AnimatedPressable
+              onPress={() => setViewerOpen(true)}
+              scaleTo={0.985}
+              style={{ width: '100%' }}
+            >
+              <View style={styles.previewFrame}>
+                {!imgLoaded && !imgFailed && (
+                  <View style={styles.imgSpinnerOverlay}>
+                    <ActivityIndicator size="small" color={colors.coral} />
+                    <Text style={[styles.loadingSub, { color: '#475569' }]}>
+                      Loading diagram...
+                    </Text>
+                  </View>
                 )}
-              </AnimatedPressable>
+                {imgFailed ? (
+                  <View style={styles.imgSpinnerOverlay}>
+                    <Ionicons name="image-outline" size={24} color={colors.coral} />
+                    <Text style={[styles.loadingSub, { color: '#475569' }]}>
+                      Could not load image — tap Regenerate
+                    </Text>
+                  </View>
+                ) : Platform.OS === 'web' ? (
+                  React.createElement('img', {
+                    src: displayUri,
+                    alt: spec.title,
+                    onLoad: () => {
+                      setImgLoaded(true);
+                      setImgFailed(false);
+                    },
+                    onError: () => {
+                      setImgLoaded(true);
+                      setImgFailed(true);
+                    },
+                    style: {
+                      width: '100%',
+                      height: 220,
+                      objectFit: 'contain',
+                      borderRadius: 12,
+                      backgroundColor: '#FFFFFF',
+                      display: 'block',
+                    },
+                  })
+                ) : (
+                  <Image
+                    source={{ uri: displayUri }}
+                    style={styles.previewImg}
+                    resizeMode="contain"
+                    onLoad={() => {
+                      setImgLoaded(true);
+                      setImgFailed(false);
+                    }}
+                    onError={() => {
+                      setImgLoaded(true);
+                      setImgFailed(true);
+                    }}
+                  />
+                )}
+              </View>
+            </AnimatedPressable>
+            <View style={styles.imgFooter}>
+              <Text style={[styles.caption, { color: colors.textMuted }]}>
+                Educational Illustration
+                {remainingImages !== null && remainingImages > 0
+                  ? ` · ${remainingImages} left this month`
+                  : ''}
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                <AnimatedPressable
+                  onPress={() => setViewerOpen(true)}
+                  style={[styles.smallBtn, { backgroundColor: colors.surfaceMuted }]}
+                >
+                  <Ionicons name="expand-outline" size={13} color={colors.text} />
+                  <Text style={[styles.smallBtnText, { color: colors.text }]}>View</Text>
+                </AnimatedPressable>
+                <AnimatedPressable
+                  onPress={() => handleGenerate(true)}
+                  disabled={loading}
+                  style={[styles.smallBtn, { backgroundColor: colors.surfaceMuted }]}
+                >
+                  {loading ? (
+                    <ActivityIndicator size="small" color={colors.coral} />
+                  ) : (
+                    <>
+                      <Ionicons name="refresh-outline" size={13} color={colors.text} />
+                      <Text style={[styles.smallBtnText, { color: colors.text }]}>Regenerate</Text>
+                    </>
+                  )}
+                </AnimatedPressable>
+              </View>
             </View>
           </View>
-        </View>
-      )}
+        );
+      })()}
 
       {/* Fullscreen Image Viewer */}
       <Modal visible={viewerOpen} transparent animationType="fade">
@@ -360,9 +444,29 @@ export function OnDemandImagePlaceholder({
               <Ionicons name="close" size={22} color="#FFFFFF" />
             </AnimatedPressable>
           </View>
-          {imageUrl && (
-            <Image source={{ uri: imageUrl }} style={styles.fullImg} resizeMode="contain" />
-          )}
+          {imageUrl && (() => {
+            const fullUri =
+              imageUrl.startsWith('https://') &&
+              (imageUrl.includes('.aliyuncs.com/') || imageUrl.includes('atlascloud.ai/')) &&
+              !imageUrl.includes('route=proxy-image')
+                ? `${API_BASE}?route=proxy-image&url=${encodeURIComponent(imageUrl)}`
+                : imageUrl;
+            return Platform.OS === 'web' ? (
+              React.createElement('img', {
+                src: fullUri,
+                alt: spec.title,
+                style: {
+                  width: '100%',
+                  height: '85vh',
+                  objectFit: 'contain',
+                  display: 'block',
+                  margin: '0 auto',
+                },
+              })
+            ) : (
+              <Image source={{ uri: fullUri }} style={styles.fullImg} resizeMode="contain" />
+            );
+          })()}
         </SafeAreaView>
       </Modal>
     </View>
@@ -417,6 +521,26 @@ const styles = StyleSheet.create({
   inlineAction: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 99 },
   inlineActionText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' },
   imgWrap: { gap: 7 },
+  previewFrame: {
+    width: '100%',
+    height: 220,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  imgSpinnerOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#F8FAFC',
+    zIndex: 2,
+  },
   previewImg: {
     width: '100%',
     height: 220,
