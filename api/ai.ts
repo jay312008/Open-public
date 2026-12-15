@@ -234,9 +234,9 @@ async function synthesizeAtlasAudio(
 async function generateAtlasEducationalImage(
   prompt: string,
   modelOverride?: string
-): Promise<{ imageUrl: string; model: string } | null> {
+): Promise<{ imageUrl: string; model: string; errorDetail?: string } | null> {
   const atlasKey = getAtlasApiKey();
-  if (!atlasKey) return null;
+  if (!atlasKey) return { imageUrl: '', model: '', errorDetail: 'Missing Atlas Cloud API key (atlascloud) on Vercel.' };
   const model =
     (modelOverride && modelOverride.trim()) ||
     process.env.ATLAS_CLOUD_IMAGE_MODEL ||
@@ -256,7 +256,10 @@ async function generateAtlasEducationalImage(
       n: 1,
     }),
   });
-  if (!genRes.ok) return null;
+  if (!genRes.ok) {
+    const errTxt = await genRes.text().catch(() => '');
+    return { imageUrl: '', model, errorDetail: `Atlas HTTP ${genRes.status}: ${errTxt.slice(0, 220)}` };
+  }
   const genData = (await genRes.json()) as {
     data?: { id?: string; outputs?: string[]; urls?: { get?: string } };
     outputs?: string[];
@@ -1000,10 +1003,11 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       // 3. Generate image via the single designated Atlas Cloud model (NEVER charge if generation fails)
       const fullPrompt = prompt || `Labeled ${subject} educational diagram of ${topic}`;
       const result = await generateAtlasEducationalImage(fullPrompt, designatedModel);
-      if (!result) {
+      if (!result || !result.imageUrl) {
         res.status(502).json({
           code: 'GENERATION_FAILED',
           error: 'Educational image generation failed. No coins or monthly image allowance were deducted.',
+          detail: result?.errorDetail || 'Atlas Cloud returned no imageUrl.',
         });
         return;
       }
