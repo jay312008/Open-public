@@ -1748,6 +1748,10 @@ TIER 3 (PARAMETRIC STEM):
         }
       }
 
+      if (!parsed.text || !String(parsed.text).trim()) {
+        parsed.text =
+          'Here is a visual guide for your question. Tap Generate Image below if you would like a labeled educational illustration.';
+      }
       res.status(200).json(scrubModelLeakage(parsed));
       return;
     }
