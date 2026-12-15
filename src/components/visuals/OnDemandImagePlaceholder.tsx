@@ -170,6 +170,29 @@ export function OnDemandImagePlaceholder({
         )}
       </View>
 
+      {/* Loading Animation Card while generating */}
+      {loading && !imageUrl && (
+        <View
+          style={[
+            styles.loadingBox,
+            {
+              backgroundColor: isDark ? 'rgba(240,120,103,0.12)' : '#FFF5F3',
+              borderColor: isDark ? 'rgba(240,120,103,0.35)' : '#FECACA',
+            },
+          ]}
+        >
+          <ActivityIndicator size="small" color={colors.coral} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.loadingTitle, { color: colors.text }]}>
+              Sketching your educational diagram...
+            </Text>
+            <Text style={[styles.loadingSub, { color: colors.textSecondary }]}>
+              Usually takes 5–12 seconds
+            </Text>
+          </View>
+        </View>
+      )}
+
       {/* Error / Upgrade / Allowance Feedback */}
       {errorMsg && (
         <View
@@ -295,6 +318,16 @@ const styles = StyleSheet.create({
     borderRadius: 99,
   },
   genBtnText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' },
+  loadingBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  loadingTitle: { fontSize: 12.5, fontWeight: '800' },
+  loadingSub: { fontSize: 11, fontWeight: '600', marginTop: 1 },
   errBox: {
     flexDirection: 'row',
     alignItems: 'center',

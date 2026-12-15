@@ -1613,15 +1613,15 @@ Only if the student explicitly asks for a visual, choose from: "sim_scene", "sce
           );
 
         const existingWidgets = Array.isArray(parsed.widgets) ? parsed.widgets : [];
-        if ((asksVisual || isIllustratedSubject) && !isParametricOnly && isIllustratedSubject && existingWidgets.length === 0) {
+        if (asksVisual && !isParametricOnly && existingWidgets.length === 0) {
           parsed.widgets = [
             {
               type: 'image_placeholder',
               placeholderId: `chat-${Date.now().toString(36)}`,
-              title: String(parsed.heading || `${subject || 'Science'} Illustration`),
-              caption: `Optional labeled ${educationLevel} ${subject || 'Science'} visual for this concept.`,
-              imagePrompt: `Scientifically accurate labeled ${educationLevel} ${subject || 'Science'} textbook diagram illustrating: ${question.slice(0, 260)}`,
-              subject: subject || 'Science',
+              title: String(parsed.heading || `${subject && subject !== 'Auto' ? subject : 'Educational'} Illustration`),
+              caption: `Tap Generate Image to create a labeled ${educationLevel} visual for this concept.`,
+              imagePrompt: `Scientifically accurate labeled ${educationLevel} ${subject && subject !== 'Auto' ? subject : 'educational'} textbook diagram illustrating: ${question.slice(0, 220)} (${recentContext.slice(0, 140)})`,
+              subject: subject && subject !== 'Auto' ? subject : 'Science',
             },
           ];
         }
