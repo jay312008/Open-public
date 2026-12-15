@@ -175,25 +175,6 @@ export default function HomeScreen() {
                 balance={profile.credits}
                 onPress={() => router.push('/wallet' as never)}
               />
-              <AnimatedPressable
-                onPress={() => router.push('/leaderboard')}
-                style={[
-                  styles.rankHeaderPill,
-                  {
-                    backgroundColor: isDark ? 'rgba(39,56,47,0.9)' : 'rgba(255,255,255,0.88)',
-                    borderColor: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.96)',
-                  },
-                ]}
-                accessibilityLabel="Open Leaderboard & Level Badge"
-              >
-                <RankBadgeEmblem
-                  rank={getRankProgress(profile.xp, completedLessonIds.length).current}
-                  size={24}
-                />
-                <Text style={{ fontSize: 12, fontWeight: '900', color: colors.text }}>
-                  L{getRankProgress(profile.xp, completedLessonIds.length).current.level}
-                </Text>
-              </AnimatedPressable>
 
               <AnimatedPressable
                 onPress={() => router.push('/notifications')}
@@ -301,12 +282,12 @@ export default function HomeScreen() {
                     accessibilityLabel="Your Journey. Tap to open, long press for progress summary"
                   >
                     {(() => {
+                      const rankProg = getRankProgress(profile.xp, completedLessonIds.length);
                       const ringSize = 46;
                       const strokeW = 5.5;
                       const radius = (ringSize - strokeW) / 2;
                       const circumference = 2 * Math.PI * radius;
-                      const xpInLevel = profile.xp % 250;
-                      const levelProgress = Math.max(0.06, Math.min(1, xpInLevel / 250));
+                      const levelProgress = Math.max(0.06, Math.min(1, rankProg.overallPct / 100));
                       const dashOffset = circumference * (1 - levelProgress);
                       return (
                         <View
@@ -341,7 +322,7 @@ export default function HomeScreen() {
                           </Svg>
                           <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
                             <Text style={{ fontSize: 11, fontWeight: '900', color: '#FFFFFF' }}>
-                              Lv.{profile.level}
+                              Lv.{rankProg.current.level}
                             </Text>
                           </View>
                         </View>
