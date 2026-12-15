@@ -252,7 +252,7 @@ async function generateAtlasEducationalImage(
     body: JSON.stringify({
       model,
       prompt: `${prompt}. Clean high-resolution educational textbook illustration on a crisp white background with clear, legible English labels, accurate scientific proportions, no watermarks, no cluttered text.`,
-      size: '1024*1024',
+      size: '1024x1024',
       n: 1,
     }),
   });
