@@ -1539,7 +1539,7 @@ Only if the student explicitly asks for a visual, choose from: "sim_scene", "sce
         String(parsed.heading ?? ''),
       ].join(' ');
       const asksVisual =
-        /\b(draw|diagram|visual|graph|sketch|illustrat|represent|show\s+me|symbol|dot[\s-]and[\s-]cross|shell|table|chart|plot|structure|simulat|interactive|animat|slider|model|projectile|refraction|snell|pendulum|circuit|where\s+is\s+the\s+(diagram|symbol|graph|visual|picture|drawing|simulation))\b/i.test(
+        /\b(draw|diagram|digram|image|picture|photo|visual|graph|sketch|illustrat|represent|show\s+me|symbol|dot[\s-]and[\s-]cross|shell|table|chart|plot|structure|simulat|interactive|animat|slider|model|projectile|refraction|snell|pendulum|circuit|where\s+is\s+the\s+(diagram|symbol|graph|visual|picture|drawing|simulation))\b/i.test(
           question
         );
 
