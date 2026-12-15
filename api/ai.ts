@@ -1608,8 +1608,8 @@ Only if the student explicitly asks for a visual, choose from: "sim_scene", "sce
             )
         );
         const isIllustratedSubject =
-          /\b(biology|anatomy|cell|mitochondri|chloroplast|heart|lung|kidney|brain|neuron|nephron|digestive|respiratory|reproductive|flower|leaf|photosynthesis|mitosis|meiosis|dna|osmosis|geography|volcano|river|meander|water\s+cycle|carbon\s+cycle|nitrogen\s+cycle|plate\s+tectonic|earthquake|soil\s+profile|ecosystem|food\s+web|atmosphere|chemistry|distillation|titration|electrolysis|fractional\s+distillation|blast\s+furnace|haber\s+process|apparatus|microscope|projectile\s+motion|generate\s+an?\s+image|draw\s+an?\s+image|illustration|picture\s+of)\b/i.test(
-            `${subject} ${question}`
+          /\b(biology|anatomy|cell|mitochondri|chloroplast|heart|lung|kidney|brain|neuron|nephron|digestive|respiratory|reproductive|flower|leaf|photosynthesis|mitosis|meiosis|dna|osmosis|geography|volcano|river|meander|water\s+cycle|carbon\s+cycle|nitrogen\s+cycle|plate\s+tectonic|earthquake|soil\s+profile|ecosystem|food\s+web|atmosphere|chemistry|ionic\s+bond|covalent\s+bond|chemical\s+bond|distillation|titration|electrolysis|fractional\s+distillation|blast\s+furnace|haber\s+process|apparatus|microscope|projectile\s+motion|generate\s+an?\s+image|draw\s+an?\s+image|draw\s+a\s+di?agram|illustration|picture\s+of)\b/i.test(
+            `${subject} ${recentContext} ${question}`
           );
 
         const existingWidgets = Array.isArray(parsed.widgets) ? parsed.widgets : [];
