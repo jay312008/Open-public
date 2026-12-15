@@ -321,7 +321,8 @@ export default function HomeScreen() {
                             />
                           </Svg>
                           <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-                            <Text style={{ fontSize: 11, fontWeight: '900', color: '#FFFFFF' }}>
+                            <RankBadgeEmblem rank={rankProg.current} size={22} />
+                            <Text style={{ fontSize: 9, fontWeight: '900', color: '#FFFFFF', marginTop: -2 }}>
                               Lv.{rankProg.current.level}
                             </Text>
                           </View>

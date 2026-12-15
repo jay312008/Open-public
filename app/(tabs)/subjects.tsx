@@ -24,6 +24,7 @@ import { SubjectsSkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { SubjectCardAssets } from '@/constants/assets';
+import { STICKERS } from '@/constants/stickers';
 import { TourTarget } from '@/tour/TourTarget';
 import { subscribeTabRetap } from '@/components/BlobTabBar';
 import {
@@ -42,6 +43,7 @@ function getSubjectVisual(subjectId: string, subjectName = ''): {
   badgeIcon: keyof typeof Ionicons.glyphMap;
   artIcon: keyof typeof Ionicons.glyphMap;
   artAccent: string;
+  sticker: ImageSourcePropType;
 } {
   const key = `${subjectId} ${subjectName}`.toLowerCase();
 
@@ -53,6 +55,7 @@ function getSubjectVisual(subjectId: string, subjectName = ''): {
       badgeIcon: 'calculator-outline',
       artIcon: 'calculator',
       artAccent: '#7C3AED',
+      sticker: STICKERS.test,
     };
   }
   if (
@@ -71,6 +74,7 @@ function getSubjectVisual(subjectId: string, subjectName = ''): {
       badgeIcon: 'laptop-outline',
       artIcon: 'analytics',
       artAccent: '#2563EB',
+      sticker: STICKERS.online_education,
     };
   }
   if (
@@ -94,15 +98,21 @@ function getSubjectVisual(subjectId: string, subjectName = ''): {
           : 'leaf-outline',
       artIcon: key.includes('phys') ? 'planet' : key.includes('chem') ? 'flask' : 'leaf',
       artAccent: key.includes('phys') ? '#0284C7' : key.includes('chem') ? '#9333EA' : '#16A34A',
+      sticker: key.includes('phys')
+        ? STICKERS.education
+        : key.includes('chem')
+          ? STICKERS.study
+          : STICKERS.books,
     };
   }
   return {
     bg: SubjectCardAssets.humanitiesBg,
-    gradLight: ['rgba(255,255,255,0.88)', 'rgba(255,237,213,0.30)'],
+    gradLight: ['rgba(255,255,255,0.88)', 'rgba(254,237,213,0.30)'],
     gradDark: ['rgba(36,28,24,0.88)', 'rgba(66,44,30,0.45)'],
     badgeIcon: key.includes('geog') ? 'earth-outline' : 'book-outline',
     artIcon: key.includes('geog') ? 'earth' : 'library',
     artAccent: '#EA580C',
+    sticker: STICKERS.book,
   };
 }
 
@@ -425,7 +435,7 @@ export default function SubjectsScreen() {
                           },
                         ]}
                       >
-                        <Ionicons name={vis.artIcon} size={34} color={vis.artAccent} />
+                        <Image source={vis.sticker} style={{ width: 40, height: 40 }} resizeMode="contain" />
                       </View>
                       <View
                         style={[
