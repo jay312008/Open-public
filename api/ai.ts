@@ -1566,6 +1566,10 @@ Only if the student explicitly asks for a visual, choose from: "sim_scene", "sce
               }
               return true;
             }
+            if (!obj || typeof obj.type !== 'string' || !obj.type.trim()) return false;
+            if (obj.type === 'scene_graph') {
+              return Array.isArray((obj as { nodes?: unknown[] }).nodes) && ((obj as { nodes?: unknown[] }).nodes?.length ?? 0) >= 2;
+            }
             if (obj?.type === 'canvas_diagram') {
               return Array.isArray(obj.primitives) && obj.primitives.length >= 2;
             }
