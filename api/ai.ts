@@ -277,8 +277,8 @@ async function generateAtlasEducationalImage(
       genData.data?.urls?.get ||
       (genData.data?.id ? `https://api.atlascloud.ai/api/v1/model/prediction/${genData.data.id}` : '');
     if (pollUrl) {
-      for (let i = 0; i < 25; i++) {
-        await new Promise((r) => setTimeout(r, 800));
+      for (let i = 0; i < 45; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
         const pollRes = await fetch(pollUrl, {
           headers: { 'User-Agent': 'Learnly-Gateway/1.0', Authorization: `Bearer ${atlasKey}` },
         });
