@@ -2235,6 +2235,64 @@ FORMATTING & ORGANIZATION RULES (CRITICAL — ESPECIALLY FOR MATH, PHYSICS & CHE
             (s: { heading?: unknown; body?: unknown }) =>
               s && typeof s === 'object' && (String(s.heading ?? '').trim() || String(s.body ?? '').trim()) && String(s.body ?? '').trim().length > 0
           );
+
+          // Deterministic Visual & Code Preview Enrichment (guarantees placeholders & [Code][Preview] appear even if LLM omits optional fields)
+          const isVisualTopic = /\b(heart|circulation|anatomy|cell|mitochondri|chloroplast|nephron|kidney|lung|brain|atom|atomic|molecule|tectonic|volcano|river|projectile|circuit|wave|optics|lens|photosynthesis|respiration|digestive)\b/i.test(
+            `${subject} ${topic}`
+          );
+          const isHtmlTopic = /\b(html|webpage|web\s+page|web\s+development)\b/i.test(`${subject} ${topic}`);
+          const isPythonTopic = /\b(python)\b/i.test(`${subject} ${topic}`);
+
+          let injectedVisuals = 0;
+          let injectedCode = 0;
+          parsed.sections = parsed.sections.map((sec: Record<string, unknown>, idx: number) => {
+            const heading = String(sec.heading ?? '');
+            const body = String(sec.body ?? '');
+            const nextSec = { ...sec };
+
+            if (
+              isVisualTopic &&
+              !nextSec.visualPlaceholder &&
+              injectedVisuals < 2 &&
+              /\b(structure|anatomy|chamber|valve|circulation|diagram|trajectory|velocity|shell|proton|boundary|plate|organelle|circuit)\b/i.test(
+                `${heading} ${body}`
+              )
+            ) {
+              injectedVisuals++;
+              nextSec.visualPlaceholder = {
+                id: `vis-${idx + 1}`,
+                title: heading || `${topic} Diagram`,
+                description: `Labeled ${level} ${subject} diagram illustrating ${heading || topic}.`,
+                imagePrompt: `Scientifically accurate labeled ${level} ${subject} textbook diagram of ${heading || topic}: ${body.slice(0, 180)}`,
+                visualType: 'diagram',
+                subject,
+              };
+            }
+
+            if ((isHtmlTopic || isPythonTopic) && !nextSec.codePreview && injectedCode < 2) {
+              if (isHtmlTopic && (/<[a-z][\s\S]*>/i.test(body) || /\b(example|structure|tag|page|heading|paragraph)\b/i.test(heading))) {
+                injectedCode++;
+                const htmlMatch = body.match(/<!DOCTYPE html>[\s\S]*<\/html>|<html[\s\S]*<\/html>/i);
+                nextSec.codePreview = {
+                  language: 'html',
+                  title: heading || 'HTML Live Preview',
+                  code:
+                    htmlMatch?.[0] ||
+                    `<!DOCTYPE html>\n<html>\n<head>\n  <title>${topic}</title>\n</head>\n<body>\n  <h1>Hello World!</h1>\n  <p>Welcome to ${heading || topic}.</p>\n</body>\n</html>`,
+                  explanation: 'Switch between Code and Preview to see the rendered webpage.',
+                };
+              } else if (isPythonTopic && (/print\s*\(/i.test(body) || /\b(example|output|variable|loop|print)\b/i.test(heading))) {
+                injectedCode++;
+                nextSec.codePreview = {
+                  language: 'python',
+                  title: heading || 'Python Output Sandbox',
+                  code: `name = "Wisdom"\nprint("Hello", name)\nprint("Topic:", "${topic.slice(0, 30)}")`,
+                  explanation: 'Switch to Preview to run this Python snippet and inspect the output.',
+                };
+              }
+            }
+            return nextSec;
+          });
         }
         if (wikiContext && parsed && typeof parsed === 'object') {
           parsed.referenceSource = 'Wikipedia Open Knowledge';
