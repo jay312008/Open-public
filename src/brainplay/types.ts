@@ -33,7 +33,6 @@ export type BrainPlayGameId =
   | 'economy-simulator'
   | 'art-studio'
   | 'brain-rush'
-  | 'match-master'
   | 'mystery-solver';
 
 export interface GameDefinition {

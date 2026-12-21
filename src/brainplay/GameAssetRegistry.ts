@@ -23,7 +23,6 @@ export const GAME_ARTWORK_MAP: Record<BrainPlayGameId, ImageSourcePropType> = {
   'world-explorer': BrainPlayArtwork.worldExplorer,
   'equation-master': BrainPlayArtwork.equationMaster,
   'geometry-challenge': BrainPlayArtwork.geometryChallenge,
-  'match-master': BrainPlayArtwork.matchMaster,
   'mystery-solver': BrainPlayArtwork.mysterySolver,
   // Stage 3 & 4 upcoming games map to themed art until their individual artwork & modules release
   'math-detective': BrainPlayArtwork.numberQuest,

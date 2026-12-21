@@ -385,28 +385,6 @@ export const BRAINPLAY_GAMES: GameDefinition[] = [
     status: 'coming_soon',
   },
   {
-    id: 'match-master',
-    name: 'Match Master',
-    tagline: 'Flip and match chemical symbols, capitals, formulas & biology terms',
-    description:
-      'Sharpen visual memory and recall by pairing related educational cards across Chemistry, Capitals, Math Formulas, and Biology decks.',
-    instructions: [
-      'Choose a study deck (Chemistry, Capitals, Formulas, or Biology).',
-      'Flip two cards at a time to pair each concept with its exact match.',
-      'Complete the board in as few attempts as possible to earn streak bonuses.',
-    ],
-    category: 'logic',
-    subject: 'Memory & Matching',
-    topics: ['Chemical Symbols', 'Capitals', 'Math Formulas', 'Biology Terms'],
-    skills: ['Visual Memory', 'Term Association', 'Recall'],
-    accentColor: '#8B5CF6',
-    artwork: GAME_ARTWORK_MAP['match-master'],
-    difficulties: ['easy', 'medium', 'hard'],
-    estimatedMinutes: 4,
-    status: 'playable',
-    featuredPriority: 9,
-  },
-  {
     id: 'mystery-solver',
     name: 'Mystery Solver',
     tagline: 'Inspect evidence, filter red herrings & deduce the truth',
