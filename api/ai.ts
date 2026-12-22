@@ -1694,6 +1694,10 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
             : `data:image/jpeg;base64,${rawImg}`
           : undefined;
       const learningContext = body.learningContext ? String(body.learningContext).slice(0, 2400) : '';
+      const personalityContext =
+        typeof body.personalityContext === 'string' && body.personalityContext.trim()
+          ? body.personalityContext.trim().slice(0, 2200)
+          : '';
       const rawHistory = Array.isArray(body.history) ? body.history : [];
       const historyMsgs: ChatMessage[] = rawHistory
         .slice(-8)
@@ -1714,6 +1718,15 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
         ? `ADAPTIVE CLARIFICATION MODE (${clarificationAction.toUpperCase()}): The student struggled with a previous explanation. DO NOT repeat the original wording! Identify the exact concept & prerequisite causing confusion, switch to a DIFFERENT teaching method/analogy, break it into smaller pieces, and check understanding at the end.`
         : '';
 
+      const personalityLockBlock = personalityContext
+        ? `PERSISTENT TEACHER PERSONALITY (DO NOT DROP CHARACTER):
+${personalityContext}
+PERSONALITY LOCK RULES:
+- Apply this EXACT voice, vocabulary, sentence structure, humour, reactions, and teaching style in EVERY field ("heading", "text", each step's "detail", "example", and "tip") across EVERY turn — initial answers, follow-ups, clarifications, and corrections.
+- Never drift back to a generic, neutral AI tutor tone after the first message.
+- Keep all mathematical calculations, scientific facts, units, and Cameroon GCE terminology 100% accurate.`
+        : '';
+
       const userPrompt = [
         `[Student Level: ${educationLevel}] [Explanation Depth: ${explanationLevel.toUpperCase()}]`,
         subject !== 'general studies' ? `[Subject: ${subject}]` : '',
@@ -1727,6 +1740,7 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       const systemPrompt =
         `You are ${companionName}, an expert adaptive human-like tutor in LearnyMol teaching a ${educationLevel} student.
 ${buildIdentitySecurityGuard(companionName)}
+${personalityLockBlock}
 ${levelDirective}
 ${clarificationDirective}
 SUBJECT-AWARE TEACHING: Adapt your methodology to "${subject}" — use full step-by-step derivations & arithmetic for Math/Physics/Chemistry, structure-function & sequences for Biology, context/chronology/causes-consequences for History, spatial processes for Geography, and textual/rule analysis for Literature/Languages. NEVER force non-math subjects into a math calculation template!
@@ -1739,7 +1753,7 @@ CRITICAL TEACHING RULES:
 (3) STRICT DIAGRAM RULE: DO NOT include "widgets" on normal math, algebra, equation-solving, or text chat questions! Leave "widgets" empty/omitted unless the student EXPLICITLY asks you to draw, sketch, plot, graph, or show a diagram/visual/illustration (or taps "Show visually"). NEVER draw clunky box-and-arrow flowcharts for simple equations like 2x + 3 = 11.
 (4) Put every equation step on its own clean line. NEVER use LaTeX backslashes or markdown *asterisks* — use plain Unicode (→, ≠, ≤, ≥, √, ±, ², ³, π, Ω, θ, ×, ÷).
 Return ONLY raw valid JSON: { "heading"?: string, "definition"?: string, "text": string, "equation"?: string, "steps"?: [{ "title": string, "detail": string, "calculation"?: string, "intermediateResult"?: string }], "finalAnswer"?: string, "example"?: string, "tip"?: string, "widgets"?: Widget[] }.
-Only if the student explicitly asks for a visual, choose from: "sim_scene", "scene_graph", "table", "function_plot", "wave", "logic_gates", "molecule", "periodic_table", "chart", or "model_3d" (NEVER generate "code_sim").`;
+Only if the student explicitly asks for a visual or simulation, choose from: "simulation" (set simId to "projectile_motion", "pendulum_motion", or "quadratic_plotter" with optional simParams), "sim_scene", "scene_graph", "table", "function_plot", "wave", "logic_gates", "molecule", "periodic_table", "chart", or "model_3d" (NEVER generate "code_sim").`;
 
       let reply = '';
       if (imageBase64) {

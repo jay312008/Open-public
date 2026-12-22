@@ -23,6 +23,7 @@ import { SimSceneWidget } from '@/components/visuals/SimSceneWidget';
 import { SimScene } from '@/services/visuals/SceneSpec';
 import { OnDemandImagePlaceholder } from '@/components/visuals/OnDemandImagePlaceholder';
 import { EducationalCodePreview } from '@/components/visuals/EducationalCodePreview';
+import { SimulationId, SimulationRenderer } from '@/components/visuals/SimulationRegistry';
 
 export type ChatWidgetType =
   | 'function_plot'
@@ -39,6 +40,7 @@ export type ChatWidgetType =
   | 'logic_gates'
   | 'scene_graph'
   | 'sim_scene'
+  | 'simulation'
   | 'generated_image'
   | 'image_placeholder'
   | 'code_preview';
@@ -126,6 +128,9 @@ export interface ChatWidgetSpec {
   edges?: SceneEdge[];
   // generative dynamic 2D visual/physics/math simulation scene
   simScene?: SimScene;
+  // reusable interactive code-based STEM simulation
+  simId?: SimulationId;
+  simParams?: Record<string, number>;
   // Atlas Cloud generated educational illustration (Chat mode only)
   imageUrl?: string;
 }
@@ -260,6 +265,14 @@ export function ChatVisualWidget({
       case 'sim_scene':
         return widget.simScene ? (
           <SimSceneWidget spec={widget.simScene} onStateChange={onStateChange} />
+        ) : null;
+      case 'simulation':
+        return widget.simId ? (
+          <SimulationRenderer
+            simId={widget.simId}
+            title={widget.title}
+            params={widget.simParams}
+          />
         ) : null;
       case 'function_plot':
         return <DynamicFunctionPlotWidget widget={widget} />;

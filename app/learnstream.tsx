@@ -29,7 +29,7 @@ export default function LearnStreamScreen() {
     return GCE_AND_UNI_SUBJECTS.filter(
       (s) =>
         s.name.toLowerCase().includes(q) ||
-        (s.topics ?? []).some((t) => t.toLowerCase().includes(q))
+        (s.topics ?? []).some((t) => t.title.toLowerCase().includes(q))
     );
   }, [search]);
 
@@ -38,7 +38,7 @@ export default function LearnStreamScreen() {
     filteredSubjects[0] ??
     GCE_AND_UNI_SUBJECTS[0];
 
-  const topics: string[] = activeSubject?.topics ?? [];
+  const topics: string[] = (activeSubject?.topics ?? []).map((t) => t.title);
   const activeTopic =
     selectedTopic && topics.includes(selectedTopic)
       ? selectedTopic
@@ -73,7 +73,7 @@ export default function LearnStreamScreen() {
         <View
           style={[
             styles.searchBox,
-            { backgroundColor: colors.card, borderColor: colors.border },
+            { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
           <Ionicons name="search-outline" size={18} color={colors.textMuted} />
@@ -101,8 +101,8 @@ export default function LearnStreamScreen() {
                 style={[
                   styles.chip,
                   {
-                    backgroundColor: active ? colors.primary : colors.card,
-                    borderColor: active ? colors.primary : colors.border,
+                    backgroundColor: active ? colors.coral : colors.surface,
+                    borderColor: active ? colors.coral : colors.border,
                   },
                 ]}
               >
@@ -133,15 +133,15 @@ export default function LearnStreamScreen() {
                     style={[
                       styles.chip,
                       {
-                        backgroundColor: active ? `${colors.primary}20` : colors.card,
-                        borderColor: active ? colors.primary : colors.border,
+                        backgroundColor: active ? `${colors.coral}20` : colors.surface,
+                        borderColor: active ? colors.coral : colors.border,
                       },
                     ]}
                   >
                     <Text
                       style={[
                         styles.chipText,
-                        { color: active ? colors.primary : colors.text },
+                        { color: active ? colors.coral : colors.text },
                       ]}
                     >
                       {topic}
@@ -156,11 +156,11 @@ export default function LearnStreamScreen() {
         {/* Explain with Molly CTA */}
         <TouchableOpacity
           onPress={handleExplainWithMolly}
-          style={[styles.mollyBtn, { backgroundColor: colors.primary }]}
+          style={[styles.mollyBtn, { backgroundColor: colors.coral }]}
         >
           <Ionicons name="sparkles" size={16} color="#FFFFFF" />
           <Text style={styles.mollyBtnText}>
-            Explain "{activeTopic}" with Molly
+            Explain &quot;{activeTopic}&quot; with Molly
           </Text>
         </TouchableOpacity>
 
@@ -170,6 +170,7 @@ export default function LearnStreamScreen() {
             subject={activeSubject.name}
             topic={activeTopic}
             level={activeSubject.level === 'A-Level' ? 'A-Level' : 'O-Level'}
+            mode="lesson"
           />
         )}
       </ScrollView>

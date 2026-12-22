@@ -109,6 +109,22 @@ const TOOL_CATALOG: ToolCatalogItem[] = [
     icon: 'easel-outline',
   },
   {
+    id: 'tool-learnstream',
+    title: 'LearnStream',
+    subtitle: 'Curated GCE video library',
+    keywords: 'video youtube learnstream watch lessons o-level a-level',
+    route: '/learnstream',
+    icon: 'videocam-outline',
+  },
+  {
+    id: 'tool-brainplay',
+    title: 'BrainPlay',
+    subtitle: 'Interactive educational games & labs',
+    keywords: 'games brainplay physics builder chemistry math word hunt',
+    route: '/brainplay',
+    icon: 'game-controller-outline',
+  },
+  {
     id: 'tool-groups',
     title: 'AI Study Groups',
     subtitle: 'Collaborative AI study rooms',

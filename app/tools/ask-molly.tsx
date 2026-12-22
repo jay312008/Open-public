@@ -370,6 +370,7 @@ export default function AskMollyScreen() {
           explanationLevel,
           sourceNotes: sourceNotesBlock,
           clarificationAction,
+          personalityContext: teacherConfig ? buildPersonalityPromptContext(teacherConfig) : undefined,
         }
       );
       const enriched = buildRichMessage(clean, res.data, firstName);

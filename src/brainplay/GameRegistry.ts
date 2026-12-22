@@ -318,7 +318,8 @@ export const BRAINPLAY_GAMES: GameDefinition[] = [
     artwork: GAME_ARTWORK_MAP['physics-builder'],
     difficulties: ['easy', 'medium', 'hard'],
     estimatedMinutes: 5,
-    status: 'coming_soon',
+    status: 'playable',
+    featuredPriority: 9,
   },
   {
     id: 'biology-challenge',

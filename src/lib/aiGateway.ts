@@ -438,6 +438,7 @@ export async function askMollyAI(
     explanationLevel?: 'easy' | 'medium' | 'advanced';
     sourceNotes?: string;
     clarificationAction?: string;
+    personalityContext?: string;
   }
 ): Promise<AIResponse<MollyChatReply>> {
   if (isLiveAIGatewayConfigured) {

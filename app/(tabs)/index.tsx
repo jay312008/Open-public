@@ -679,6 +679,35 @@ export default function HomeScreen() {
             onPress={() => router.push('/brainplay' as never)}
           />
 
+          {/* LearnStream Video Library Card */}
+          <AnimatedPressable
+            onPress={() => router.push('/learnstream' as never)}
+            scaleTo={0.98}
+            style={[
+              styles.continueCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                shadowColor: colors.shadowColor,
+              },
+            ]}
+          >
+            <View style={styles.continueLeft}>
+              <View style={[styles.tagPill, { backgroundColor: colors.surfaceCoralSoft }]}>
+                <Text style={[styles.tagText, { color: colors.coral }]}>LEARNSTREAM · VIDEO LIBRARY</Text>
+              </View>
+              <Text style={[styles.continueTitle, { color: colors.text }]} numberOfLines={1}>
+                Watch GCE Lessons &amp; Ask Molly
+              </Text>
+              <Text style={[styles.continueSub, { color: colors.textSecondary }]} numberOfLines={2}>
+                Browse curated O-Level &amp; A-Level topic videos and jump straight into Molly
+              </Text>
+            </View>
+            <View style={[styles.continuePlayBtn, { backgroundColor: colors.coral }]}>
+              <Ionicons name="videocam" size={18} color="#FFFFFF" />
+            </View>
+          </AnimatedPressable>
+
           {/* Continue Learning Module (real next recommended lesson) */}
           {recommended && (
             <AnimatedPressable

@@ -18,6 +18,7 @@ import { WorldExplorerGame } from '@/brainplay/games/WorldExplorerGame';
 import { EquationMasterGame } from '@/brainplay/games/EquationMasterGame';
 import { GeometryChallengeGame } from '@/brainplay/games/GeometryChallengeGame';
 import { MysterySolverGame } from '@/brainplay/games/MysterySolverGame';
+import { PhysicsBuilderGame } from '@/brainplay/games/PhysicsBuilderGame';
 
 const GAME_MODULES: Partial<Record<BrainPlayGameId, React.ComponentType<GameComponentProps>>> = {
   'word-hunt': WordHuntGame,
@@ -29,6 +30,7 @@ const GAME_MODULES: Partial<Record<BrainPlayGameId, React.ComponentType<GameComp
   'equation-master': EquationMasterGame,
   'geometry-challenge': GeometryChallengeGame,
   'mystery-solver': MysterySolverGame,
+  'physics-builder': PhysicsBuilderGame,
 };
 
 export default function BrainPlayGameRoute() {

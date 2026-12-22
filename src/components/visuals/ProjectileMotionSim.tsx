@@ -143,14 +143,14 @@ export function ProjectileMotionSim({
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <View style={styles.header}>
         <View style={styles.titleRow}>
-          <Ionicons name="rocket-outline" size={18} color={colors.primary} />
+          <Ionicons name="rocket-outline" size={18} color={colors.coral} />
           <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
         </View>
         <TouchableOpacity onPress={() => setShowPredict((v) => !v)} hitSlop={8}>
-          <Text style={[styles.badge, { color: colors.primary }]}>
+          <Text style={[styles.badge, { color: colors.coral }]}>
             {showPredict ? 'Hide Predict' : 'Predict'}
           </Text>
         </TouchableOpacity>
@@ -181,7 +181,7 @@ export function ProjectileMotionSim({
         <Path
           d={pathD}
           fill="none"
-          stroke={colors.primary}
+          stroke={colors.coral}
           strokeWidth={2.2}
           strokeDasharray="5,4"
         />
@@ -226,8 +226,8 @@ export function ProjectileMotionSim({
                 style={[
                   styles.predictBtn,
                   {
-                    borderColor: prediction === opt ? colors.primary : colors.border,
-                    backgroundColor: prediction === opt ? `${colors.primary}20` : 'transparent',
+                    borderColor: prediction === opt ? colors.coral : colors.border,
+                    backgroundColor: prediction === opt ? `${colors.coral}20` : 'transparent',
                   },
                 ]}
               >
@@ -274,7 +274,7 @@ export function ProjectileMotionSim({
       <View style={styles.actions}>
         <TouchableOpacity
           onPress={handleLaunch}
-          style={[styles.launchBtn, { backgroundColor: colors.primary }]}
+          style={[styles.launchBtn, { backgroundColor: colors.coral }]}
         >
           <Ionicons name="play" size={16} color="#FFFFFF" />
           <Text style={styles.launchText}>{isPlaying ? 'Launching…' : 'Launch'}</Text>
