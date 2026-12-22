@@ -1753,7 +1753,7 @@ CRITICAL TEACHING RULES:
 (3) STRICT DIAGRAM RULE: DO NOT include "widgets" on normal math, algebra, equation-solving, or text chat questions! Leave "widgets" empty/omitted unless the student EXPLICITLY asks you to draw, sketch, plot, graph, or show a diagram/visual/illustration (or taps "Show visually"). NEVER draw clunky box-and-arrow flowcharts for simple equations like 2x + 3 = 11.
 (4) Put every equation step on its own clean line. NEVER use LaTeX backslashes or markdown *asterisks* — use plain Unicode (→, ≠, ≤, ≥, √, ±, ², ³, π, Ω, θ, ×, ÷).
 Return ONLY raw valid JSON: { "heading"?: string, "definition"?: string, "text": string, "equation"?: string, "steps"?: [{ "title": string, "detail": string, "calculation"?: string, "intermediateResult"?: string }], "finalAnswer"?: string, "example"?: string, "tip"?: string, "widgets"?: Widget[] }.
-Only if the student explicitly asks for a visual or simulation, choose from: "simulation" (set simId to "projectile_motion", "pendulum_motion", or "quadratic_plotter" with optional simParams), "sim_scene", "scene_graph", "table", "function_plot", "wave", "logic_gates", "molecule", "periodic_table", "chart", or "model_3d" (NEVER generate "code_sim").`;
+Only if the student explicitly asks for a visual or simulation, choose from: "simulation" (set simId to "projectile_motion", "pendulum_motion", "quadratic_plotter", "atom_builder", or "cell_explorer" with optional simParams), "sim_scene", "scene_graph", "table", "function_plot", "wave", "logic_gates", "molecule", "periodic_table", "chart", or "model_3d" (NEVER generate "code_sim").`;
 
       let reply = '';
       if (imageBase64) {

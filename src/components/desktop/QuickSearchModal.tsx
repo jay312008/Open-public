@@ -125,6 +125,22 @@ const TOOL_CATALOG: ToolCatalogItem[] = [
     icon: 'game-controller-outline',
   },
   {
+    id: 'tool-academy',
+    title: 'Career & Skills Academy',
+    subtitle: 'Python, C++, AI & creator tracks',
+    keywords: 'academy python cpp coding ai content creation career',
+    route: '/academy',
+    icon: 'code-slash-outline',
+  },
+  {
+    id: 'tool-referral',
+    title: 'Beta & Referral Portal',
+    subtitle: 'Authorized student referral dashboard',
+    keywords: 'beta referral invite commission',
+    route: '/referral',
+    icon: 'gift-outline',
+  },
+  {
     id: 'tool-groups',
     title: 'AI Study Groups',
     subtitle: 'Collaborative AI study rooms',

@@ -286,7 +286,8 @@ export const BRAINPLAY_GAMES: GameDefinition[] = [
     artwork: GAME_ARTWORK_MAP['body-explorer'],
     difficulties: ['easy', 'medium', 'hard'],
     estimatedMinutes: 5,
-    status: 'coming_soon',
+    status: 'playable',
+    featuredPriority: 11,
   },
   {
     id: 'chemistry-quest',
@@ -302,7 +303,8 @@ export const BRAINPLAY_GAMES: GameDefinition[] = [
     artwork: GAME_ARTWORK_MAP['chemistry-quest'],
     difficulties: ['easy', 'medium', 'hard'],
     estimatedMinutes: 5,
-    status: 'coming_soon',
+    status: 'playable',
+    featuredPriority: 12,
   },
   {
     id: 'physics-builder',
@@ -335,7 +337,8 @@ export const BRAINPLAY_GAMES: GameDefinition[] = [
     artwork: GAME_ARTWORK_MAP['biology-challenge'],
     difficulties: ['easy', 'medium', 'hard'],
     estimatedMinutes: 5,
-    status: 'coming_soon',
+    status: 'playable',
+    featuredPriority: 13,
   },
   {
     id: 'history-timeline',

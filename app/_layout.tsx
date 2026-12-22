@@ -153,6 +153,8 @@ function RootNavigator() {
           <Stack.Screen name="brainplay/index" />
           <Stack.Screen name="brainplay/[gameId]" />
           <Stack.Screen name="learnstream" />
+          <Stack.Screen name="academy/index" />
+          <Stack.Screen name="referral" />
         </Stack>
       </Suspense>
       <FloatingCalculator />

@@ -708,6 +708,35 @@ export default function HomeScreen() {
             </View>
           </AnimatedPressable>
 
+          {/* Career & Practical Skills Academy Card */}
+          <AnimatedPressable
+            onPress={() => router.push('/academy' as never)}
+            scaleTo={0.98}
+            style={[
+              styles.continueCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                shadowColor: colors.shadowColor,
+              },
+            ]}
+          >
+            <View style={styles.continueLeft}>
+              <View style={[styles.tagPill, { backgroundColor: colors.surfaceBlueSoft }]}>
+                <Text style={[styles.tagText, { color: colors.blue }]}>CAREER &amp; SKILLS ACADEMY</Text>
+              </View>
+              <Text style={[styles.continueTitle, { color: colors.text }]} numberOfLines={1}>
+                Python, C++, AI &amp; Creator Paths
+              </Text>
+              <Text style={[styles.continueSub, { color: colors.textSecondary }]} numberOfLines={2}>
+                Structured Foundations → Practical Projects with Molly Companion
+              </Text>
+            </View>
+            <View style={[styles.continuePlayBtn, { backgroundColor: colors.blue }]}>
+              <Ionicons name="code-slash" size={18} color="#FFFFFF" />
+            </View>
+          </AnimatedPressable>
+
           {/* Continue Learning Module (real next recommended lesson) */}
           {recommended && (
             <AnimatedPressable
