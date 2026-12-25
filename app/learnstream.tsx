@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +12,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { AppBackground } from '@/components/AppBackground';
+import { BrandHeader } from '@/components/BrandHeader';
+import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
 import { GCE_AND_UNI_SUBJECTS } from '@/data/gceCatalog';
 import { YouTubeVideoSection } from '@/components/YouTubeVideoSection';
@@ -30,7 +34,8 @@ export default function LearnStreamScreen() {
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [levelFilter, setLevelFilter] = useState<'All' | 'O-Level' | 'A-Level'>('All');
-  const [tab, setTab] = useState<'discover' | 'saved' | 'recent'>('discover');
+  const [pickerMode, setPickerMode] = useState<'subject' | 'topic' | 'library' | null>(null);
+  const [libraryTab, setLibraryTab] = useState<'saved' | 'recent'>('saved');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>(
     GCE_AND_UNI_SUBJECTS[0]?.id ?? ''
   );
@@ -64,7 +69,7 @@ export default function LearnStreamScreen() {
   }, [search, levelFilter]);
 
   const activeSubject =
-    filteredSubjects.find((s) => s.id === selectedSubjectId) ??
+    GCE_AND_UNI_SUBJECTS.find((s) => s.id === selectedSubjectId) ??
     filteredSubjects[0] ??
     GCE_AND_UNI_SUBJECTS[0];
 
@@ -74,7 +79,6 @@ export default function LearnStreamScreen() {
       ? selectedTopic
       : topics[0] ?? activeSubject?.name ?? '';
 
-  // Record recently viewed topic
   useEffect(() => {
     if (!activeSubject || !activeTopic) return;
     const entry: SavedTopicEntry = {
@@ -130,248 +134,324 @@ export default function LearnStreamScreen() {
   const openEntry = (entry: SavedTopicEntry) => {
     setSelectedSubjectId(entry.subjectId);
     setSelectedTopic(entry.topic);
-    setTab('discover');
+    setPickerMode(null);
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="arrow-back" size={22} color={colors.text} />
-        </TouchableOpacity>
-        <View style={styles.headerText}>
-          <Text style={[styles.title, { color: colors.text }]}>LearnStream</Text>
-          <Text style={[styles.subtitle, { color: colors.textMuted }]}>
-            Curated video library for GCE O-Level &amp; A-Level
-          </Text>
-        </View>
-        <TouchableOpacity onPress={toggleSaveTopic} hitSlop={10}>
-          <Ionicons
-            name={isSaved ? 'bookmark' : 'bookmark-outline'}
-            size={22}
-            color={isSaved ? colors.coral : colors.text}
-          />
-        </TouchableOpacity>
-      </View>
+    <AppBackground>
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <BrandHeader showBack title="LearnStream" />
 
-      {/* Top Mode Tabs */}
-      <View style={[styles.tabBar, { borderBottomColor: colors.border }]}>
-        {[
-          { id: 'discover' as const, label: 'Discover' },
-          { id: 'saved' as const, label: `Saved (${savedTopics.length})` },
-          { id: 'recent' as const, label: `Recent (${recentTopics.length})` },
-        ].map((t) => {
-          const active = tab === t.id;
-          return (
-            <TouchableOpacity
-              key={t.id}
-              onPress={() => setTab(t.id)}
-              style={[
-                styles.tabBtn,
-                active && { borderBottomColor: colors.coral, borderBottomWidth: 2 },
-              ]}
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+            <AnimatedPressable
+              onPress={() => setPickerMode('library')}
+              style={[styles.iconPill, { backgroundColor: colors.surface, borderColor: colors.border }]}
             >
-              <Text style={[styles.tabText, { color: active ? colors.coral : colors.textMuted }]}>
-                {t.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {tab === 'discover' ? (
-          <>
-            {/* Search */}
-            <View
-              style={[
-                styles.searchBox,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
+              <Ionicons name="albums-outline" size={16} color={colors.text} />
+              <Text style={{ color: colors.text, fontSize: 12, fontWeight: '700' }}>Library</Text>
+            </AnimatedPressable>
+            <AnimatedPressable
+              onPress={toggleSaveTopic}
+              style={[styles.iconCircle, { backgroundColor: colors.surface, borderColor: colors.border }]}
             >
-              <Ionicons name="search-outline" size={18} color={colors.textMuted} />
-              <TextInput
-                value={search}
-                onChangeText={setSearch}
-                placeholder="Search subjects or topics..."
-                placeholderTextColor={colors.textMuted}
-                style={[styles.searchInput, { color: colors.text }]}
+              <Ionicons
+                name={isSaved ? 'bookmark' : 'bookmark-outline'}
+                size={18}
+                color={isSaved ? colors.coral : colors.text}
               />
-            </View>
+            </AnimatedPressable>
+          </View>
+          {/* Compact Selector Row: Subject + Topic */}
+          <View style={styles.selectorRow}>
+            <AnimatedPressable
+              onPress={() => {
+                setSearch('');
+                setPickerMode('subject');
+              }}
+              style={[styles.selectorPill, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.selectorLabel, { color: colors.textMuted }]}>Subject</Text>
+                <Text style={[styles.selectorVal, { color: colors.text }]} numberOfLines={1}>
+                  {activeSubject?.name}
+                </Text>
+              </View>
+              <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+            </AnimatedPressable>
 
-            {/* Level Filter */}
-            <View style={styles.levelRow}>
-              {(['All', 'O-Level', 'A-Level'] as const).map((lvl) => {
-                const active = levelFilter === lvl;
-                return (
-                  <TouchableOpacity
-                    key={lvl}
-                    onPress={() => setLevelFilter(lvl)}
-                    style={[
-                      styles.levelChip,
-                      {
-                        backgroundColor: active ? colors.surfaceCoralSoft : colors.surface,
-                        borderColor: active ? colors.coral : colors.border,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={{
-                        color: active ? colors.coral : colors.textSecondary,
-                        fontSize: 12,
-                        fontWeight: '700',
-                      }}
-                    >
-                      {lvl}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            <AnimatedPressable
+              onPress={() => setPickerMode('topic')}
+              style={[styles.selectorPill, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.selectorLabel, { color: colors.textMuted }]}>Topic</Text>
+                <Text style={[styles.selectorVal, { color: colors.text }]} numberOfLines={1}>
+                  {activeTopic}
+                </Text>
+              </View>
+              <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+            </AnimatedPressable>
+          </View>
 
-            {/* Subject chips */}
-            <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Subjects</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-              {filteredSubjects.map((subj) => {
-                const active = subj.id === activeSubject?.id;
-                return (
-                  <TouchableOpacity
-                    key={subj.id}
-                    onPress={() => {
-                      setSelectedSubjectId(subj.id);
-                      setSelectedTopic('');
-                    }}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: active ? colors.coral : colors.surface,
-                        borderColor: active ? colors.coral : colors.border,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        { color: active ? '#FFFFFF' : colors.text },
-                      ]}
-                    >
-                      {subj.name}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+          {/* Compact Explain with Molly bar */}
+          <AnimatedPressable
+            onPress={handleExplainWithMolly}
+            style={[styles.mollyBtn, { backgroundColor: colors.coral }]}
+          >
+            <Ionicons name="sparkles" size={16} color="#FFFFFF" />
+            <Text style={styles.mollyBtnText} numberOfLines={1}>
+              Explain &quot;{activeTopic}&quot; with Molly
+            </Text>
+            <Ionicons name="arrow-forward" size={15} color="#FFFFFF" />
+          </AnimatedPressable>
 
-            {/* Topic chips */}
-            {topics.length > 0 && (
-              <>
-                <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Topics</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-                  {topics.map((topic) => {
-                    const active = topic === activeTopic;
-                    return (
-                      <TouchableOpacity
-                        key={topic}
-                        onPress={() => setSelectedTopic(topic)}
-                        style={[
-                          styles.chip,
-                          {
-                            backgroundColor: active ? `${colors.coral}20` : colors.surface,
-                            borderColor: active ? colors.coral : colors.border,
-                          },
-                        ]}
-                      >
-                        <Text
+          {/* Vertical YouTube-style Feed */}
+          {activeSubject && (
+            <YouTubeVideoSection
+              subject={activeSubject.name}
+              topic={activeTopic}
+              level={activeSubject.level === 'A-Level' ? 'A-Level' : 'O-Level'}
+              mode="lesson"
+            />
+          )}
+        </ScrollView>
+
+        {/* Bottom-Sheet Picker Modal */}
+        <Modal
+          visible={pickerMode !== null}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setPickerMode(null)}
+        >
+          <View style={styles.modalBackdrop}>
+            <View style={[styles.modalSheet, { backgroundColor: colors.surface }]}>
+              <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>
+                  {pickerMode === 'subject'
+                    ? 'Choose Subject'
+                    : pickerMode === 'topic'
+                      ? `${activeSubject?.name} Topics`
+                      : 'Saved & Recent'}
+                </Text>
+                <TouchableOpacity onPress={() => setPickerMode(null)} hitSlop={10}>
+                  <Ionicons name="close" size={22} color={colors.text} />
+                </TouchableOpacity>
+              </View>
+
+              {pickerMode === 'subject' && (
+                <>
+                  <View style={[styles.searchBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                    <Ionicons name="search-outline" size={17} color={colors.textMuted} />
+                    <TextInput
+                      value={search}
+                      onChangeText={setSearch}
+                      placeholder="Search subjects..."
+                      placeholderTextColor={colors.textMuted}
+                      style={[styles.searchInput, { color: colors.text }]}
+                    />
+                  </View>
+                  <View style={styles.levelRow}>
+                    {(['All', 'O-Level', 'A-Level'] as const).map((lvl) => {
+                      const on = levelFilter === lvl;
+                      return (
+                        <TouchableOpacity
+                          key={lvl}
+                          onPress={() => setLevelFilter(lvl)}
                           style={[
-                            styles.chipText,
-                            { color: active ? colors.coral : colors.text },
+                            styles.levelChip,
+                            {
+                              backgroundColor: on ? colors.coral : colors.background,
+                              borderColor: on ? colors.coral : colors.border,
+                            },
                           ]}
                         >
-                          {topic}
-                        </Text>
+                          <Text style={{ color: on ? '#FFFFFF' : colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                            {lvl}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <ScrollView style={styles.modalList}>
+                    {filteredSubjects.map((s) => {
+                      const active = s.id === activeSubject?.id;
+                      return (
+                        <TouchableOpacity
+                          key={s.id}
+                          onPress={() => {
+                            setSelectedSubjectId(s.id);
+                            setSelectedTopic('');
+                            setPickerMode(null);
+                          }}
+                          style={[
+                            styles.modalRow,
+                            { borderBottomColor: colors.borderSubtle },
+                            active && { backgroundColor: colors.surfaceCoralSoft },
+                          ]}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.modalRowTitle, { color: colors.text }]}>{s.name}</Text>
+                            <Text style={{ color: colors.textMuted, fontSize: 11.5 }}>
+                              {s.level} · {s.topics.length} topics
+                            </Text>
+                          </View>
+                          {active && <Ionicons name="checkmark-circle" size={20} color={colors.coral} />}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </>
+              )}
+
+              {pickerMode === 'topic' && (
+                <ScrollView style={styles.modalList}>
+                  {topics.map((t) => {
+                    const active = t === activeTopic;
+                    return (
+                      <TouchableOpacity
+                        key={t}
+                        onPress={() => {
+                          setSelectedTopic(t);
+                          setPickerMode(null);
+                        }}
+                        style={[
+                          styles.modalRow,
+                          { borderBottomColor: colors.borderSubtle },
+                          active && { backgroundColor: colors.surfaceCoralSoft },
+                        ]}
+                      >
+                        <Text style={[styles.modalRowTitle, { color: colors.text, flex: 1 }]}>{t}</Text>
+                        {active && <Ionicons name="checkmark-circle" size={20} color={colors.coral} />}
                       </TouchableOpacity>
                     );
                   })}
                 </ScrollView>
-              </>
-            )}
+              )}
 
-            {/* Explain with Molly CTA */}
-            <TouchableOpacity
-              onPress={handleExplainWithMolly}
-              style={[styles.mollyBtn, { backgroundColor: colors.coral }]}
-            >
-              <Ionicons name="sparkles" size={16} color="#FFFFFF" />
-              <Text style={styles.mollyBtnText}>
-                Explain &quot;{activeTopic}&quot; with Molly
-              </Text>
-            </TouchableOpacity>
-
-            {/* Embedded YouTube videos */}
-            {activeSubject && (
-              <YouTubeVideoSection
-                subject={activeSubject.name}
-                topic={activeTopic}
-                level={activeSubject.level === 'A-Level' ? 'A-Level' : 'O-Level'}
-                mode="lesson"
-              />
-            )}
-          </>
-        ) : (
-          <View style={{ gap: 10 }}>
-            {(tab === 'saved' ? savedTopics : recentTopics).length === 0 ? (
-              <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Ionicons name="videocam-outline" size={28} color={colors.textMuted} />
-                <Text style={[styles.emptyTitle, { color: colors.text }]}>
-                  {tab === 'saved' ? 'No Saved Topics Yet' : 'No Recent Topics Yet'}
-                </Text>
-                <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
-                  {tab === 'saved'
-                    ? 'Tap the bookmark icon on any topic to save it for quick revision.'
-                    : 'Topics you browse in LearnStream appear here so you can continue watching.'}
-                </Text>
-              </View>
-            ) : (
-              (tab === 'saved' ? savedTopics : recentTopics).map((entry) => (
-                <TouchableOpacity
-                  key={`${entry.subjectId}-${entry.topic}`}
-                  onPress={() => openEntry(entry)}
-                  style={[styles.entryCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.entryTopic, { color: colors.text }]}>{entry.topic}</Text>
-                    <Text style={[styles.entrySub, { color: colors.textMuted }]}>
-                      {entry.subjectName} · {entry.level}
-                    </Text>
+              {pickerMode === 'library' && (
+                <>
+                  <View style={styles.levelRow}>
+                    {[
+                      { id: 'saved' as const, label: `Saved (${savedTopics.length})` },
+                      { id: 'recent' as const, label: `Recent (${recentTopics.length})` },
+                    ].map((t) => {
+                      const on = libraryTab === t.id;
+                      return (
+                        <TouchableOpacity
+                          key={t.id}
+                          onPress={() => setLibraryTab(t.id)}
+                          style={[
+                            styles.levelChip,
+                            {
+                              backgroundColor: on ? colors.coral : colors.background,
+                              borderColor: on ? colors.coral : colors.border,
+                            },
+                          ]}
+                        >
+                          <Text style={{ color: on ? '#FFFFFF' : colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                            {t.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
-                  <Ionicons name="play-circle-outline" size={24} color={colors.coral} />
-                </TouchableOpacity>
-              ))
-            )}
+                  <ScrollView style={styles.modalList}>
+                    {(libraryTab === 'saved' ? savedTopics : recentTopics).length === 0 ? (
+                      <Text style={{ color: colors.textMuted, textAlign: 'center', paddingVertical: 24 }}>
+                        Nothing here yet.
+                      </Text>
+                    ) : (
+                      (libraryTab === 'saved' ? savedTopics : recentTopics).map((entry) => (
+                        <TouchableOpacity
+                          key={`${entry.subjectId}-${entry.topic}`}
+                          onPress={() => openEntry(entry)}
+                          style={[styles.modalRow, { borderBottomColor: colors.borderSubtle }]}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.modalRowTitle, { color: colors.text }]}>{entry.topic}</Text>
+                            <Text style={{ color: colors.textMuted, fontSize: 11.5 }}>
+                              {entry.subjectName} · {entry.level}
+                            </Text>
+                          </View>
+                          <Ionicons name="play-circle-outline" size={22} color={colors.coral} />
+                        </TouchableOpacity>
+                      ))
+                    )}
+                  </ScrollView>
+                </>
+              )}
+            </View>
           </View>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+        </Modal>
+      </SafeAreaView>
+    </AppBackground>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  header: {
+  content: { paddingHorizontal: 16, paddingBottom: 40, gap: 12 },
+  iconPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
+    gap: 5,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  iconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectorRow: { flexDirection: 'row', gap: 10 },
+  selectorPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  selectorLabel: { fontSize: 10.5, fontWeight: '700', textTransform: 'uppercase' },
+  selectorVal: { fontSize: 13.5, fontWeight: '800', marginTop: 1 },
+  mollyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 14,
     paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  mollyBtnText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '800', flex: 1, textAlign: 'center' },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 16,
+    maxHeight: '78%',
+    gap: 12,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  headerText: { flex: 1 },
-  title: { fontSize: 18, fontWeight: '800' },
-  subtitle: { fontSize: 12 },
-  tabBar: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16 },
-  tabBtn: { flex: 1, alignItems: 'center', paddingVertical: 10 },
-  tabText: { fontSize: 13, fontWeight: '700' },
-  content: { padding: 16, gap: 12 },
+  modalTitle: { fontSize: 16.5, fontWeight: '800' },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -379,36 +459,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 8,
   },
   searchInput: { flex: 1, fontSize: 14 },
   levelRow: { flexDirection: 'row', gap: 8 },
   levelChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  sectionLabel: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginTop: 4 },
-  chipRow: { flexGrow: 0 },
-  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, marginRight: 8 },
-  chipText: { fontSize: 13, fontWeight: '600' },
-  mollyBtn: {
+  modalList: { maxHeight: 380 },
+  modalRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderRadius: 12,
     paddingVertical: 12,
-    marginVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  mollyBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  emptyCard: { borderWidth: 1, borderRadius: 16, padding: 24, alignItems: 'center', gap: 8 },
-  emptyTitle: { fontSize: 15, fontWeight: '800' },
-  emptySub: { fontSize: 13, textAlign: 'center', lineHeight: 18 },
-  entryCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 14,
-    gap: 12,
-  },
-  entryTopic: { fontSize: 14.5, fontWeight: '700' },
-  entrySub: { fontSize: 12, marginTop: 2 },
+  modalRowTitle: { fontSize: 14, fontWeight: '700' },
 });
