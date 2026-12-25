@@ -532,6 +532,7 @@ export interface TeacherConfig {
   qwenRealtimeVoice?: string;
   inworldVoiceEnabled?: boolean;
   inworldVoiceId?: string;
+  voiceProvider?: 'inworld' | 'atlascloud' | 'device';
   voicePitch?: number;
   personalityId: TeacherPersonalityId;
   acknowledgedWarnings: string[];
@@ -551,6 +552,8 @@ export const DEFAULT_TEACHER_CONFIG: TeacherConfig = {
   voiceId: 'us_clear',
   deviceVoiceIdentifier: undefined,
   naturalStudioVoice: false,
+  inworldVoiceEnabled: true,
+  voiceProvider: 'inworld',
   voicePitch: 1.0,
   personalityId: 'calm_teacher',
   acknowledgedWarnings: [],

@@ -222,7 +222,11 @@ export interface InworldVoiceOption {
   provider?: string;
 }
 
-export async function fetchInworldVoices(langPrefix?: string): Promise<{
+export async function fetchInworldVoices(
+  langPrefix?: string,
+  preferredProvider: 'inworld' | 'atlascloud' | 'device' = 'inworld',
+  forceRecheck = false
+): Promise<{
   voices: InworldVoiceOption[];
   activeProvider?: 'inworld' | 'atlascloud' | 'device';
   providerLabel?: string;
@@ -236,7 +240,11 @@ export async function fetchInworldVoices(langPrefix?: string): Promise<{
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ language: langPrefix || '' }),
+        body: JSON.stringify({
+          language: langPrefix || '',
+          preferredProvider,
+          forceRecheck,
+        }),
       }
     );
     const data = (await res.json()) as {

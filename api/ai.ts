@@ -794,15 +794,33 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
       const atlasKey = getAtlasApiKey();
       const atlasTtsModel = process.env.ATLAS_CLOUD_TTS_MODEL || DEFAULT_ATLAS_TTS_MODEL;
       const inworldModel = process.env.INWORLD_TTS_MODEL || DEFAULT_INWORLD_TTS_MODEL;
+      const preferredProvider =
+        body.preferredProvider === 'atlascloud' || body.preferredProvider === 'device' || body.preferredProvider === 'inworld'
+          ? (body.preferredProvider as 'inworld' | 'atlascloud' | 'device')
+          : 'inworld';
+      const forceRecheck = Boolean(body.forceRecheck);
+      if (forceRecheck) {
+        inworldCreditsExhaustedAt = 0;
+      }
 
-      const sendAtlasFallback = (reason: string) => {
+      if (preferredProvider === 'device') {
+        res.status(200).json({
+          voices: [],
+          model: 'device',
+          activeProvider: 'device',
+          providerLabel: 'Device Built-in Voice (Free)',
+        });
+        return;
+      }
+
+      const sendAtlasFallback = (reason?: string) => {
         if (atlasKey) {
           res.status(200).json({
             voices: ATLAS_CLOUD_VOICES,
             model: atlasTtsModel,
             activeProvider: 'atlascloud',
             providerLabel: `Atlas Cloud (${atlasTtsModel})`,
-            fallbackReason: reason,
+            ...(reason ? { fallbackReason: reason } : {}),
           });
           return;
         }
@@ -810,18 +828,23 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
           voices: [],
           model: 'device',
           activeProvider: 'device',
-          providerLabel: 'Device Built-in Voice',
-          fallbackReason: reason,
+          providerLabel: 'Device Built-in Voice (Free)',
+          fallbackReason: reason || 'Atlas Cloud is not configured — using free Device Built-in Voice.',
         });
       };
 
-      if (!apiKey) {
-        sendAtlasFallback('Inworld API key is not configured — connected to Atlas Cloud Studio Voices.');
+      if (preferredProvider === 'atlascloud') {
+        sendAtlasFallback();
         return;
       }
 
-      // If we recently observed Inworld returning 402/401/403, immediately report Atlas Cloud honestly
-      const exhaustedRecently = inworldCreditsExhaustedAt > 0 && Date.now() - inworldCreditsExhaustedAt < 10 * 60 * 1000;
+      if (!apiKey) {
+        sendAtlasFallback('Inworld API key is not configured — automatically using Atlas Cloud Studio Voices.');
+        return;
+      }
+
+      // If we recently observed Inworld returning 402/401/403 (and not forceRecheck), report Atlas Cloud honestly
+      const exhaustedRecently = !forceRecheck && inworldCreditsExhaustedAt > 0 && Date.now() - inworldCreditsExhaustedAt < 10 * 60 * 1000;
       if (exhaustedRecently) {
         sendAtlasFallback('Inworld credits are exhausted — automatically connected to Atlas Cloud Studio Voices.');
         return;

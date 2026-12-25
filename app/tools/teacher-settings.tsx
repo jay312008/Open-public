@@ -40,7 +40,10 @@ export default function TeacherSettingsScreen() {
     qwenRealtimeEnabled: false,
     qwenRealtimeVoice: teacherConfig.qwenRealtimeVoice || 'Cherry',
     inworldVoiceEnabled: teacherConfig.inworldVoiceEnabled !== false,
-    inworldVoiceId: teacherConfig.inworldVoiceId || 'ara',
+    inworldVoiceId: teacherConfig.inworldVoiceId || 'Sarah',
+    voiceProvider:
+      teacherConfig.voiceProvider ??
+      (teacherConfig.inworldVoiceEnabled === false ? 'device' : 'inworld'),
     voicePitch: teacherConfig.voicePitch ?? 1.0,
     acknowledgedWarnings:
       profile.teacherPreferences?.acknowledgedWarnings ?? teacherConfig.acknowledgedWarnings ?? [],
@@ -49,7 +52,9 @@ export default function TeacherSettingsScreen() {
   const [inworldVoices, setInworldVoices] = useState<InworldVoiceOption[]>([]);
   const [inworldLoading, setInworldLoading] = useState(false);
   const [inworldErr, setInworldErr] = useState<string | null>(null);
-  const [activeVoiceProvider, setActiveVoiceProvider] = useState<'inworld' | 'atlascloud' | 'device'>('atlascloud');
+  const [activeVoiceProvider, setActiveVoiceProvider] = useState<'inworld' | 'atlascloud' | 'device'>(
+    draft.voiceProvider || 'inworld'
+  );
   const [voiceProviderLabel, setVoiceProviderLabel] = useState<string>('Checking connected voice model...');
   const [voiceFallbackReason, setVoiceFallbackReason] = useState<string | null>(null);
   const isOnboarding = onboarding === '1' || !teacherConfig.onboardingCompleted;
@@ -64,17 +69,21 @@ export default function TeacherSettingsScreen() {
     };
   }, [draft.language]);
 
+  const selectedProvider: 'inworld' | 'atlascloud' | 'device' =
+    draft.voiceProvider ?? (draft.inworldVoiceEnabled === false ? 'device' : 'inworld');
+
   useEffect(() => {
-    if (!draft.inworldVoiceEnabled) {
+    if (selectedProvider === 'device') {
       setActiveVoiceProvider('device');
-      setVoiceProviderLabel('Device Built-in Voice (Instant Offline)');
+      setVoiceProviderLabel('Device Built-in Voice (Free Offline)');
       setVoiceFallbackReason(null);
+      setInworldVoices([]);
       return;
     }
     let active = true;
     setInworldLoading(true);
     setInworldErr(null);
-    void fetchInworldVoices(draft.language || 'en').then((res) => {
+    void fetchInworldVoices(draft.language || 'en', selectedProvider, true).then((res) => {
       if (!active) return;
       setInworldLoading(false);
       if (res.error) setInworldErr(res.error);
@@ -82,7 +91,6 @@ export default function TeacherSettingsScreen() {
       if (res.activeProvider) setActiveVoiceProvider(res.activeProvider);
       if (res.providerLabel) setVoiceProviderLabel(res.providerLabel);
       setVoiceFallbackReason(res.fallbackReason ?? null);
-      // If active provider switched to Atlas Cloud and current voiceId isn't in the returned list, pick first valid voice
       if (res.voices.length > 0 && !res.voices.some((v) => v.voiceId === draft.inworldVoiceId)) {
         setDraft((d) => ({ ...d, inworldVoiceId: res.voices[0].voiceId }));
       }
@@ -90,7 +98,7 @@ export default function TeacherSettingsScreen() {
     return () => {
       active = false;
     };
-  }, [draft.inworldVoiceEnabled, draft.language]);
+  }, [selectedProvider, draft.language]);
 
   const activePersonality = getPersonalityById(draft.personalityId);
   const activeVoice = getVoiceById(draft.voiceId);
@@ -341,76 +349,118 @@ export default function TeacherSettingsScreen() {
               </View>
             </View>
 
-            {/* Connected Cloud Voice Engine (Honest Live Status — Atlas Cloud xai/tts-v1 or Inworld AI) */}
+            {/* Connected Voice Engine Selector (Inworld AI -> Atlas Cloud -> Device Built-in Free) */}
             <View
               style={{
                 marginTop: 6,
                 padding: 12,
                 borderRadius: 14,
                 gap: 10,
-                backgroundColor: draft.inworldVoiceEnabled ? colors.surfaceCoralSoft : colors.surfaceMuted,
+                backgroundColor: selectedProvider !== 'device' ? colors.surfaceCoralSoft : colors.surfaceMuted,
                 borderWidth: 1,
-                borderColor: draft.inworldVoiceEnabled ? colors.coral + '44' : colors.border,
+                borderColor: selectedProvider !== 'device' ? colors.coral + '44' : colors.border,
               }}
             >
-              <View style={styles.switchRow}>
-                <View style={{ flex: 1, gap: 3 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.text }}>
-                      Cloud Studio Teacher Voice
-                    </Text>
-                    <View
+              <View style={{ gap: 4 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.text }}>
+                    Live Teacher Voice Engine
+                  </Text>
+                  <View
+                    style={{
+                      paddingHorizontal: 8,
+                      paddingVertical: 2,
+                      borderRadius: 999,
+                      backgroundColor: activeVoiceProvider === 'inworld' || activeVoiceProvider === 'atlascloud' ? colors.surfaceMint : colors.surface,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                    }}
+                  >
+                    <Text
                       style={{
-                        paddingHorizontal: 8,
-                        paddingVertical: 2,
-                        borderRadius: 999,
-                        backgroundColor:
-                          !draft.inworldVoiceEnabled
-                            ? colors.surface
-                            : activeVoiceProvider === 'atlascloud'
-                              ? colors.surfaceMint
-                              : activeVoiceProvider === 'inworld'
-                                ? colors.surface
-                                : colors.surface,
-                        borderWidth: 1,
-                        borderColor: colors.border,
+                        fontSize: 10,
+                        fontWeight: '800',
+                        color: activeVoiceProvider === 'inworld' || activeVoiceProvider === 'atlascloud' ? colors.mintDark : colors.textSecondary,
                       }}
                     >
-                      <Text
-                        style={{
-                          fontSize: 10,
-                          fontWeight: '800',
-                          color:
-                            draft.inworldVoiceEnabled && activeVoiceProvider === 'atlascloud'
-                              ? colors.mintDark
-                              : colors.textSecondary,
-                        }}
-                      >
-                        {draft.inworldVoiceEnabled ? voiceProviderLabel : 'OFF · Device Voice'}
-                      </Text>
-                    </View>
+                      Active: {voiceProviderLabel}
+                    </Text>
                   </View>
-                  <Text style={{ fontSize: 11.5, color: colors.textSecondary, lineHeight: 16 }}>
-                    {draft.inworldVoiceEnabled
-                      ? `Active voice: ${draft.inworldVoiceId || 'ara'} · Connected to ${voiceProviderLabel}.`
-                      : 'OFF · Using instant built-in device voice with zero cloud requests.'}
-                  </Text>
                 </View>
-                <Switch
-                  value={Boolean(draft.inworldVoiceEnabled)}
-                  onValueChange={(val) =>
-                    setDraft((d) => ({
-                      ...d,
-                      inworldVoiceEnabled: val,
-                      naturalStudioVoice: false,
-                      qwenRealtimeEnabled: false,
-                    }))
-                  }
-                  trackColor={{ false: colors.border, true: colors.coral }}
-                />
+                <Text style={{ fontSize: 11.5, color: colors.textSecondary, lineHeight: 16 }}>
+                  Choose your voice engine. If Inworld AI is unavailable, LearnyMol automatically falls back to Atlas Cloud, then free Device Built-in Voice.
+                </Text>
               </View>
 
-              {draft.inworldVoiceEnabled && voiceFallbackReason ? (
+              {/* 3-Option Provider Selector */}
+              <View style={{ gap: 7 }}>
+                {[
+                  {
+                    id: 'inworld' as const,
+                    title: 'Inworld AI (Default)',
+                    sub: 'Ultra-low latency realtime & flash voices · Falls back to Atlas Cloud if inactive',
+                    icon: 'flash-outline' as const,
+                  },
+                  {
+                    id: 'atlascloud' as const,
+                    title: 'Atlas Cloud Studio',
+                    sub: 'Natural xai/tts-v1 studio voices (Ara, Eve, Rex, Sal, Leo) · Falls back to Device if inactive',
+                    icon: 'cloud-outline' as const,
+                  },
+                  {
+                    id: 'device' as const,
+                    title: 'Device Built-in Voice (Free)',
+                    sub: 'Instant offline speech using your phone/browser — zero cloud credits',
+                    icon: 'phone-portrait-outline' as const,
+                  },
+                ].map((opt) => {
+                  const isSelected = selectedProvider === opt.id;
+                  return (
+                    <AnimatedPressable
+                      key={opt.id}
+                      onPress={() =>
+                        setDraft((d) => ({
+                          ...d,
+                          voiceProvider: opt.id,
+                          inworldVoiceEnabled: opt.id !== 'device',
+                          naturalStudioVoice: false,
+                          qwenRealtimeEnabled: false,
+                        }))
+                      }
+                      style={[
+                        styles.personalityRow,
+                        {
+                          paddingVertical: 9,
+                          backgroundColor: isSelected ? colors.surface : colors.surfaceMuted,
+                          borderColor: isSelected ? colors.coral : colors.border,
+                          borderWidth: isSelected ? 1.5 : 1,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={opt.icon}
+                        size={18}
+                        color={isSelected ? colors.coral : colors.textSecondary}
+                      />
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>
+                          {opt.title}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: colors.textSecondary, lineHeight: 15 }}>
+                          {opt.sub}
+                        </Text>
+                      </View>
+                      <Ionicons
+                        name={isSelected ? 'radio-button-on' : 'radio-button-off'}
+                        size={19}
+                        color={isSelected ? colors.coral : colors.textMuted}
+                      />
+                    </AnimatedPressable>
+                  );
+                })}
+              </View>
+
+              {selectedProvider !== 'device' && voiceFallbackReason ? (
                 <View
                   style={{
                     flexDirection: 'row',
@@ -431,7 +481,7 @@ export default function TeacherSettingsScreen() {
                 </View>
               ) : null}
 
-              {draft.inworldVoiceEnabled ? (
+              {selectedProvider !== 'device' ? (
                 <View style={{ gap: 6, marginTop: 2 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                     <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.text }}>
@@ -448,7 +498,7 @@ export default function TeacherSettingsScreen() {
                         setInworldErr(null);
                         try {
                           const langPrefix = draft.language === 'fr' ? 'fr' : draft.language === 'en' ? 'en' : undefined;
-                          const res = await fetchInworldVoices(langPrefix);
+                          const res = await fetchInworldVoices(langPrefix, selectedProvider, true);
                           setInworldVoices(res.voices);
                           if (res.activeProvider) setActiveVoiceProvider(res.activeProvider);
                           if (res.providerLabel) setVoiceProviderLabel(res.providerLabel);
