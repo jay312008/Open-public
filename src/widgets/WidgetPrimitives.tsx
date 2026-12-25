@@ -204,7 +204,7 @@ export type WidgetIconName =
 
 export function WidgetVectorIcon({
   name,
-  size = 18,
+  size = 22,
   color = '#F07867',
   bgColor,
 }: {
@@ -216,53 +216,53 @@ export function WidgetVectorIcon({
   let inner = '';
   switch (name) {
     case 'calendar':
-      inner = `<rect x="3.5" y="5" width="17" height="15.5" rx="3.5" fill="none" stroke="${color}" stroke-width="2"/>
-        <line x1="3.5" y1="9.5" x2="20.5" y2="9.5" stroke="${color}" stroke-width="1.8"/>
-        <line x1="8" y1="3" x2="8" y2="6.5" stroke="${color}" stroke-width="2" stroke-linecap="round"/>
-        <line x1="16" y1="3" x2="16" y2="6.5" stroke="${color}" stroke-width="2" stroke-linecap="round"/>`;
+      inner = `<rect x="3.5" y="5" width="17" height="15.5" rx="3.5" fill="none" stroke="${color}" stroke-width="2.2"/>
+        <line x1="3.5" y1="9.5" x2="20.5" y2="9.5" stroke="${color}" stroke-width="2"/>
+        <line x1="8" y1="3" x2="8" y2="6.5" stroke="${color}" stroke-width="2.2" stroke-linecap="round"/>
+        <line x1="16" y1="3" x2="16" y2="6.5" stroke="${color}" stroke-width="2.2" stroke-linecap="round"/>`;
       break;
     case 'exam':
-      inner = `<path d="M12 4L3 8.5L12 13L21 8.5L12 4Z" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M6.5 10.5V15.8C6.5 17.6 9 19.2 12 19.2C15 19.2 17.5 17.6 17.5 15.8V10.5" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round"/>`;
+      inner = `<path d="M12 4L3 8.5L12 13L21 8.5L12 4Z" fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M6.5 10.5V15.8C6.5 17.6 9 19.2 12 19.2C15 19.2 17.5 17.6 17.5 15.8V10.5" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round"/>`;
       break;
     case 'challenge':
-      inner = `<circle cx="12" cy="12" r="8.5" fill="none" stroke="${color}" stroke-width="2"/>
-        <circle cx="12" cy="12" r="4.5" fill="none" stroke="${color}" stroke-width="1.8"/>
-        <circle cx="12" cy="12" r="1.8" fill="${color}"/>`;
+      inner = `<circle cx="12" cy="12" r="8.5" fill="none" stroke="${color}" stroke-width="2.2"/>
+        <circle cx="12" cy="12" r="4.5" fill="none" stroke="${color}" stroke-width="2"/>
+        <circle cx="12" cy="12" r="2" fill="${color}"/>`;
       break;
     case 'molly':
       inner = `<path d="M12 3.5L14.1 9.4L20 11.5L14.1 13.6L12 19.5L9.9 13.6L4 11.5L9.9 9.4L12 3.5Z" fill="${color}"/>`;
       break;
     case 'progress':
-      inner = `<rect x="4" y="13" width="3.8" height="7" rx="1.5" fill="${color}" opacity="0.55"/>
-        <rect x="10.1" y="9" width="3.8" height="11" rx="1.5" fill="${color}" opacity="0.8"/>
-        <rect x="16.2" y="4.5" width="3.8" height="15.5" rx="1.5" fill="${color}"/>`;
+      inner = `<rect x="4" y="13" width="4" height="7" rx="1.5" fill="${color}" opacity="0.6"/>
+        <rect x="10" y="9" width="4" height="11" rx="1.5" fill="${color}" opacity="0.82"/>
+        <rect x="16" y="4.5" width="4" height="15.5" rx="1.5" fill="${color}"/>`;
       break;
     case 'checkDone':
       inner = `<circle cx="12" cy="12" r="9.5" fill="${color}"/>
-        <path d="M8 12.3L10.7 15L16.2 9.3" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+        <path d="M8 12.3L10.7 15L16.2 9.3" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`;
       break;
     case 'checkOpen':
-      inner = `<circle cx="12" cy="12" r="8.8" fill="${bgColor || 'none'}" stroke="${color}" stroke-width="1.8"/>`;
+      inner = `<circle cx="12" cy="12" r="8.8" fill="${bgColor || 'none'}" stroke="${color}" stroke-width="2"/>`;
       break;
     case 'clock':
-      inner = `<circle cx="12" cy="12" r="8.5" fill="none" stroke="${color}" stroke-width="1.9"/>
-        <path d="M12 7.5V12.2L15.2 14" fill="none" stroke="${color}" stroke-width="1.9" stroke-linecap="round"/>`;
+      inner = `<circle cx="12" cy="12" r="8.5" fill="none" stroke="${color}" stroke-width="2.1"/>
+        <path d="M12 7.5V12.2L15.2 14" fill="none" stroke="${color}" stroke-width="2.1" stroke-linecap="round"/>`;
       break;
     case 'arrowRight':
-      inner = `<path d="M5 12H18.5M13 6.5L18.8 12L13 17.5" fill="none" stroke="${color}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>`;
+      inner = `<path d="M5 12H18.5M13 6.5L18.8 12L13 17.5" fill="none" stroke="${color}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>`;
       break;
     case 'refresh':
-      inner = `<path d="M19 8A8 8 0 1 0 20 13.5" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round"/>
-        <path d="M19.5 4V8.5H15" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+      inner = `<path d="M19 8A8 8 0 1 0 20 13.5" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M19.5 4V8.5H15" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
       break;
     case 'lock':
-      inner = `<rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="${color}" stroke-width="2"/>
-        <path d="M8.5 10.5V7.8C8.5 5.8 10 4.3 12 4.3C14 4.3 15.5 5.8 15.5 7.8V10.5" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round"/>`;
+      inner = `<rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="${color}" stroke-width="2.2"/>
+        <path d="M8.5 10.5V7.8C8.5 5.8 10 4.3 12 4.3C14 4.3 15.5 5.8 15.5 7.8V10.5" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round"/>`;
       break;
     case 'offline':
-      inner = `<path d="M4.5 9.5C9.2 5.8 14.8 5.8 19.5 9.5M7.8 13C10.5 11 13.5 11 16.2 13" fill="none" stroke="${color}" stroke-width="1.9" stroke-linecap="round"/>
-        <circle cx="12" cy="16.8" r="1.5" fill="${color}"/>`;
+      inner = `<path d="M4.5 9.5C9.2 5.8 14.8 5.8 19.5 9.5M7.8 13C10.5 11 13.5 11 16.2 13" fill="none" stroke="${color}" stroke-width="2.1" stroke-linecap="round"/>
+        <circle cx="12" cy="16.8" r="1.7" fill="${color}"/>`;
       break;
   }
 
@@ -295,7 +295,18 @@ export function WidgetHeaderRow({
       }}
     >
       <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <WidgetVectorIcon name={icon} size={14} color={tint} />
+        <FlexWidget
+          style={{
+            width: 26,
+            height: 26,
+            borderRadius: 8,
+            backgroundColor: palette.surfaceCoral,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <WidgetVectorIcon name={icon} size={18} color={tint} />
+        </FlexWidget>
         <TextWidget
           text={label.toUpperCase()}
           maxLines={1}
@@ -303,8 +314,8 @@ export function WidgetHeaderRow({
             fontSize: WIDGET_TYPE.eyebrow,
             fontWeight: '700',
             letterSpacing: 0.6,
-            color: palette.textSecondary,
-            marginLeft: 5,
+            color: palette.text,
+            marginLeft: 7,
           }}
         />
       </FlexWidget>
