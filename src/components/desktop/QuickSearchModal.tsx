@@ -133,6 +133,14 @@ const TOOL_CATALOG: ToolCatalogItem[] = [
     icon: 'code-slash-outline',
   },
   {
+    id: 'tool-moments',
+    title: 'Molly Moments',
+    subtitle: 'Streaks, achievements & monthly recap',
+    keywords: 'molly moments streak achievements badges trophy recap',
+    route: '/moments',
+    icon: 'trophy-outline',
+  },
+  {
     id: 'tool-referral',
     title: 'Beta & Referral Portal',
     subtitle: 'Authorized student referral dashboard',

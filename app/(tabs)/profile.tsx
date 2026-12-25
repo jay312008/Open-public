@@ -316,6 +316,14 @@ export default function ProfileScreen() {
                 route: '/(tabs)/journey' as const,
               },
               {
+                icon: 'sparkles-outline' as const,
+                color: colors.coral,
+                bg: colors.surfaceCoralSoft,
+                title: 'Molly Moments',
+                sub: 'Streaks, achievements & monthly recap',
+                route: '/moments' as const,
+              },
+              {
                 icon: 'trophy-outline' as const,
                 color: colors.gold,
                 bg: colors.surfaceAmberSoft,

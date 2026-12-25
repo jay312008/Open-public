@@ -155,6 +155,7 @@ function RootNavigator() {
           <Stack.Screen name="learnstream" />
           <Stack.Screen name="academy/index" />
           <Stack.Screen name="referral" />
+          <Stack.Screen name="moments" />
         </Stack>
       </Suspense>
       <FloatingCalculator />
