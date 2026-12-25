@@ -282,9 +282,10 @@ export function YouTubeVideoSection({ topic, subject, level = 'O-Level', mode }:
       )}
 
       {videos.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+        <View style={{ gap: 14 }}>
           {videos.map((v) => {
             const playing = activeVideo?.videoId === v.videoId;
+            const channelInitial = (v.channelTitle || 'Y').trim().charAt(0).toUpperCase();
             return (
               <AnimatedPressable
                 key={v.videoId}
@@ -301,21 +302,34 @@ export function YouTubeVideoSection({ topic, subject, level = 'O-Level', mode }:
                 <View style={styles.thumbWrap}>
                   <Image source={{ uri: v.thumbnailUrl }} style={styles.thumb} resizeMode="cover" />
                   <View style={styles.playOverlay}>
-                    <Ionicons name={playing ? 'pause' : 'play'} size={18} color="#FFFFFF" />
+                    <Ionicons name={playing ? 'pause' : 'play'} size={22} color="#FFFFFF" />
                   </View>
+                  {playing && (
+                    <View style={styles.playingBadge}>
+                      <Text style={styles.playingBadgeText}>NOW PLAYING</Text>
+                    </View>
+                  )}
                 </View>
-                <View style={{ padding: 9, gap: 3 }}>
-                  <Text style={{ color: colors.text, fontSize: 12.5, fontWeight: '800', lineHeight: 17 }} numberOfLines={2}>
-                    {v.title}
-                  </Text>
-                  <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '600' }} numberOfLines={1}>
-                    {v.channelTitle}
-                  </Text>
+                <View style={styles.ytMetaRow}>
+                  <View style={[styles.channelAvatar, { backgroundColor: colors.coral }]}>
+                    <Text style={styles.channelAvatarText}>{channelInitial}</Text>
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text
+                      style={{ color: colors.text, fontSize: 13.5, fontWeight: '800', lineHeight: 18 }}
+                      numberOfLines={2}
+                    >
+                      {v.title}
+                    </Text>
+                    <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }} numberOfLines={1}>
+                      {v.channelTitle} · Educational Video
+                    </Text>
+                  </View>
                 </View>
               </AnimatedPressable>
             );
           })}
-        </ScrollView>
+        </View>
       )}
 
       {/* In-App Native Video Player (stays inside LearnyMol, supports landscape) */}
@@ -453,18 +467,31 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iframeBox: { borderRadius: 12, overflow: 'hidden', backgroundColor: '#000000' },
-  videoCard: { width: 224, borderRadius: 14, overflow: 'hidden' },
-  thumbWrap: { width: '100%', height: 122, backgroundColor: '#0F172A', justifyContent: 'center', alignItems: 'center' },
+  videoCard: { width: '100%', borderRadius: 14, overflow: 'hidden' },
+  thumbWrap: { width: '100%', aspectRatio: 16 / 9, backgroundColor: '#0F172A', justifyContent: 'center', alignItems: 'center' },
   thumb: { width: '100%', height: '100%' },
   playOverlay: {
     position: 'absolute',
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(220,38,38,0.9)',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(220,38,38,0.92)',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  playingBadge: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    backgroundColor: 'rgba(0,0,0,0.78)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  playingBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  ytMetaRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 11 },
+  channelAvatar: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+  channelAvatarText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
   playerScreen: { flex: 1, backgroundColor: '#0B0F17' },
   playerTopBar: {
     flexDirection: 'row',

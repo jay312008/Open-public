@@ -679,63 +679,29 @@ export default function HomeScreen() {
             onPress={() => router.push('/brainplay' as never)}
           />
 
-          {/* LearnStream Video Library Card */}
-          <AnimatedPressable
+          {/* Layered Card 11: LearnStream Video Library */}
+          <LayeredFeatureCard
+            title="LearnStream"
+            badgeText="Video Library · O-Level & A-Level"
+            subtitle="Watch curated GCE topic videos and jump straight into Molly"
+            accentColor="#FF6B4A"
+            backgroundSource={HomeCardAssets.learnstreamBg}
+            foregroundSource={HomeCardAssets.learnstreamFg}
+            foregroundWidthPercent="43%"
             onPress={() => router.push('/learnstream' as never)}
-            scaleTo={0.98}
-            style={[
-              styles.continueCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                shadowColor: colors.shadowColor,
-              },
-            ]}
-          >
-            <View style={styles.continueLeft}>
-              <View style={[styles.tagPill, { backgroundColor: colors.surfaceCoralSoft }]}>
-                <Text style={[styles.tagText, { color: colors.coral }]}>LEARNSTREAM · VIDEO LIBRARY</Text>
-              </View>
-              <Text style={[styles.continueTitle, { color: colors.text }]} numberOfLines={1}>
-                Watch GCE Lessons &amp; Ask Molly
-              </Text>
-              <Text style={[styles.continueSub, { color: colors.textSecondary }]} numberOfLines={2}>
-                Browse curated O-Level &amp; A-Level topic videos and jump straight into Molly
-              </Text>
-            </View>
-            <View style={[styles.continuePlayBtn, { backgroundColor: colors.coral }]}>
-              <Ionicons name="videocam" size={18} color="#FFFFFF" />
-            </View>
-          </AnimatedPressable>
+          />
 
-          {/* Career & Practical Skills Academy Card */}
-          <AnimatedPressable
+          {/* Layered Card 12: Career & Practical Skills Academy */}
+          <LayeredFeatureCard
+            title="Career Academy"
+            badgeText="Python · C++ · AI · Creator"
+            subtitle="Structured Foundations to Practical Projects with Molly Companion"
+            accentColor="#2563EB"
+            backgroundSource={HomeCardAssets.academyBg}
+            foregroundSource={HomeCardAssets.academyFg}
+            foregroundWidthPercent="43%"
             onPress={() => router.push('/academy' as never)}
-            scaleTo={0.98}
-            style={[
-              styles.continueCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                shadowColor: colors.shadowColor,
-              },
-            ]}
-          >
-            <View style={styles.continueLeft}>
-              <View style={[styles.tagPill, { backgroundColor: colors.surfaceBlueSoft }]}>
-                <Text style={[styles.tagText, { color: colors.blue }]}>CAREER &amp; SKILLS ACADEMY</Text>
-              </View>
-              <Text style={[styles.continueTitle, { color: colors.text }]} numberOfLines={1}>
-                Python, C++, AI &amp; Creator Paths
-              </Text>
-              <Text style={[styles.continueSub, { color: colors.textSecondary }]} numberOfLines={2}>
-                Structured Foundations → Practical Projects with Molly Companion
-              </Text>
-            </View>
-            <View style={[styles.continuePlayBtn, { backgroundColor: colors.blue }]}>
-              <Ionicons name="code-slash" size={18} color="#FFFFFF" />
-            </View>
-          </AnimatedPressable>
+          />
 
           {/* Continue Learning Module (real next recommended lesson) */}
           {recommended && (

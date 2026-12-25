@@ -27,6 +27,10 @@ export const HomeCardAssets = {
   teacherStudioFg: require('../../assets/images/home/teacher_studio_fg.png') as ImageSourcePropType,
   brainplayBg: require('../../assets/images/home/brainplay_bg.jpg') as ImageSourcePropType,
   brainplayFg: require('../../assets/images/home/brainplay_fg.png') as ImageSourcePropType,
+  learnstreamBg: require('../../assets/images/home/learnstream_bg.jpg') as ImageSourcePropType,
+  learnstreamFg: require('../../assets/images/home/learnstream_fg.png') as ImageSourcePropType,
+  academyBg: require('../../assets/images/home/academy_bg.jpg') as ImageSourcePropType,
+  academyFg: require('../../assets/images/home/academy_fg.png') as ImageSourcePropType,
 };
 
 export const SubjectCardAssets = {
