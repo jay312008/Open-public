@@ -120,7 +120,7 @@ export function ExamCountdownWidget({
         accessibilityLabel={`${data.examName}: ${days} days remaining, ${pct}% prepared`}
       >
         <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
-          <WidgetVectorIcon name="exam" size={16} color={palette.coral} />
+          <WidgetVectorIcon name="exam" size={22} color={palette.coral} />
           <WidgetCircularRing
             percent={pct}
             size={32}

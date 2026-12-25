@@ -79,7 +79,7 @@ export function StudyTimetableWidget({
               maxLines={1}
               style={{ fontSize: 10.5, fontWeight: '700', color: palette.textSecondary }}
             />
-            <WidgetVectorIcon name="calendar" size={14} color={palette.coral} />
+            <WidgetVectorIcon name="calendar" size={22} color={palette.coral} />
           </FlexWidget>
           <FlexWidget style={{ flexDirection: 'column' }}>
             <TextWidget

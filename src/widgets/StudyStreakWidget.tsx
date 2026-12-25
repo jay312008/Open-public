@@ -56,7 +56,7 @@ export function StudyStreakWidget({
         accessibilityLabel={`Study Streak: ${data.currentStreak} days`}
       >
         <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
-          <WidgetFlameSvg variant={data.flameVariant} size={26} />
+          <WidgetFlameSvg variant={data.flameVariant} size={42} />
           <FlexWidget
             style={{
               backgroundColor: data.maintainedToday ? palette.surfaceSage : palette.surfaceNeutral,
@@ -164,7 +164,7 @@ export function StudyStreakWidget({
       >
         <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 'match_parent' }}>
           <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-            <WidgetFlameSvg variant={data.flameVariant} size={30} />
+            <WidgetFlameSvg variant={data.flameVariant} size={40} />
             <FlexWidget style={{ flexDirection: 'column', marginLeft: 9, flex: 1 }}>
               <TextWidget
                 text={`${data.currentStreak} ${data.currentStreak === 1 ? 'day' : 'days'}`}
@@ -246,7 +246,7 @@ export function StudyStreakWidget({
             style={{ fontSize: 12, color: palette.textSecondary, marginTop: 2 }}
           />
         </FlexWidget>
-        <WidgetFlameSvg variant={data.flameVariant} size={42} />
+        <WidgetFlameSvg variant={data.flameVariant} size={52} />
       </FlexWidget>
 
       {renderWeekStrip(22)}
