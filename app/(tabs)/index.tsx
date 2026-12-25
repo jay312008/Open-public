@@ -687,7 +687,7 @@ export default function HomeScreen() {
             accentColor="#FF6B4A"
             backgroundSource={HomeCardAssets.learnstreamBg}
             foregroundSource={HomeCardAssets.learnstreamFg}
-            foregroundWidthPercent="43%"
+            foregroundWidthPercent="46%"
             onPress={() => router.push('/learnstream' as never)}
           />
 
@@ -699,7 +699,7 @@ export default function HomeScreen() {
             accentColor="#2563EB"
             backgroundSource={HomeCardAssets.academyBg}
             foregroundSource={HomeCardAssets.academyFg}
-            foregroundWidthPercent="43%"
+            foregroundWidthPercent="46%"
             onPress={() => router.push('/academy' as never)}
           />
 
