@@ -466,7 +466,7 @@ export function WidgetOfflineCaption({
   lastUpdatedLabel: string;
   palette: WidgetPalette;
 }) {
-  if (!isOffline) return null;
+  if (!isOffline) return <FlexWidget style={{ width: 0, height: 0 }} />;
   return (
     <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
       <WidgetVectorIcon name="offline" size={11} color={palette.textMuted} />
