@@ -222,6 +222,40 @@ export default function DedicatedStudyGroupsScreen() {
 
         {/* Group Cards List */}
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          <AnimatedPressable
+            onPress={() => router.push('/groups/manage' as never)}
+            style={[
+              styles.groupCard,
+              {
+                backgroundColor: isDark ? 'rgba(22, 42, 32, 0.94)' : colors.surfaceMint,
+                borderColor: colors.mintDark,
+                alignItems: 'center',
+              },
+            ]}
+          >
+            <View
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 14,
+                backgroundColor: colors.mintDark,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons name="sparkles-outline" size={22} color="#FFFFFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontSize: 15, fontWeight: '900' }}>
+                Group / Class Pass (Group VIP)
+              </Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+                15 seats · 1,600 shared coins · Timetable & Shared Live Classroom
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={colors.mintDark} />
+          </AnimatedPressable>
+
           {filtered.length === 0 ? (
             <View
               style={[
