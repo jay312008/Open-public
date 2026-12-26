@@ -31,17 +31,17 @@ export function requireCoins(
   const ok = consumeCredits(cost, reason, category);
   if (ok) return true;
 
-  const msg = `This feature needs ${cost} ${cost === 1 ? 'Coin' : 'Coins'}. Claim your free daily Coins or top up in the Coins Store.`;
+  const msg = `Your Learnly Coins are finished! This feature needs ${cost} ${cost === 1 ? 'Coin' : 'Coins'}.\n\nUpgrade to a monthly plan or buy a Coin pack in the Coins Store, or come back tomorrow to check in and claim +5 free daily Coins.`;
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    if (window.confirm(`Not Enough Learnly Coins\n\n${msg}\n\nOpen Coins Store now?`)) {
+    if (window.confirm(`Coins Finished\n\n${msg}\n\nOpen Plans & Coins Store now?`)) {
       router.push('/wallet');
     }
     return false;
   }
 
-  Alert.alert('Not Enough Learnly Coins', msg, [
-    { text: 'Not Now', style: 'cancel' },
-    { text: 'Get Coins', onPress: () => router.push('/wallet') },
+  Alert.alert('Coins Finished', msg, [
+    { text: 'Wait for Tomorrow (+5 Daily)', style: 'cancel' },
+    { text: 'View Plans & Buy Coins', onPress: () => router.push('/wallet') },
   ]);
   return false;
 }

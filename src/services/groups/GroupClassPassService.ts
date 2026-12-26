@@ -74,6 +74,9 @@ export interface LiveRaisedHand {
   createdAt: string;
 }
 
+export type GroupAIBillingMode = 'group_wallet' | 'owner_personal' | 'member_personal';
+export type GroupQuestionLimitWindow = 'hour' | 'day' | 'forever';
+
 export interface GroupPassSubscription {
   id: string;
   name: string;
@@ -90,6 +93,10 @@ export interface GroupPassSubscription {
   monthlyBonusCoins: number;
   monthlyTotalCoins: number;
   maxSeats: number;
+  aiBillingMode: GroupAIBillingMode;
+  memberQuestionLimit: number; // 0 = unlimited
+  memberQuestionWindow: GroupQuestionLimitWindow;
+  memberQuestionTimestamps: Record<string, number[]>;
   members: GroupPassMember[];
   invitations: GroupPassInvitation[];
   transactions: GroupWalletTransaction[];
@@ -181,6 +188,10 @@ export async function activateGroupPass(params: {
     monthlyBonusCoins: GROUP_PASS_CONFIG.bonusCoins,
     monthlyTotalCoins: GROUP_PASS_CONFIG.totalMonthlyCoins,
     maxSeats: GROUP_PASS_CONFIG.maxSeats,
+    aiBillingMode: 'group_wallet',
+    memberQuestionLimit: 10,
+    memberQuestionWindow: 'day',
+    memberQuestionTimestamps: {},
     members: [
       {
         id: `mem-owner-${Date.now()}`,
@@ -416,3 +427,40 @@ export async function broadcastLiveClassroomMessage(
     // fallback silently to local state if offline
   }
 }
+
+export async function checkAndRecordMemberQuestionLimit(
+  pass: GroupPassSubscription,
+  userId: string
+): Promise<{ allowed: boolean; used: number; limit: number; windowLabel: string; pass?: GroupPassSubscription }> {
+  const limit = pass.memberQuestionLimit ?? 0;
+  const win = pass.memberQuestionWindow ?? 'day';
+  const windowLabel = win === 'hour' ? 'per hour' : win === 'day' ? 'per day' : 'total';
+  if (limit <= 0) {
+    return { allowed: true, used: 0, limit: 0, windowLabel, pass };
+  }
+
+  const now = Date.now();
+  const cutoff =
+    win === 'hour'
+      ? now - 60 * 60 * 1000
+      : win === 'day'
+        ? now - 24 * 60 * 60 * 1000
+        : 0;
+
+  const existing = (pass.memberQuestionTimestamps?.[userId] || []).filter((ts) => ts >= cutoff);
+  if (existing.length >= limit) {
+    return { allowed: false, used: existing.length, limit, windowLabel };
+  }
+
+  const nextTimestamps = {
+    ...(pass.memberQuestionTimestamps || {}),
+    [userId]: [...existing, now],
+  };
+  const updated: GroupPassSubscription = {
+    ...pass,
+    memberQuestionTimestamps: nextTimestamps,
+  };
+  await saveGroupPass(updated);
+  return { allowed: true, used: existing.length + 1, limit, windowLabel, pass: updated };
+}
+

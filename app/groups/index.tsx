@@ -250,7 +250,7 @@ export default function DedicatedStudyGroupsScreen() {
                 Group / Class Pass (Group VIP)
               </Text>
               <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
-                15 seats · 1,600 shared coins · Timetable & Shared Live Classroom
+                15 seats · 1,600 shared coins · Timetable & Group AI
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.mintDark} />

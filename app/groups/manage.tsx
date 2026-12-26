@@ -19,26 +19,27 @@ import {
   acceptGroupInvitation,
   activateGroupPass,
   addGroupStudySession,
-  broadcastLiveClassroomMessage,
+  checkAndRecordMemberQuestionLimit,
   GROUP_PASS_CONFIG,
+  GroupAIBillingMode,
   GroupPassSubscription,
+  GroupQuestionLimitWindow,
   inviteMemberByEmail,
   isGuestAccount,
   LiveClassroomMessage,
-  LiveRaisedHand,
   loadGroupPass,
   saveGroupPass,
   spendGroupSharedCoins,
-  subscribeToLiveClassroom,
 } from '@/services/groups/GroupClassPassService';
 import { askMollyAI } from '@/lib/aiGateway';
+import { requireCoins } from '@/lib/coinGuard';
 
-type ManageTab = 'Overview' | 'Invites' | 'Wallet' | 'Timetable' | 'LiveClass';
+type ManageTab = 'Overview' | 'Invites' | 'Wallet' | 'Timetable' | 'MollyChat';
 
 export default function GroupClassPassManageScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const { profile, pushNotification } = useApp();
+  const { profile, pushNotification, consumeCredits } = useApp();
 
   const [pass, setPass] = useState<GroupPassSubscription | null>(null);
   const [loading, setLoading] = useState(true);
@@ -60,14 +61,10 @@ export default function GroupClassPassManageScreen() {
   const [sessionTopic, setSessionTopic] = useState('');
   const [sessionTime, setSessionTime] = useState('Today at 18:30');
 
-  // Shared Live Classroom state
-  const [liveActive, setLiveActive] = useState(false);
-  const [liveTopic, setLiveTopic] = useState('Quadratic Equations');
-  const [liveMessages, setLiveMessages] = useState<LiveClassroomMessage[]>([]);
-  const [livePrompt, setLivePrompt] = useState('');
-  const [liveSending, setLiveSending] = useState(false);
-  const [raisedHands, setRaisedHands] = useState<LiveRaisedHand[]>([]);
-  const [handQuestion, setHandQuestion] = useState('');
+  // Normal text-only Group Molly Chat state (no Live Board inside Group Pass)
+  const [chatMessages, setChatMessages] = useState<LiveClassroomMessage[]>([]);
+  const [chatPrompt, setChatPrompt] = useState('');
+  const [chatSending, setChatSending] = useState(false);
 
   const guest = isGuestAccount(profile.email);
 
@@ -78,17 +75,6 @@ export default function GroupClassPassManageScreen() {
       setLoading(false);
     });
   }, []);
-
-  // Subscribe to Supabase Realtime when Live Classroom is active
-  useEffect(() => {
-    if (!pass || !liveActive) return;
-    const unsub = subscribeToLiveClassroom(pass.id, (incoming) => {
-      setLiveMessages((prev) =>
-        prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
-      );
-    });
-    return unsub;
-  }, [pass?.id, liveActive]);
 
   const isOwner = Boolean(pass && pass.ownerId === profile.id);
   const activeMembers = pass ? pass.members.filter((m) => m.status === 'active') : [];
@@ -232,87 +218,105 @@ export default function GroupClassPassManageScreen() {
     Alert.alert('Session Scheduled', 'Added to the Group Study Timetable and reminder queued for all members.');
   };
 
-  const handleStartLiveLesson = async () => {
-    if (!pass) return;
-    setLiveActive(true);
-    const intro: LiveClassroomMessage = {
-      id: `live-intro-${Date.now()}`,
-      lessonId: `lesson-${pass.id}`,
-      senderName: 'Molly · AI Teacher',
-      role: 'teacher',
-      content: `Welcome ${pass.name}! Today's shared live lesson is on "${liveTopic}". Every connected student sees this classroom in real time. Ask a question or tap Raise Hand anytime!`,
-      createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  const handleUpdateBillingPolicy = async (
+    aiBillingMode: GroupAIBillingMode,
+    memberQuestionLimit: number,
+    memberQuestionWindow: GroupQuestionLimitWindow
+  ) => {
+    if (!pass || !isOwner) return;
+    const updated: GroupPassSubscription = {
+      ...pass,
+      aiBillingMode,
+      memberQuestionLimit,
+      memberQuestionWindow,
     };
-    setLiveMessages([intro]);
-    await broadcastLiveClassroomMessage(pass.id, intro);
+    await saveGroupPass(updated);
+    setPass(updated);
   };
 
-  const handleAskLiveClassroom = async () => {
-    if (!pass || !livePrompt.trim() || liveSending) return;
-    const spend = await spendGroupSharedCoins({
-      pass,
-      userName: profile.displayName,
-      amount: 1,
-      description: `Live Classroom AI reply (${liveTopic})`,
-    });
-    if (!spend.ok || !spend.pass) {
-      Alert.alert('Shared Wallet Limit', spend.error || 'Not enough shared coins.');
+  const handleAskGroupMolly = async () => {
+    if (!pass || !chatPrompt.trim() || chatSending) return;
+
+    // 1. Check per-member question limit set by the Group Admin
+    const limitCheck = await checkAndRecordMemberQuestionLimit(pass, profile.id);
+    if (!limitCheck.allowed) {
+      const msg = `Your group AI question limit has been reached (${limitCheck.used}/${limitCheck.limit} ${limitCheck.windowLabel}).`;
+      pushNotification({
+        title: 'Group AI Limit Reached',
+        body: msg,
+        category: 'community',
+        route: '/groups/manage',
+      });
+      Alert.alert('Question Limit Reached', msg);
       return;
     }
-    setPass(spend.pass);
-    const questionText = livePrompt.trim();
-    setLivePrompt('');
+    let currentPass = limitCheck.pass || pass;
+
+    // 2. Deduct coin according to Admin's billing mode
+    const mode = currentPass.aiBillingMode || 'group_wallet';
+    if (mode === 'group_wallet') {
+      const spend = await spendGroupSharedCoins({
+        pass: currentPass,
+        userName: profile.displayName,
+        amount: 1,
+        description: `Group Molly text question (${currentPass.name})`,
+      });
+      if (!spend.ok || !spend.pass) {
+        Alert.alert(
+          'Shared Group Coins Finished',
+          spend.error || 'The group shared wallet has 0 coins left. Ask your Group Owner to renew or switch billing mode.'
+        );
+        return;
+      }
+      currentPass = spend.pass;
+    } else {
+      // 'owner_personal' or 'member_personal' -> deduct from personal wallet (triggers Coins Finished paywall if 0)
+      const label =
+        mode === 'owner_personal'
+          ? `Group Molly (${currentPass.name} · Owner Credits)`
+          : `Group Molly (${currentPass.name} · Personal Credits)`;
+      if (!requireCoins(consumeCredits, 1, label, 'group', router)) {
+        return;
+      }
+    }
+
+    setPass(currentPass);
+    const questionText = chatPrompt.trim();
+    setChatPrompt('');
     const studentMsg: LiveClassroomMessage = {
-      id: `live-stu-${Date.now()}`,
-      lessonId: `lesson-${pass.id}`,
+      id: `grp-stu-${Date.now()}`,
+      lessonId: `chat-${currentPass.id}`,
       senderName: profile.displayName,
       role: 'student',
       content: questionText,
       createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
-    setLiveMessages((prev) => [...prev, studentMsg]);
-    await broadcastLiveClassroomMessage(pass.id, studentMsg);
+    setChatMessages((prev) => [...prev, studentMsg]);
 
-    setLiveSending(true);
+    setChatSending(true);
     try {
       const reply = await askMollyAI(
-        `[Shared Live Classroom: ${pass.name} | Topic: ${liveTopic}]\n${profile.displayName} asks in front of the class: ${questionText}\nRespond clearly to the whole class in 3-5 concise lines.`,
-        pass.subject,
+        `[Study Group: ${currentPass.name} | Subject: ${currentPass.subject}]\n${profile.displayName} asks: ${questionText}\nGive a clear, concise text explanation.`,
+        currentPass.subject,
         `[Student: ${profile.displayName}, Level: ${profile.educationLevel}]`,
         [],
-        'Molly · AI Teacher',
+        'Molly · AI Tutor',
         profile.educationLevel
       );
       const teacherMsg: LiveClassroomMessage = {
-        id: `live-ai-${Date.now()}`,
-        lessonId: `lesson-${pass.id}`,
-        senderName: 'Molly · AI Teacher',
+        id: `grp-ai-${Date.now()}`,
+        lessonId: `chat-${currentPass.id}`,
+        senderName: 'Molly · AI Tutor',
         role: 'teacher',
         content: reply.data?.text || 'Let us work through this together step by step!',
         createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
-      setLiveMessages((prev) => [...prev, teacherMsg]);
-      await broadcastLiveClassroomMessage(pass.id, teacherMsg);
+      setChatMessages((prev) => [...prev, teacherMsg]);
     } catch {
       Alert.alert('Connection Issue', 'Could not reach Molly right now. Please try again.');
     } finally {
-      setLiveSending(false);
+      setChatSending(false);
     }
-  };
-
-  const handleRaiseHand = () => {
-    if (!handQuestion.trim()) return;
-    setRaisedHands((prev) => [
-      ...prev,
-      {
-        id: `hand-${Date.now()}`,
-        userName: profile.displayName,
-        question: handQuestion.trim(),
-        status: 'waiting',
-        createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      },
-    ]);
-    setHandQuestion('');
   };
 
   return (
@@ -415,7 +419,7 @@ export default function GroupClassPassManageScreen() {
                   { id: 'Invites', label: 'Invites', icon: 'mail-outline' },
                   { id: 'Wallet', label: 'Shared Wallet', icon: 'wallet-outline' },
                   { id: 'Timetable', label: 'Timetable', icon: 'calendar-outline' },
-                  { id: 'LiveClass', label: 'Live Class', icon: 'radio-outline' },
+                  { id: 'MollyChat', label: 'Molly Chat', icon: 'chatbubbles-outline' },
                 ] as const
               ).map((t) => {
                 const active = tab === t.id;
@@ -522,6 +526,126 @@ export default function GroupClassPassManageScreen() {
                       </AnimatedPressable>
                     )}
                   </View>
+
+                  {/* Admin-configurable Group AI Billing & Member Question Limits */}
+                  {isOwner && (
+                    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                      <Text style={{ color: colors.text, fontSize: 15, fontWeight: '900' }}>
+                        Group AI Billing & Member Limits
+                      </Text>
+                      <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                        Choose who pays when members ask Molly inside this group, and cap questions per member to prevent misuse.
+                      </Text>
+
+                      <Text style={{ color: colors.text, fontSize: 12.5, fontWeight: '800', marginTop: 4 }}>
+                        Who pays for Group Molly questions?
+                      </Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        {(
+                          [
+                            { id: 'group_wallet', label: 'Group Wallet (1,600)' },
+                            { id: 'owner_personal', label: 'Admin Personal Coins' },
+                            { id: 'member_personal', label: 'Each Member Pays Own' },
+                          ] as const
+                        ).map((opt) => {
+                          const active = (pass.aiBillingMode || 'group_wallet') === opt.id;
+                          return (
+                            <AnimatedPressable
+                              key={opt.id}
+                              onPress={() =>
+                                handleUpdateBillingPolicy(
+                                  opt.id,
+                                  pass.memberQuestionLimit ?? 10,
+                                  pass.memberQuestionWindow ?? 'day'
+                                )
+                              }
+                              style={[
+                                styles.tabPill,
+                                {
+                                  backgroundColor: active ? colors.mintDark : colors.surfaceMuted,
+                                  borderColor: active ? colors.mintDark : colors.border,
+                                },
+                              ]}
+                            >
+                              <Text style={{ color: active ? '#FFFFFF' : colors.text, fontSize: 12, fontWeight: '800' }}>
+                                {opt.label}
+                              </Text>
+                            </AnimatedPressable>
+                          );
+                        })}
+                      </View>
+
+                      <Text style={{ color: colors.text, fontSize: 12.5, fontWeight: '800', marginTop: 6 }}>
+                        Max questions per member:
+                      </Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        {[5, 10, 20, 0].map((lim) => {
+                          const active = (pass.memberQuestionLimit ?? 10) === lim;
+                          return (
+                            <AnimatedPressable
+                              key={lim}
+                              onPress={() =>
+                                handleUpdateBillingPolicy(
+                                  pass.aiBillingMode || 'group_wallet',
+                                  lim,
+                                  pass.memberQuestionWindow ?? 'day'
+                                )
+                              }
+                              style={[
+                                styles.tabPill,
+                                {
+                                  backgroundColor: active ? colors.coral : colors.surfaceMuted,
+                                  borderColor: active ? colors.coral : colors.border,
+                                },
+                              ]}
+                            >
+                              <Text style={{ color: active ? '#FFFFFF' : colors.text, fontSize: 12, fontWeight: '800' }}>
+                                {lim === 0 ? 'Unlimited' : `${lim} Qs`}
+                              </Text>
+                            </AnimatedPressable>
+                          );
+                        })}
+                      </View>
+
+                      <Text style={{ color: colors.text, fontSize: 12.5, fontWeight: '800', marginTop: 6 }}>
+                        Limit window:
+                      </Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        {(
+                          [
+                            { id: 'hour', label: 'Per Hour' },
+                            { id: 'day', label: 'Per Day' },
+                            { id: 'forever', label: 'Forever' },
+                          ] as const
+                        ).map((w) => {
+                          const active = (pass.memberQuestionWindow ?? 'day') === w.id;
+                          return (
+                            <AnimatedPressable
+                              key={w.id}
+                              onPress={() =>
+                                handleUpdateBillingPolicy(
+                                  pass.aiBillingMode || 'group_wallet',
+                                  pass.memberQuestionLimit ?? 10,
+                                  w.id
+                                )
+                              }
+                              style={[
+                                styles.tabPill,
+                                {
+                                  backgroundColor: active ? colors.mintDark : colors.surfaceMuted,
+                                  borderColor: active ? colors.mintDark : colors.border,
+                                },
+                              ]}
+                            >
+                              <Text style={{ color: active ? '#FFFFFF' : colors.text, fontSize: 12, fontWeight: '800' }}>
+                                {w.label}
+                              </Text>
+                            </AnimatedPressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
 
                   <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                     <Text style={{ color: colors.text, fontSize: 15, fontWeight: '900' }}>
@@ -741,113 +865,77 @@ export default function GroupClassPassManageScreen() {
                 </>
               )}
 
-              {/* TAB 5: SHARED LIVE CLASSROOM (TEXT-FIRST REALTIME) */}
-              {tab === 'LiveClass' && (
+              {/* TAB 5: NORMAL TEXT-ONLY MOLLY GROUP CHAT */}
+              {tab === 'MollyChat' && (
                 <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                   <View style={styles.rowBetween}>
-                    <View>
+                    <View style={{ flex: 1 }}>
                       <Text style={{ color: colors.text, fontSize: 16, fontWeight: '900' }}>
-                        Shared Live Classroom
+                        Molly Group Text Tutor
                       </Text>
                       <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-                        One AI Teacher (Molly) · Broadcast to all {activeMembers.length} members
+                        Billing:{' '}
+                        {(pass.aiBillingMode || 'group_wallet') === 'group_wallet'
+                          ? 'Group Shared Wallet'
+                          : pass.aiBillingMode === 'owner_personal'
+                            ? 'Admin Personal Coins'
+                            : 'Each Member Pays Own Coins'}{' '}
+                        · Limit:{' '}
+                        {(pass.memberQuestionLimit ?? 10) === 0
+                          ? 'Unlimited'
+                          : `${pass.memberQuestionLimit ?? 10}/${pass.memberQuestionWindow ?? 'day'}`}
                       </Text>
                     </View>
-                    {liveActive && (
-                      <View style={[styles.badge, { backgroundColor: colors.surfaceCoralSoft }]}>
-                        <Text style={{ color: colors.coral, fontSize: 11, fontWeight: '900' }}>LIVE</Text>
-                      </View>
+                  </View>
+
+                  <View style={{ gap: 8, marginVertical: 6 }}>
+                    {chatMessages.length === 0 ? (
+                      <Text style={{ color: colors.textSecondary, fontSize: 12.5 }}>
+                        Ask Molly any study question in text. Credits are deducted according to your Group Admin's billing setting.
+                      </Text>
+                    ) : (
+                      chatMessages.map((m) => (
+                        <View
+                          key={m.id}
+                          style={{
+                            padding: 10,
+                            borderRadius: 12,
+                            backgroundColor:
+                              m.role === 'teacher' ? colors.surfaceMint : colors.surfaceMuted,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              color: m.role === 'teacher' ? colors.mintDark : colors.textSecondary,
+                              fontSize: 11,
+                              fontWeight: '800',
+                            }}
+                          >
+                            {m.senderName} · {m.createdAt}
+                          </Text>
+                          <Text style={{ color: colors.text, fontSize: 13.5, marginTop: 3, lineHeight: 19 }}>
+                            {m.content}
+                          </Text>
+                        </View>
+                      ))
                     )}
                   </View>
 
-                  {!liveActive ? (
-                    <>
-                      <TextInput
-                        value={liveTopic}
-                        onChangeText={setLiveTopic}
-                        placeholder="Lesson topic (e.g. Quadratic Equations)"
-                        placeholderTextColor={colors.textMuted}
-                        style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceMuted }]}
-                      />
-                      <AnimatedPressable
-                        onPress={handleStartLiveLesson}
-                        style={[styles.primaryBtn, { backgroundColor: colors.coral }]}
-                      >
-                        <Ionicons name="radio-outline" size={16} color="#FFFFFF" />
-                        <Text style={styles.btnText}>Start Live Group Lesson</Text>
-                      </AnimatedPressable>
-                    </>
-                  ) : (
-                    <>
-                      <View style={{ gap: 8, marginVertical: 6 }}>
-                        {liveMessages.map((m) => (
-                          <View
-                            key={m.id}
-                            style={{
-                              padding: 10,
-                              borderRadius: 12,
-                              backgroundColor:
-                                m.role === 'teacher' ? colors.surfaceMint : colors.surfaceMuted,
-                            }}
-                          >
-                            <Text
-                              style={{
-                                color: m.role === 'teacher' ? colors.mintDark : colors.textSecondary,
-                                fontSize: 11,
-                                fontWeight: '800',
-                              }}
-                            >
-                              {m.senderName} · {m.createdAt}
-                            </Text>
-                            <Text style={{ color: colors.text, fontSize: 13.5, marginTop: 3, lineHeight: 19 }}>
-                              {m.content}
-                            </Text>
-                          </View>
-                        ))}
-                      </View>
-
-                      <View style={{ flexDirection: 'row', gap: 8 }}>
-                        <TextInput
-                          value={livePrompt}
-                          onChangeText={setLivePrompt}
-                          placeholder="Ask Molly in front of the class (1 shared coin)..."
-                          placeholderTextColor={colors.textMuted}
-                          style={[styles.input, { flex: 1, color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceMuted }]}
-                        />
-                        <AnimatedPressable
-                          onPress={handleAskLiveClassroom}
-                          style={[styles.smallBtn, { backgroundColor: colors.mintDark, justifyContent: 'center' }]}
-                        >
-                          <Ionicons name="send" size={16} color="#FFFFFF" />
-                        </AnimatedPressable>
-                      </View>
-
-                      {/* Raise Hand Queue */}
-                      <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: '800', marginTop: 10 }}>
-                        Raise Hand Queue ({raisedHands.length})
-                      </Text>
-                      <View style={{ flexDirection: 'row', gap: 8 }}>
-                        <TextInput
-                          value={handQuestion}
-                          onChangeText={setHandQuestion}
-                          placeholder="Raise hand with a question..."
-                          placeholderTextColor={colors.textMuted}
-                          style={[styles.input, { flex: 1, color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceMuted }]}
-                        />
-                        <AnimatedPressable
-                          onPress={handleRaiseHand}
-                          style={[styles.smallBtn, { backgroundColor: colors.coral, justifyContent: 'center' }]}
-                        >
-                          <Ionicons name="hand-left-outline" size={16} color="#FFFFFF" />
-                        </AnimatedPressable>
-                      </View>
-                      {raisedHands.map((h) => (
-                        <Text key={h.id} style={{ color: colors.textSecondary, fontSize: 12 }}>
-                          • {h.userName}: {h.question} ({h.createdAt})
-                        </Text>
-                      ))}
-                    </>
-                  )}
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TextInput
+                      value={chatPrompt}
+                      onChangeText={setChatPrompt}
+                      placeholder="Ask Molly a text question (1 coin)..."
+                      placeholderTextColor={colors.textMuted}
+                      style={[styles.input, { flex: 1, color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceMuted }]}
+                    />
+                    <AnimatedPressable
+                      onPress={handleAskGroupMolly}
+                      style={[styles.smallBtn, { backgroundColor: colors.mintDark, justifyContent: 'center' }]}
+                    >
+                      <Ionicons name="send" size={16} color="#FFFFFF" />
+                    </AnimatedPressable>
+                  </View>
                 </View>
               )}
             </ScrollView>
