@@ -411,6 +411,7 @@ export default function GroupClassPassManageScreen() {
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              style={{ flexGrow: 0, maxHeight: 54 }}
               contentContainerStyle={styles.tabRow}
             >
               {(
@@ -991,13 +992,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   btnText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' },
-  tabRow: { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
+  tabRow: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, alignItems: 'center' },
   tabPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    height: 36,
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
     borderRadius: 999,
     borderWidth: 1,
   },

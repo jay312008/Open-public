@@ -14,16 +14,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AppBackground } from '@/components/AppBackground';
-import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
 import { ACADEMY_TRACKS, AcademyModule, AcademyTrack } from '@/data/academyCatalog';
 import { YouTubeVideoSection } from '@/components/YouTubeVideoSection';
 
 const ACADEMY_PROGRESS_KEY = 'learnymol_academy_completed_v1';
+type CourseDetailTab = 'Information' | 'Content' | 'Project';
 
 export default function CareerAcademyScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isWide = width >= 820;
@@ -32,7 +32,8 @@ export default function CareerAcademyScreen() {
   const [selectedModuleId, setSelectedModuleId] = useState<string>(ACADEMY_TRACKS[0].modules[0].id);
   const [completedIds, setCompletedIds] = useState<string[]>([]);
   const [workspaceCode, setWorkspaceCode] = useState<string>('');
-  const [pickerMode, setPickerMode] = useState<'track' | 'stage' | null>(null);
+  const [detailTab, setDetailTab] = useState<CourseDetailTab>('Information');
+  const [trackPickerOpen, setTrackPickerOpen] = useState(false);
 
   useEffect(() => {
     AsyncStorage.getItem(ACADEMY_PROGRESS_KEY)
@@ -70,6 +71,7 @@ export default function CareerAcademyScreen() {
 
   const trackDoneCount = activeTrack.modules.filter((m) => completedIds.includes(m.id)).length;
   const trackPct = Math.round((trackDoneCount / activeTrack.modules.length) * 100);
+  const isCurrentDone = completedIds.includes(activeModule.id);
 
   const handleAskMolly = () => {
     router.push({
@@ -82,205 +84,287 @@ export default function CareerAcademyScreen() {
     } as never);
   };
 
-  const renderWorkspace = () => (
-    <View style={styles.workspaceCol}>
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <View style={styles.cardTopRow}>
-          <View style={[styles.stagePill, { backgroundColor: `${activeTrack.accentColor}18` }]}>
-            <Text style={[styles.stageTag, { color: activeTrack.accentColor }]}>
-              {activeModule.stage}
-            </Text>
-          </View>
-          <Text style={{ color: colors.textMuted, fontSize: 12, fontWeight: '700' }}>
-            {trackDoneCount}/{activeTrack.modules.length} ({trackPct}%)
-          </Text>
-        </View>
-
-        <Text style={[styles.wsTitle, { color: colors.text }]}>{activeModule.title}</Text>
-        <Text style={[styles.wsSub, { color: colors.textSecondary }]}>{activeModule.summary}</Text>
-
-        <View style={[styles.taskBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
-          <Text style={[styles.taskLabel, { color: colors.coral }]}>Practical Project Task</Text>
-          <Text style={[styles.taskText, { color: colors.text }]}>{activeModule.projectTask}</Text>
-        </View>
-
-        {activeModule.starterCode !== undefined && (
-          <View style={styles.codeBox}>
-            <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>
-              {isWide ? 'PC Code Workspace' : 'Code Scratchpad'}
-            </Text>
-            <TextInput
-              multiline
-              value={workspaceCode}
-              onChangeText={setWorkspaceCode}
-              style={[
-                styles.codeInput,
-                { backgroundColor: colors.background, color: colors.text, borderColor: colors.border },
-              ]}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
-        )}
-
-        <View style={styles.wsActions}>
-          <AnimatedPressable
-            onPress={() => toggleModuleDone(activeModule.id)}
-            style={[
-              styles.doneBtn,
-              {
-                backgroundColor: completedIds.includes(activeModule.id)
-                  ? colors.mintDark
-                  : colors.surfaceMuted,
-              },
-            ]}
-          >
-            <Ionicons
-              name={completedIds.includes(activeModule.id) ? 'checkmark-circle' : 'ellipse-outline'}
-              size={16}
-              color={completedIds.includes(activeModule.id) ? '#FFFFFF' : colors.text}
-            />
-            <Text
-              style={{
-                color: completedIds.includes(activeModule.id) ? '#FFFFFF' : colors.text,
-                fontSize: 13,
-                fontWeight: '700',
-              }}
-            >
-              {completedIds.includes(activeModule.id) ? 'Completed' : 'Mark Complete'}
-            </Text>
-          </AnimatedPressable>
-
-          <AnimatedPressable onPress={handleAskMolly} style={[styles.mollyBtn, { backgroundColor: colors.coral }]}>
-            <Ionicons name="sparkles" size={16} color="#FFFFFF" />
-            <Text style={styles.mollyBtnText}>Ask Molly Companion</Text>
-          </AnimatedPressable>
-        </View>
-      </View>
-
-      <YouTubeVideoSection
-        subject={activeTrack.title}
-        topic={activeModule.videoTopic}
-        level="O-Level"
-        mode="lesson"
-      />
-    </View>
-  );
+  const handleGoToNextOrComplete = () => {
+    if (!isCurrentDone) {
+      toggleModuleDone(activeModule.id);
+    }
+    const nextMod = activeTrack.modules[activeModuleIndex + 1];
+    if (nextMod) {
+      setSelectedModuleId(nextMod.id);
+      setDetailTab('Content');
+    }
+  };
 
   return (
     <AppBackground>
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <BrandHeader showBack title="Career Academy" />
+        {/* Sleek Top Bar matching Course Player Mockup */}
+        <View style={[styles.topBar, { borderBottomColor: colors.border }]}>
+          <AnimatedPressable onPress={() => router.back()} style={styles.backBtn}>
+            <Ionicons name="chevron-back" size={20} color={colors.coral} />
+            <Text style={{ color: colors.coral, fontSize: 14, fontWeight: '800' }}>Back</Text>
+          </AnimatedPressable>
+          <AnimatedPressable
+            onPress={() => setTrackPickerOpen(true)}
+            style={[styles.trackSwitchPill, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <Ionicons name="layers-outline" size={14} color={colors.mintDark} />
+            <Text style={{ color: colors.text, fontSize: 12.5, fontWeight: '800' }} numberOfLines={1}>
+              {activeTrack.title}
+            </Text>
+            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
+          </AnimatedPressable>
+        </View>
 
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-          {/* Compact Selector Row: Track + Stage */}
-          <View style={styles.selectorRow}>
-            <AnimatedPressable
-              onPress={() => setPickerMode('track')}
-              style={[styles.selectorPill, { backgroundColor: colors.surface, borderColor: colors.border }]}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.selectorLabel, { color: colors.textMuted }]}>Career Path</Text>
-                <Text style={[styles.selectorVal, { color: colors.text }]} numberOfLines={1}>
-                  {activeTrack.title}
-                </Text>
-              </View>
-              <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
-            </AnimatedPressable>
+          {/* 1. Video Player Hero Area (matching mockup top video section) */}
+          <View
+            style={[
+              styles.videoHeroCard,
+              {
+                backgroundColor: isDark ? '#161B22' : colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <YouTubeVideoSection
+              subject={activeTrack.title}
+              topic={activeModule.title}
+              mode="lesson"
+              layout="horizontal"
+            />
 
-            <AnimatedPressable
-              onPress={() => setPickerMode('stage')}
-              style={[styles.selectorPill, { backgroundColor: colors.surface, borderColor: colors.border }]}
-            >
+            <View style={styles.courseHeaderBlock}>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.selectorLabel, { color: colors.textMuted }]}>
-                  Stage {activeModuleIndex + 1}/{activeTrack.modules.length}
+                <Text style={[styles.courseTitle, { color: colors.text }]}>
+                  {activeTrack.title} — {activeModule.title}
                 </Text>
-                <Text style={[styles.selectorVal, { color: colors.text }]} numberOfLines={1}>
-                  {activeModule.stage}
+                <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 3 }}>
+                  By Learnly Practical Skills Academy · {activeModule.stage}
                 </Text>
               </View>
-              <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
-            </AnimatedPressable>
+              <View style={[styles.categoryBadge, { backgroundColor: `${activeTrack.accentColor}22` }]}>
+                <Text style={{ color: activeTrack.accentColor, fontSize: 11, fontWeight: '900' }}>
+                  {activeTrack.category}
+                </Text>
+              </View>
+            </View>
           </View>
 
-          {renderWorkspace()}
+          {/* 2. Segmented 3-Tab Bar: Information | Content | Project */}
+          <View
+            style={[
+              styles.segmentedBar,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            {(['Information', 'Content', 'Project'] as const).map((t) => {
+              const active = detailTab === t;
+              return (
+                <AnimatedPressable
+                  key={t}
+                  onPress={() => setDetailTab(t)}
+                  style={[
+                    styles.segmentBtn,
+                    active && { backgroundColor: colors.coral },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: active ? '#FFFFFF' : colors.textSecondary,
+                      fontSize: 13,
+                      fontWeight: '800',
+                    }}
+                  >
+                    {t}
+                  </Text>
+                </AnimatedPressable>
+              );
+            })}
+          </View>
+
+          {/* 3. Tab Body */}
+          {detailTab === 'Information' && (
+            <View style={[styles.infoCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={{ color: colors.text, fontSize: 15, fontWeight: '900' }}>
+                Course Information
+              </Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}>
+                {activeModule.summary}
+              </Text>
+
+              {/* 2-Column Metadata Grid matching mockup */}
+              <View style={styles.metaGrid}>
+                <View style={[styles.metaItem, { backgroundColor: colors.surfaceMuted }]}>
+                  <Ionicons name="book-outline" size={16} color={colors.mintDark} />
+                  <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800' }}>
+                    {activeTrack.modules.length} Structured Stages
+                  </Text>
+                </View>
+                <View style={[styles.metaItem, { backgroundColor: colors.surfaceMuted }]}>
+                  <Ionicons name="checkmark-done-outline" size={16} color={colors.coral} />
+                  <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800' }}>
+                    {trackDoneCount}/{activeTrack.modules.length} Done ({trackPct}%)
+                  </Text>
+                </View>
+                <View style={[styles.metaItem, { backgroundColor: colors.surfaceMuted }]}>
+                  <Ionicons name="trending-up-outline" size={16} color={colors.mintDark} />
+                  <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800' }}>
+                    Beginner to Practical
+                  </Text>
+                </View>
+                <View style={[styles.metaItem, { backgroundColor: colors.surfaceMuted }]}>
+                  <Ionicons name="ribbon-outline" size={16} color={colors.coral} />
+                  <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800' }}>
+                    Portfolio Project
+                  </Text>
+                </View>
+              </View>
+            </View>
+          )}
+
+          {detailTab === 'Content' && (
+            <View style={[styles.infoCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={{ color: colors.text, fontSize: 15, fontWeight: '900' }}>
+                Structured Learning Path
+              </Text>
+              {activeTrack.modules.map((mod, idx) => {
+                const unlocked = isUnlocked(idx);
+                const done = completedIds.includes(mod.id);
+                const selected = mod.id === activeModule.id;
+                return (
+                  <AnimatedPressable
+                    key={mod.id}
+                    onPress={() => {
+                      if (unlocked) setSelectedModuleId(mod.id);
+                    }}
+                    style={[
+                      styles.lessonRow,
+                      {
+                        backgroundColor: selected ? colors.surfaceMint : colors.surfaceMuted,
+                        borderColor: selected ? colors.mintDark : colors.border,
+                        opacity: unlocked ? 1 : 0.55,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={done ? 'checkmark-circle' : unlocked ? 'play-circle-outline' : 'lock-closed-outline'}
+                      size={20}
+                      color={done ? colors.mintDark : selected ? colors.coral : colors.textSecondary}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: '800' }}>
+                        {idx + 1}. {mod.title}
+                      </Text>
+                      <Text style={{ color: colors.textSecondary, fontSize: 11.5 }}>{mod.stage}</Text>
+                    </View>
+                  </AnimatedPressable>
+                );
+              })}
+            </View>
+          )}
+
+          {detailTab === 'Project' && (
+            <View style={[styles.infoCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={{ color: colors.coral, fontSize: 13, fontWeight: '900' }}>
+                Practical Project Task
+              </Text>
+              <Text style={{ color: colors.text, fontSize: 13.5, lineHeight: 20 }}>
+                {activeModule.projectTask}
+              </Text>
+
+              {activeModule.starterCode !== undefined && (
+                <View style={{ gap: 6, marginTop: 4 }}>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '800' }}>
+                    {isWide ? 'PC Code Workspace' : 'Code Scratchpad'}
+                  </Text>
+                  <TextInput
+                    multiline
+                    value={workspaceCode}
+                    onChangeText={setWorkspaceCode}
+                    style={[
+                      styles.codeInput,
+                      { backgroundColor: colors.surfaceMuted, color: colors.text, borderColor: colors.border },
+                    ]}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                </View>
+              )}
+            </View>
+          )}
         </ScrollView>
 
-        {/* Bottom-Sheet Picker Modal */}
+        {/* Bottom Sticky CTA Bar (matching mockup bottom CTA) */}
+        <View style={[styles.bottomBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
+          <AnimatedPressable
+            onPress={handleAskMolly}
+            style={[styles.mollyBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}
+          >
+            <Ionicons name="sparkles-outline" size={16} color={colors.coral} />
+            <Text style={{ color: colors.text, fontSize: 13, fontWeight: '800' }}>Ask Molly</Text>
+          </AnimatedPressable>
+
+          <AnimatedPressable
+            onPress={handleGoToNextOrComplete}
+            style={[styles.ctaBtn, { backgroundColor: colors.coral }]}
+          >
+            <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '900' }}>
+              {isCurrentDone ? 'Next Lesson' : 'Complete & Continue'}
+            </Text>
+            <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+          </AnimatedPressable>
+        </View>
+
+        {/* Track Picker Bottom Sheet */}
         <Modal
-          visible={pickerMode !== null}
+          visible={trackPickerOpen}
           transparent
           animationType="slide"
-          onRequestClose={() => setPickerMode(null)}
+          onRequestClose={() => setTrackPickerOpen(false)}
         >
-          <View style={styles.modalBackdrop}>
-            <View style={[styles.modalSheet, { backgroundColor: colors.surface }]}>
-              <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-                <Text style={[styles.modalTitle, { color: colors.text }]}>
-                  {pickerMode === 'track' ? 'Choose Career Path' : `${activeTrack.title} Stages`}
+          <View style={styles.sheetBackdrop}>
+            <View style={[styles.sheetCard, { backgroundColor: colors.surface }]}>
+              <View style={styles.sheetHeader}>
+                <Text style={{ color: colors.text, fontSize: 16, fontWeight: '900' }}>
+                  Select Career Skill Track
                 </Text>
-                <TouchableOpacity onPress={() => setPickerMode(null)} hitSlop={10}>
-                  <Ionicons name="close" size={22} color={colors.text} />
+                <TouchableOpacity onPress={() => setTrackPickerOpen(false)}>
+                  <Ionicons name="close" size={22} color={colors.textSecondary} />
                 </TouchableOpacity>
               </View>
-
-              <ScrollView style={styles.modalList}>
-                {pickerMode === 'track'
-                  ? ACADEMY_TRACKS.map((track) => {
-                      const active = track.id === activeTrack.id;
-                      return (
-                        <TouchableOpacity
-                          key={track.id}
-                          onPress={() => {
-                            setSelectedTrackId(track.id);
-                            setSelectedModuleId(track.modules[0].id);
-                            setPickerMode(null);
-                          }}
-                          style={[
-                            styles.modalRow,
-                            { borderBottomColor: colors.borderSubtle },
-                            active && { backgroundColor: colors.surfaceCoralSoft },
-                          ]}
-                        >
-                          <View style={{ flex: 1 }}>
-                            <Text style={[styles.modalRowTitle, { color: colors.text }]}>{track.title}</Text>
-                            <Text style={{ color: colors.textMuted, fontSize: 11.5 }}>{track.tagline}</Text>
-                          </View>
-                          {active && <Ionicons name="checkmark-circle" size={20} color={colors.coral} />}
-                        </TouchableOpacity>
-                      );
-                    })
-                  : activeTrack.modules.map((mod, idx) => {
-                      const unlocked = isUnlocked(idx);
-                      const done = completedIds.includes(mod.id);
-                      const active = mod.id === activeModule.id;
-                      return (
-                        <TouchableOpacity
-                          key={mod.id}
-                          disabled={!unlocked}
-                          onPress={() => {
-                            setSelectedModuleId(mod.id);
-                            setPickerMode(null);
-                          }}
-                          style={[
-                            styles.modalRow,
-                            { borderBottomColor: colors.borderSubtle, opacity: unlocked ? 1 : 0.5 },
-                            active && { backgroundColor: colors.surfaceCoralSoft },
-                          ]}
-                        >
-                          <View style={{ flex: 1 }}>
-                            <Text style={[styles.stageTag, { color: activeTrack.accentColor }]}>{mod.stage}</Text>
-                            <Text style={[styles.modalRowTitle, { color: colors.text }]}>{mod.title}</Text>
-                          </View>
-                          <Ionicons
-                            name={!unlocked ? 'lock-closed-outline' : done ? 'checkmark-circle' : 'chevron-forward'}
-                            size={20}
-                            color={done ? colors.mintDark : colors.textMuted}
-                          />
-                        </TouchableOpacity>
-                      );
-                    })}
+              <ScrollView style={{ maxHeight: 380 }}>
+                {ACADEMY_TRACKS.map((track) => {
+                  const active = track.id === activeTrack.id;
+                  return (
+                    <AnimatedPressable
+                      key={track.id}
+                      onPress={() => {
+                        setSelectedTrackId(track.id);
+                        setSelectedModuleId(track.modules[0].id);
+                        setTrackPickerOpen(false);
+                      }}
+                      style={[
+                        styles.lessonRow,
+                        {
+                          marginBottom: 8,
+                          backgroundColor: active ? colors.surfaceMint : colors.surfaceMuted,
+                          borderColor: active ? colors.mintDark : colors.border,
+                        },
+                      ]}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: colors.text, fontSize: 14, fontWeight: '800' }}>
+                          {track.title}
+                        </Text>
+                        <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                          {track.category} · {track.modules.length} stages
+                        </Text>
+                      </View>
+                      {active && <Ionicons name="checkmark-circle" size={20} color={colors.mintDark} />}
+                    </AnimatedPressable>
+                  );
+                })}
               </ScrollView>
             </View>
           </View>
@@ -292,72 +376,132 @@ export default function CareerAcademyScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { paddingHorizontal: 16, paddingBottom: 40, gap: 12 },
-  selectorRow: { flexDirection: 'row', gap: 10 },
-  selectorPill: {
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    gap: 10,
+  },
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 },
+  trackSwitchPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    maxWidth: '68%',
+  },
+  scroll: { padding: 14, gap: 14, paddingBottom: 28 },
+  videoHeroCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 12,
+    gap: 10,
+  },
+  courseHeaderBlock: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  courseTitle: { fontSize: 16, fontWeight: '900', lineHeight: 22 },
+  categoryBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  segmentedBar: {
+    flexDirection: 'row',
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 4,
+    gap: 4,
+  },
+  segmentBtn: {
     flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  infoCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 16,
+    gap: 12,
+  },
+  metaGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  metaItem: {
+    width: '48%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  selectorLabel: { fontSize: 10.5, fontWeight: '700', textTransform: 'uppercase' },
-  selectorVal: { fontSize: 13.5, fontWeight: '800', marginTop: 1 },
-  workspaceCol: { gap: 14 },
-  card: { borderWidth: 1, borderRadius: 20, padding: 15, gap: 10 },
-  cardTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  stagePill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  stageTag: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },
-  wsTitle: { fontSize: 17, fontWeight: '800' },
-  wsSub: { fontSize: 13, lineHeight: 19 },
-  taskBox: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 4 },
-  taskLabel: { fontSize: 11.5, fontWeight: '800', textTransform: 'uppercase' },
-  taskText: { fontSize: 13, fontWeight: '600', lineHeight: 18 },
-  sectionLabel: { fontSize: 11.5, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
-  codeBox: { gap: 6 },
-  codeInput: {
-    borderWidth: 1,
+    padding: 10,
     borderRadius: 12,
+  },
+  lessonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  codeInput: {
+    minHeight: 120,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 12,
+    fontFamily: 'monospace',
     fontSize: 12.5,
-    minHeight: 100,
     textAlignVertical: 'top',
   },
-  wsActions: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  doneBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11 },
-  mollyBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, paddingVertical: 11, minWidth: 160 },
-  mollyBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
-  modalBackdrop: {
+  bottomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+  },
+  mollyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  ctaBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 14,
+  },
+  sheetBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',
     justifyContent: 'flex-end',
   },
-  modalSheet: {
+  sheetCard: {
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    padding: 16,
-    maxHeight: '78%',
+    padding: 18,
     gap: 12,
   },
-  modalHeader: {
+  sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  modalTitle: { fontSize: 16.5, fontWeight: '800' },
-  modalList: { maxHeight: 380 },
-  modalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  modalRowTitle: { fontSize: 14, fontWeight: '700' },
 });

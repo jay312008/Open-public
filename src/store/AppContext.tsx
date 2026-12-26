@@ -432,7 +432,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateProfile = useCallback(
     (patch: Partial<StudentProfile>) => {
-      updateState((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }));
+      updateState((prev) => {
+        const nextProfile = { ...prev.profile, ...patch };
+        const nameChanged =
+          (patch.displayName && patch.displayName !== prev.profile.displayName) ||
+          (patch.username && patch.username !== prev.profile.username);
+        if (!nameChanged) {
+          return { ...prev, profile: nextProfile };
+        }
+        const myId = prev.profile.id;
+        const oldName = prev.profile.displayName;
+        const nextPosts = (prev.posts || []).map((p) =>
+          p.authorName === oldName
+            ? { ...p, authorName: nextProfile.displayName }
+            : p
+        );
+        const nextGroups = (prev.groups || []).map((g) => ({
+          ...g,
+          messages: (g.messages || []).map((m) =>
+            m.senderId === myId || m.senderName === oldName
+              ? { ...m, senderName: nextProfile.displayName }
+              : m
+          ),
+        }));
+        return { ...prev, profile: nextProfile, posts: nextPosts, groups: nextGroups };
+      });
     },
     [updateState]
   );

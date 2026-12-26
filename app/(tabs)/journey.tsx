@@ -20,7 +20,7 @@ const SECTIONS = ['Journey', 'Plan', 'Progress', 'Achievements'] as const;
 export default function JourneyScreen() {
   const { width } = useWindowDimensions();
   const { colors, reducedMotion } = useTheme();
-  const { profile, journeyPlan, badges, toggleDailyTask, subjects, completedLessonIds } = useApp();
+  const { profile, journeyPlan, badges, toggleDailyTask, subjects, completedLessonIds, timetableSlots } = useApp();
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string; openPlanBuilder?: string }>();
 
@@ -56,7 +56,54 @@ export default function JourneyScreen() {
     transform: [{ translateX: worldOffset.value }],
   }));
 
-  const levels = journeyPlan?.levels ?? [];
+  // Sync Journey levels directly with the user's Timetable when timetable entries exist
+  const timetableLevels: JourneyLevelNode[] = React.useMemo(() => {
+    if (!timetableSlots || timetableSlots.length === 0) return [];
+    const dayOrder = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const sorted = [...timetableSlots].sort((a, b) => {
+      const da = dayOrder.indexOf(a.day);
+      const db = dayOrder.indexOf(b.day);
+      if (da !== db) return (da === -1 ? 99 : da) - (db === -1 ? 99 : db);
+      return (a.timeRange || '').localeCompare(b.timeRange || '');
+    });
+    const todayIdx = (new Date().getDay() + 6) % 7; // Mon=0 .. Sun=6
+    const todayTasks = journeyPlan?.todayTasks || [];
+    return sorted.map((slot, idx) => {
+      const matchedSub = subjects.find(
+        (s) => s.name.toLowerCase() === (slot.subjectName || '').toLowerCase()
+      );
+      const slotDayIdx = dayOrder.indexOf(slot.day);
+      const matchedTask = todayTasks.find((t) =>
+        t.title.toLowerCase().includes((slot.subjectName || '').toLowerCase())
+      );
+      const isDoneForCycle = Boolean(matchedTask?.completed || slot.completed);
+      const isUnlocked = slotDayIdx === -1 ? true : slotDayIdx <= todayIdx || idx === 0;
+      const lvlId = `tt-lvl-${slot.id}`;
+      return {
+        id: lvlId,
+        levelNumber: idx + 1,
+        subjectId: matchedSub?.id || `sub-${idx}`,
+        subjectName: `${slot.day.toUpperCase()} ${slot.timeRange} · ${(slot.subjectName || 'Study').toUpperCase()}`,
+        topicId: `tt-topic-${slot.id}`,
+        topicTitle: slot.topic || slot.subjectName || 'Scheduled Study Session',
+        estimatedMinutes: 45,
+        unlocked: isUnlocked,
+        lessons: [
+          {
+            id: `tt-node-${slot.id}`,
+            levelId: lvlId,
+            lessonId: `tt-lesson-${slot.id}`,
+            title: slot.topic || `${slot.subjectName} (${slot.day} ${slot.timeRange})`,
+            durationMinutes: 45,
+            order: 1,
+            completed: isDoneForCycle,
+          },
+        ],
+      };
+    });
+  }, [timetableSlots, subjects, journeyPlan?.todayTasks]);
+
+  const levels = timetableLevels.length > 0 ? timetableLevels : (journeyPlan?.levels ?? []);
   const totalLessons = levels.reduce((acc, l) => acc + l.lessons.length, 0);
   const doneLessons = levels.reduce(
     (acc, l) => acc + l.lessons.filter((x) => x.completed).length,

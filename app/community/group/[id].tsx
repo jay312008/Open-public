@@ -38,8 +38,8 @@ import {
   incrementTodayGroupImageUploads,
 } from '@/services/groups/GroupPlanLimits';
 
-type GroupTab = 'Chat' | 'Resources' | 'Quizzes' | 'AI Tutor';
-const GROUP_TABS: GroupTab[] = ['Chat', 'Resources', 'Quizzes', 'AI Tutor'];
+type GroupTab = 'Chat' | 'Resources' | 'Quizzes';
+const GROUP_TABS: GroupTab[] = ['Chat', 'Resources', 'Quizzes'];
 
 interface GroupResourceItem {
   id: string;
@@ -261,12 +261,13 @@ export default function StudyGroupWorkspaceScreen() {
       }));
       const studentProfileCtx = `[Student Profile: Name=${profile.displayName}, Level=${profile.educationLevel}]`;
       const personalityLine = `[Teacher Personality: ${activeGroupPersonality.name}] ${activeGroupPersonality.systemDirective}`;
+      const naturalRule = `[Conversation Rule: Respond naturally like a real person. If ${profile.displayName} just says hi/hey/hello, greet them back warmly by name ("Hey ${profile.displayName}! What would you like me to help you with today?") and DO NOT start teaching an unrequested topic. Only teach when they ask a question or request a topic.]`;
       const res = await askMollyAI(
-        `${personalityLine}\n[Study Group: ${group.name} (${group.subject})]\n${clean}`,
+        `${personalityLine}\n${naturalRule}\n[Study Group: ${group.name} (${group.subject})]\n${profile.displayName}: ${clean}`,
         group.subject,
         studentProfileCtx,
         recentHistory,
-        activeTeacher?.name ?? 'AI Study Companion',
+        activeTeacher?.name ?? 'Molly · AI Tutor',
         profile.educationLevel
       );
       setAiMessages((prev) => [
@@ -677,14 +678,43 @@ export default function StudyGroupWorkspaceScreen() {
                   );
                 })
               )}
+
+              {/* Inline Group AI Replies (Full-width, NO bubble — just like Molly AI chat) */}
+              {aiMessages
+                .filter((m) => m.id !== 'ai-welcome')
+                .map((m) =>
+                  m.role === 'ai' ? (
+                    <View
+                      key={m.id}
+                      style={{
+                        width: '100%',
+                        paddingVertical: 8,
+                        paddingHorizontal: 4,
+                        borderTopWidth: 1,
+                        borderBottomWidth: 1,
+                        borderColor: colors.border,
+                        gap: 4,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Ionicons name="sparkles" size={14} color={colors.mintDark} />
+                        <Text style={{ color: colors.mintDark, fontSize: 12, fontWeight: '800' }}>
+                          {m.sender} · {m.time}
+                        </Text>
+                      </View>
+                      <RichText text={m.text} color={colors.text} style={{ fontSize: 14, lineHeight: 21 }} />
+                    </View>
+                  ) : null
+                )}
+              {aiLoading && <ActivityIndicator size="small" color={colors.mintDark} />}
             </ScrollView>
 
-            {/* Bottom Message Bar */}
+            {/* Bottom Message Bar (Peer Send + Ask AI directly in Group Chat) */}
             <View style={[styles.composerBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
               <TextInput
                 value={draft}
                 onChangeText={setDraft}
-                placeholder={`Message ${group.name}...`}
+                placeholder={`Message ${group.name} or tap ✨ to ask Molly...`}
                 placeholderTextColor={colors.textMuted}
                 returnKeyType="send"
                 onSubmitEditing={() => {
@@ -698,6 +728,24 @@ export default function StudyGroupWorkspaceScreen() {
                   { color: colors.text, backgroundColor: colors.surfaceMuted, borderColor: colors.border },
                 ]}
               />
+              {aiAllowed && (
+                <AnimatedPressable
+                  onPress={() => {
+                    const text = draft.trim();
+                    if (!text) return;
+                    sendGroupMessage(group.id, text);
+                    setDraft('');
+                    setAiPrompt(text);
+                    setTimeout(() => {
+                      void handleSendGroupAI();
+                    }, 30);
+                  }}
+                  style={[styles.sendCircle, { backgroundColor: colors.coral }]}
+                  accessibilityLabel="Ask Molly in Group Chat"
+                >
+                  <Ionicons name="sparkles" size={16} color="#FFFFFF" />
+                </AnimatedPressable>
+              )}
               <AnimatedPressable
                 onPress={() => {
                   if (draft.trim()) {
@@ -1168,103 +1216,6 @@ export default function StudyGroupWorkspaceScreen() {
               <Text style={{ color: colors.text, fontSize: 14, fontWeight: '800' }}>AI Custom Quiz</Text>
             </AnimatedPressable>
           </ScrollView>
-        )}
-
-        {/* TAB 4: AI TUTOR */}
-        {tab === 'AI Tutor' && (
-          <View style={{ flex: 1 }}>
-            <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-              {!aiAllowed ? (
-                <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                  <Text style={{ color: colors.text, fontSize: 15.5, fontWeight: '900' }}>
-                    Group AI Tutor Disabled
-                  </Text>
-                  <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19 }}>
-                    {group.isPrivate
-                      ? 'Tap the Info (i) icon at the top right to enable up to 5 AI Teachers for this private group.'
-                      : 'Public groups are peer-to-peer by default. Create a Private Group to host up to 5 AI Teachers.'}
-                  </Text>
-                </View>
-              ) : (
-                <>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                    {TEACHER_PERSONALITIES.slice(0, 5).map((p) => {
-                      const active = groupPersonalityId === p.id;
-                      return (
-                        <AnimatedPressable
-                          key={p.id}
-                          onPress={() => setGroupPersonalityId(p.id)}
-                          style={{
-                            paddingHorizontal: 12,
-                            paddingVertical: 7,
-                            borderRadius: 999,
-                            backgroundColor: active ? colors.mintDark : colors.surface,
-                            borderWidth: 1,
-                            borderColor: active ? colors.mintDark : colors.border,
-                          }}
-                        >
-                          <Text style={{ color: active ? '#FFFFFF' : colors.text, fontSize: 12, fontWeight: '800' }}>
-                            {p.name}
-                          </Text>
-                        </AnimatedPressable>
-                      );
-                    })}
-                  </ScrollView>
-
-                  {aiMessages.map((m) => (
-                    <View
-                      key={m.id}
-                      style={[
-                        styles.card,
-                        {
-                          backgroundColor: m.role === 'ai' ? colors.surface : colors.mintDark,
-                          borderColor: colors.border,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={{
-                          color: m.role === 'ai' ? colors.mintDark : '#E8F7EE',
-                          fontSize: 11.5,
-                          fontWeight: '800',
-                        }}
-                      >
-                        {m.sender} · {m.time}
-                      </Text>
-                      {m.role === 'ai' ? (
-                        <RichText text={m.text} color={colors.text} style={{ fontSize: 13.5, lineHeight: 20 }} />
-                      ) : (
-                        <Text style={{ color: '#FFFFFF', fontSize: 13.5, lineHeight: 20 }}>{m.text}</Text>
-                      )}
-                    </View>
-                  ))}
-                  {aiLoading && <ActivityIndicator size="small" color={colors.mintDark} />}
-                </>
-              )}
-            </ScrollView>
-
-            {aiAllowed && (
-              <View style={[styles.composerBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
-                <TextInput
-                  value={aiPrompt}
-                  onChangeText={setAiPrompt}
-                  placeholder={`Ask ${activeTeacher?.name ?? 'AI Tutor'}...`}
-                  placeholderTextColor={colors.textMuted}
-                  onSubmitEditing={handleSendGroupAI}
-                  style={[
-                    styles.composerInput,
-                    { color: colors.text, backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-                  ]}
-                />
-                <AnimatedPressable
-                  onPress={handleSendGroupAI}
-                  style={[styles.sendCircle, { backgroundColor: colors.coral }]}
-                >
-                  <Ionicons name="sparkles" size={16} color="#FFFFFF" />
-                </AnimatedPressable>
-              </View>
-            )}
-          </View>
         )}
 
         {/* UPLOAD RESOURCE MODAL (Links + 24h Plan-Limited Images; No Video Uploads) */}
