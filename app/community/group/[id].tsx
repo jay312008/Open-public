@@ -419,13 +419,6 @@ export default function StudyGroupWorkspaceScreen() {
             </Text>
           </View>
           <AnimatedPressable
-            onPress={() => router.push('/tools/live-teacher' as never)}
-            style={styles.headerIconBtn}
-            accessibilityLabel="Live Voice Session"
-          >
-            <Ionicons name="call-outline" size={20} color={colors.text} />
-          </AnimatedPressable>
-          <AnimatedPressable
             onPress={() => setChatSearchOpen((v) => !v)}
             style={styles.headerIconBtn}
             accessibilityLabel="Search Group"
