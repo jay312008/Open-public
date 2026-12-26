@@ -1,13 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { Image, Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 import { AppBackground } from '@/components/AppBackground';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { SubjectCardAssets } from '@/constants/assets';
+import { getGroupPlanPolicy } from '@/services/groups/GroupPlanLimits';
 
 function getGroupArtwork(subject: string) {
   const s = (subject || '').toLowerCase();
@@ -29,7 +31,8 @@ const AVATAR_INITIALS = ['TA', 'DA', 'AM'];
 export default function DedicatedStudyGroupsScreen() {
   const { colors, isDark } = useTheme();
   const router = useRouter();
-  const { groups, createStudyGroup } = useApp();
+  const { groups, profile, createStudyGroup } = useApp();
+  const planPolicy = getGroupPlanPolicy(profile.planTier);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -46,6 +49,27 @@ export default function DedicatedStudyGroupsScreen() {
   const [level, setLevel] = useState<'O-Level' | 'A-Level' | 'University'>('A-Level');
   const [desc, setDesc] = useState('');
   const [isPrivate, setIsPrivate] = useState(true);
+  const [coverImageUri, setCoverImageUri] = useState<string | null>(null);
+
+  const handlePickCoverImage = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [16, 9],
+      quality: 0.4,
+    });
+    if (res.canceled || !res.assets?.[0]) return;
+    const asset = res.assets[0];
+    const maxBytes = planPolicy.maxCoverImageKb * 1024;
+    if (asset.fileSize && asset.fileSize > maxBytes) {
+      Alert.alert(
+        'Image Too Large',
+        `Your ${planPolicy.planLabel} plan allows group cover images up to ${planPolicy.maxCoverImageKb} KB. Please choose a smaller image or upgrade your plan.`
+      );
+      return;
+    }
+    setCoverImageUri(asset.uri);
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -537,6 +561,37 @@ export default function DedicatedStudyGroupsScreen() {
                     </AnimatedPressable>
                   ))}
                 </View>
+
+                <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                  Group Cover Image (Optional · Max {planPolicy.maxCoverImageKb} KB on {planPolicy.planLabel} plan)
+                </Text>
+                <AnimatedPressable
+                  onPress={handlePickCoverImage}
+                  style={[
+                    styles.input,
+                    {
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      borderColor: coverImageUri ? colors.mintDark : colors.border,
+                      backgroundColor: colors.surfaceMuted,
+                    },
+                  ]}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Ionicons
+                      name={coverImageUri ? 'image' : 'image-outline'}
+                      size={18}
+                      color={coverImageUri ? colors.mintDark : colors.textSecondary}
+                    />
+                    <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>
+                      {coverImageUri ? 'Cover image selected (tap to change)' : 'Upload Group Cover Image'}
+                    </Text>
+                  </View>
+                  {coverImageUri ? (
+                    <Image source={{ uri: coverImageUri }} style={{ width: 32, height: 22, borderRadius: 6 }} />
+                  ) : null}
+                </AnimatedPressable>
 
                 <AnimatedPressable
                   onPress={handleCreate}

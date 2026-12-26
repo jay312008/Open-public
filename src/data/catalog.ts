@@ -476,51 +476,7 @@ export const INITIAL_PUBLIC_STUDENTS: PublicStudent[] = [
   },
 ];
 
-export const INITIAL_STUDY_GROUPS: StudyGroup[] = [
-  {
-    id: 'grp-math',
-    name: 'Quadratic & Algebra Lab',
-    subject: 'Mathematics',
-    description: 'Daily worked examples, past paper tips, and quick peer checks.',
-    isPrivate: false,
-    memberCount: 42,
-    joined: true,
-    messages: [
-      {
-        id: 'gm-1',
-        senderName: 'Amaka Okafor',
-        senderAvatar: 'avatar_scholar',
-        text: 'Tip: always check the discriminant b² - 4ac first before spending time factoring!',
-        createdAt: '2h ago',
-      },
-      {
-        id: 'gm-2',
-        senderName: 'Kevin Mensah',
-        senderAvatar: 'avatar_coder',
-        text: 'That saved me 5 minutes on today’s mock paper. Thanks!',
-        createdAt: '1h ago',
-      },
-    ],
-  },
-  {
-    id: 'grp-chem',
-    name: 'Chemistry Bonding & Organic',
-    subject: 'Chemistry',
-    description: 'Dot-and-cross diagrams, organic mechanisms, and lab prep.',
-    isPrivate: false,
-    memberCount: 29,
-    joined: false,
-    messages: [
-      {
-        id: 'gm-3',
-        senderName: 'Daniel Ndi',
-        senderAvatar: 'avatar_scientist',
-        text: 'Anyone revising alkenes addition reactions tonight?',
-        createdAt: '3h ago',
-      },
-    ],
-  },
-];
+export const INITIAL_STUDY_GROUPS: StudyGroup[] = [];
 
 export const INITIAL_COMMUNITY_POSTS: CommunityPost[] = [
   {

@@ -1,8 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
+  Linking,
   Modal,
   ScrollView,
   StyleSheet,
@@ -12,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
@@ -29,6 +31,12 @@ import {
   TEACHER_PERSONALITIES,
   TeacherPersonalityId,
 } from '@/services/teaching/TeacherPersonalityConfig';
+import {
+  getGroupPlanPolicy,
+  getTodayGroupImageUploads,
+  GROUP_IMAGE_TTL_MS,
+  incrementTodayGroupImageUploads,
+} from '@/services/groups/GroupPlanLimits';
 
 type GroupTab = 'Chat' | 'Resources' | 'Quizzes' | 'AI Tutor';
 const GROUP_TABS: GroupTab[] = ['Chat', 'Resources', 'Quizzes', 'AI Tutor'];
@@ -40,6 +48,9 @@ interface GroupResourceItem {
   meta: string;
   tag: 'Past Papers' | 'Study Notes' | 'Video Tutorial' | 'Cheat Sheet';
   pinned?: boolean;
+  url?: string;
+  imageUri?: string;
+  expiresAt?: number;
 }
 
 interface GroupAIMsg {
@@ -50,12 +61,45 @@ interface GroupAIMsg {
   time: string;
 }
 
-const DAILY_MCQ = {
-  question: 'In y = 3x - 5, what is the gradient (slope) of the line?',
-  options: ['Gradient is -5', 'Gradient is 3', 'Gradient is 5/3', 'Gradient is 0'],
-  correctIndex: 1,
-  explanation: 'In slope-intercept form y = mx + c, the coefficient of x (m = 3) is the gradient.',
-};
+interface GroupQuizQuestion {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+const GROUP_QUIZ_BANK: GroupQuizQuestion[] = [
+  {
+    question: 'In y = 3x - 5, what is the gradient (slope) of the line?',
+    options: ['Gradient is -5', 'Gradient is 3', 'Gradient is 5/3', 'Gradient is 0'],
+    correctIndex: 1,
+    explanation: 'In slope-intercept form y = mx + c, the coefficient of x (m = 3) is the gradient.',
+  },
+  {
+    question: 'Which quantity is a vector quantity in Physics?',
+    options: ['Speed', 'Mass', 'Velocity', 'Distance'],
+    correctIndex: 2,
+    explanation: 'Velocity has both magnitude and direction, making it a vector quantity.',
+  },
+  {
+    question: 'What type of bonding involves the transfer of electrons from a metal to a non-metal?',
+    options: ['Covalent bonding', 'Ionic bonding', 'Metallic bonding', 'Hydrogen bonding'],
+    correctIndex: 1,
+    explanation: 'Ionic bonding occurs when metals transfer electrons to non-metals to form oppositely charged ions.',
+  },
+  {
+    question: 'Which organelle is the site of aerobic respiration in both plant and animal cells?',
+    options: ['Chloroplast', 'Ribosome', 'Mitochondrion', 'Vacuole'],
+    correctIndex: 2,
+    explanation: 'Mitochondria release energy (ATP) from glucose during aerobic respiration.',
+  },
+  {
+    question: 'If the discriminant b² - 4ac of a quadratic equation is 0, how many real roots does it have?',
+    options: ['No real roots', 'One repeated real root', 'Two distinct real roots', 'Three real roots'],
+    correctIndex: 1,
+    explanation: 'When Δ = b² - 4ac = 0, the parabola touches the x-axis at exactly one repeated real root.',
+  },
+];
 
 function getGroupArtwork(subject: string) {
   const s = (subject || '').toLowerCase();
@@ -76,7 +120,7 @@ export default function StudyGroupWorkspaceScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { colors, isDark } = useTheme();
-  const { groups, profile, teacherConfig, sendGroupMessage, consumeCredits } = useApp();
+  const { groups, profile, teacherConfig, sendGroupMessage, consumeCredits, pushNotification } = useApp();
   const { teachers } = useAITeachers();
 
   const group = groups.find((g) => g.id === id);
@@ -91,46 +135,34 @@ export default function StudyGroupWorkspaceScreen() {
   // Chat state
   const [draft, setDraft] = useState('');
 
-  // Resources state
+  // Resources state (links + 24h expiring plan-limited images; no video uploads)
   const [resourceSearch, setResourceSearch] = useState('');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadTitle, setUploadTitle] = useState('');
+  const [uploadUrl, setUploadUrl] = useState('');
+  const [uploadImageUri, setUploadImageUri] = useState<string | null>(null);
   const [uploadTag, setUploadTag] = useState<GroupResourceItem['tag']>('Study Notes');
-  const [resources, setResources] = useState<GroupResourceItem[]>([
-    {
-      id: 'res-pin',
-      header: 'Pinned Material',
-      title: `Formula Sheet: ${group?.subject ?? 'Core'} Essentials`,
-      meta: '1.4 MB · Updated yesterday',
-      tag: 'Cheat Sheet',
-      pinned: true,
-    },
-    {
-      id: 'res-1',
-      header: `GCE 2023 ${group?.subject ?? 'Subject'} Past Paper & Mark Scheme`,
-      title: 'GCE 2023 Past Paper & Solutions',
-      meta: `${group?.subject ?? 'General'} · 12.8 MB · 142 downloads`,
-      tag: 'Past Papers',
-    },
-    {
-      id: 'res-2',
-      header: `${group?.subject ?? 'Core'} Mastery Guide`,
-      title: 'Comprehensive Revision Study Notes',
-      meta: 'Complete exam review · 4.2 MB · 86 downloads',
-      tag: 'Study Notes',
-    },
-    {
-      id: 'res-3',
-      header: `Video: Worked Examples in ${group?.subject ?? 'Class'}`,
-      title: 'Visualizing Key Exam Problems (14 mins)',
-      meta: 'Video tutorial · 65 views',
-      tag: 'Video Tutorial',
-    },
-  ]);
+  const [todayImageUploads, setTodayImageUploads] = useState(0);
+  const planPolicy = getGroupPlanPolicy(profile.planTier);
+  const [resources, setResources] = useState<GroupResourceItem[]>([]);
 
-  // Quizzes state
+  useEffect(() => {
+    void getTodayGroupImageUploads().then(setTodayImageUploads);
+  }, []);
+
+  // Quizzes, Group Ranking (/100) & Admin/AI Controls state
   const [quizActive, setQuizActive] = useState(false);
-  const [quizChoice, setQuizChoice] = useState<number | null>(null);
+  const [quizIndex, setQuizIndex] = useState(0);
+  const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
+  const [quizFinished, setQuizFinished] = useState(false);
+  const [myGroupGrade, setMyGroupGrade] = useState<number>(84);
+  const [leaderboardExpanded, setLeaderboardExpanded] = useState(false);
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [adminQuizTitle, setAdminQuizTitle] = useState('');
+  const [adminQuizReminder, setAdminQuizReminder] = useState('Tonight at 19:00');
+  const [aiRuleHintsOnly, setAiRuleHintsOnly] = useState(true);
+  const [aiRuleAllowPastPapers, setAiRuleAllowPastPapers] = useState(true);
+  const [aiRuleAutoRemind, setAiRuleAutoRemind] = useState(true);
 
   // AI Tutor state
   const [assignedTeacherIds, setAssignedTeacherIds] = useState<string[]>(
@@ -172,9 +204,11 @@ export default function StudyGroupWorkspaceScreen() {
   }, [group, chatSearch]);
 
   const filteredResources = useMemo(() => {
+    const now = Date.now();
+    const active = resources.filter((r) => !r.expiresAt || r.expiresAt > now);
     const q = resourceSearch.trim().toLowerCase();
-    if (!q) return resources;
-    return resources.filter(
+    if (!q) return active;
+    return active.filter(
       (r) =>
         r.title.toLowerCase().includes(q) ||
         r.header.toLowerCase().includes(q) ||
@@ -261,21 +295,87 @@ export default function StudyGroupWorkspaceScreen() {
     }
   };
 
-  const handleAddResource = () => {
+  const startFreshQuiz = () => {
+    setQuizIndex(0);
+    setQuizAnswers({});
+    setQuizFinished(false);
+    setQuizActive(true);
+  };
+
+  const handlePickResourceImage = async () => {
+    if (todayImageUploads >= planPolicy.dailyImageLimit) {
+      Alert.alert(
+        'Daily Image Limit Reached',
+        `Your ${planPolicy.planLabel} plan allows up to ${planPolicy.dailyImageLimit} group images per day. Upgrade your plan for higher daily limits.`
+      );
+      return;
+    }
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission Needed', 'Please allow photo library access to upload study images.');
+      return;
+    }
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.5,
+    });
+    if (!res.canceled && res.assets[0]?.uri) {
+      setUploadImageUri(res.assets[0].uri);
+    }
+  };
+
+  const handleAddResource = async () => {
     const t = uploadTitle.trim();
+    const cleanUrl = uploadUrl.trim();
     if (!t) return;
+    if (uploadImageUri && todayImageUploads >= planPolicy.dailyImageLimit) {
+      Alert.alert(
+        'Daily Image Limit Reached',
+        `Your ${planPolicy.planLabel} plan allows up to ${planPolicy.dailyImageLimit} images per day.`
+      );
+      return;
+    }
+    let expiresAt: number | undefined;
+    if (uploadImageUri) {
+      const nextCount = await incrementTodayGroupImageUploads();
+      setTodayImageUploads(nextCount);
+      expiresAt = Date.now() + GROUP_IMAGE_TTL_MS;
+    }
     setResources((prev) => [
       {
         id: `res-${Date.now()}`,
         header: `Shared by ${profile.displayName}`,
         title: t,
-        meta: `${group.subject} · Just now`,
+        meta: uploadImageUri
+          ? `${group.subject} · Image (Expires in 24h)`
+          : cleanUrl
+            ? `${group.subject} · External Link`
+            : `${group.subject} · Just now`,
         tag: uploadTag,
+        url: cleanUrl || undefined,
+        imageUri: uploadImageUri || undefined,
+        expiresAt,
       },
       ...prev,
     ]);
     setUploadTitle('');
+    setUploadUrl('');
+    setUploadImageUri(null);
     setUploadOpen(false);
+  };
+
+  const handleScheduleAdminQuiz = () => {
+    const title = adminQuizTitle.trim() || `${group.subject} Group Quiz`;
+    const when = adminQuizReminder.trim() || 'Now';
+    pushNotification({
+      title: `Group Quiz Set: ${title}`,
+      body: `Admin scheduled "${title}" (${when}) in ${group.name}. Tap to participate!`,
+      category: 'community',
+      route: `/community/group/${group.id}`,
+    });
+    Alert.alert('Quiz & Reminder Sent', `All members in ${group.name} have been notified about "${title}" (${when}).`);
+    setAdminQuizTitle('');
+    setAdminModalOpen(false);
   };
 
   const handleInviteMember = () => {
@@ -640,94 +740,148 @@ export default function StudyGroupWorkspaceScreen() {
                 />
               </View>
 
-              {filteredResources.map((item) => {
-                const st = tagStyle(item.tag);
-                return (
-                  <View
-                    key={item.id}
-                    style={[
-                      styles.card,
-                      {
-                        backgroundColor: item.pinned
-                          ? isDark
-                            ? 'rgba(22, 42, 32, 0.94)'
-                            : colors.surfaceMint
-                          : colors.surface,
-                        borderColor: item.pinned ? colors.brandGreen : colors.border,
-                      },
-                    ]}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-                        {item.pinned && <Ionicons name="pin" size={14} color={colors.brandGreen} />}
-                        <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
-                          {item.header}
-                        </Text>
-                      </View>
-                      <Ionicons
-                        name={item.pinned ? 'star' : 'bookmark-outline'}
-                        size={16}
-                        color={item.pinned ? '#F59E0B' : colors.textMuted}
-                      />
-                    </View>
-
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4 }}>
-                      <View
-                        style={[
-                          styles.resIconBox,
-                          { backgroundColor: colors.surfaceMuted },
-                        ]}
-                      >
-                        <Ionicons
-                          name={
-                            item.tag === 'Video Tutorial'
-                              ? 'play-circle'
-                              : item.tag === 'Past Papers'
-                                ? 'document-text'
-                                : item.tag === 'Cheat Sheet'
-                                  ? 'grid-outline'
-                                  : 'book-outline'
-                          }
-                          size={24}
-                          color={item.tag === 'Past Papers' ? colors.coral : colors.mintDark}
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: '800' }} numberOfLines={2}>
-                          {item.title}
-                        </Text>
-                        <Text style={{ color: colors.textSecondary, fontSize: 11.5, marginTop: 2 }}>
-                          {item.meta}
-                        </Text>
-                        <View
-                          style={{
-                            alignSelf: 'flex-start',
-                            backgroundColor: st.bg,
-                            paddingHorizontal: 9,
-                            paddingVertical: 3,
-                            borderRadius: 999,
-                            marginTop: 6,
-                          }}
-                        >
-                          <Text style={{ color: st.fg, fontSize: 11, fontWeight: '800' }}>{item.tag}</Text>
+              {filteredResources.length === 0 ? (
+                <View
+                  style={[
+                    styles.card,
+                    { backgroundColor: colors.surface, borderColor: colors.border, alignItems: 'center', paddingVertical: 28 },
+                  ]}
+                >
+                  <Ionicons name="folder-open-outline" size={28} color={colors.mintDark} />
+                  <Text style={{ color: colors.text, fontSize: 15, fontWeight: '800', marginTop: 8 }}>
+                    No shared resources yet
+                  </Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12.5, textAlign: 'center', marginTop: 4 }}>
+                    Share a YouTube tutorial link, article URL, or study image (expires in 24h).
+                  </Text>
+                </View>
+              ) : (
+                filteredResources.map((item) => {
+                  const st = tagStyle(item.tag);
+                  const openResource = () => {
+                    if (item.url) {
+                      const target = /^https?:\/\//i.test(item.url) ? item.url : `https://${item.url}`;
+                      void Linking.openURL(target).catch(() =>
+                        Alert.alert('Invalid Link', 'Could not open this resource URL.')
+                      );
+                    } else if (item.imageUri) {
+                      Alert.alert(item.title, 'Shared image resource (automatically expires after 24 hours).');
+                    } else {
+                      Alert.alert(item.title, 'Opened in your study workspace.');
+                    }
+                  };
+                  return (
+                    <AnimatedPressable
+                      key={item.id}
+                      onPress={openResource}
+                      style={[
+                        styles.card,
+                        {
+                          backgroundColor: item.pinned
+                            ? isDark
+                              ? 'rgba(22, 42, 32, 0.94)'
+                              : colors.surfaceMint
+                            : colors.surface,
+                          borderColor: item.pinned ? colors.brandGreen : colors.border,
+                        },
+                      ]}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                          {item.pinned && <Ionicons name="pin" size={14} color={colors.brandGreen} />}
+                          <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }} numberOfLines={1}>
+                            {item.header}
+                          </Text>
                         </View>
+                        {item.url ? (
+                          <Ionicons name="open-outline" size={16} color={colors.mintDark} />
+                        ) : (
+                          <Ionicons
+                            name={item.pinned ? 'star' : 'bookmark-outline'}
+                            size={16}
+                            color={item.pinned ? '#F59E0B' : colors.textMuted}
+                          />
+                        )}
                       </View>
-                      <AnimatedPressable
-                        onPress={() =>
-                          Alert.alert(item.title, 'Opened in your study workspace.')
-                        }
-                        style={{ padding: 6 }}
-                      >
+
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4 }}>
+                        {item.imageUri ? (
+                          <Image
+                            source={{ uri: item.imageUri }}
+                            style={[styles.resIconBox, { borderRadius: 12 }]}
+                            resizeMode="cover"
+                          />
+                        ) : (
+                          <View
+                            style={[
+                              styles.resIconBox,
+                              { backgroundColor: colors.surfaceMuted },
+                            ]}
+                          >
+                            <Ionicons
+                              name={
+                                item.tag === 'Video Tutorial'
+                                  ? 'play-circle'
+                                  : item.tag === 'Past Papers'
+                                    ? 'document-text'
+                                    : item.tag === 'Cheat Sheet'
+                                      ? 'grid-outline'
+                                      : 'book-outline'
+                              }
+                              size={24}
+                              color={item.tag === 'Past Papers' ? colors.coral : colors.mintDark}
+                            />
+                          </View>
+                        )}
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: '800' }} numberOfLines={2}>
+                            {item.title}
+                          </Text>
+                          <Text style={{ color: colors.textSecondary, fontSize: 11.5, marginTop: 2 }}>
+                            {item.meta}
+                          </Text>
+                          {item.url ? (
+                            <Text style={{ color: colors.mintDark, fontSize: 11.5, fontWeight: '700', marginTop: 2 }} numberOfLines={1}>
+                              {item.url}
+                            </Text>
+                          ) : null}
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                            <View
+                              style={{
+                                backgroundColor: st.bg,
+                                paddingHorizontal: 9,
+                                paddingVertical: 3,
+                                borderRadius: 999,
+                              }}
+                            >
+                              <Text style={{ color: st.fg, fontSize: 11, fontWeight: '800' }}>{item.tag}</Text>
+                            </View>
+                            {item.expiresAt ? (
+                              <View
+                                style={{
+                                  backgroundColor: colors.surfaceCoralSoft,
+                                  paddingHorizontal: 8,
+                                  paddingVertical: 3,
+                                  borderRadius: 999,
+                                }}
+                              >
+                                <Text style={{ color: colors.coral, fontSize: 10.5, fontWeight: '800' }}>
+                                  Expires in 24h
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+                        </View>
                         <Ionicons
-                          name={item.tag === 'Video Tutorial' ? 'play-circle-outline' : 'download-outline'}
+                          name={item.url ? 'open-outline' : item.tag === 'Video Tutorial' ? 'play-circle-outline' : 'image-outline'}
                           size={21}
                           color={colors.textSecondary}
                         />
-                      </AnimatedPressable>
-                    </View>
-                  </View>
-                );
-              })}
+                      </View>
+                    </AnimatedPressable>
+                  );
+                })
+              )}
             </ScrollView>
 
             <AnimatedPressable
@@ -769,106 +923,197 @@ export default function StudyGroupWorkspaceScreen() {
                 {group.subject} Mastery Challenge
               </Text>
               <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
-                15 Questions · 20 mins · {group.memberCount} participants
+                {GROUP_QUIZ_BANK.length} Questions · Graded /100 · {group.memberCount} participants
               </Text>
 
               {!quizActive ? (
-                <AnimatedPressable
-                  onPress={() => setQuizActive(true)}
-                  style={[styles.fullGreenBtn, { backgroundColor: colors.mintDark, marginTop: 6 }]}
-                >
-                  <Text style={{ color: '#FFFFFF', fontSize: 14.5, fontWeight: '900' }}>Start Quiz</Text>
-                </AnimatedPressable>
-              ) : (
-                <View style={{ gap: 8, marginTop: 8 }}>
-                  <Text style={{ color: colors.text, fontSize: 14, fontWeight: '800' }}>{DAILY_MCQ.question}</Text>
-                  {DAILY_MCQ.options.map((opt, idx) => {
-                    const picked = quizChoice === idx;
-                    const right = quizChoice !== null && idx === DAILY_MCQ.correctIndex;
-                    return (
-                      <AnimatedPressable
-                        key={opt}
-                        onPress={() => setQuizChoice(idx)}
-                        style={{
-                          padding: 11,
-                          borderRadius: 12,
-                          borderWidth: 1,
-                          borderColor: right ? colors.brandGreen : picked ? colors.coral : colors.border,
-                          backgroundColor: right
-                            ? colors.surfaceMint
-                            : picked
-                              ? colors.surfaceCoralSoft
-                              : colors.surface,
-                        }}
-                      >
-                        <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>{opt}</Text>
-                      </AnimatedPressable>
-                    );
-                  })}
-                  {quizChoice !== null && (
-                    <Text style={{ color: colors.mintDark, fontSize: 12.5, fontWeight: '700' }}>
-                      {DAILY_MCQ.explanation}
-                    </Text>
-                  )}
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                  <AnimatedPressable
+                    onPress={startFreshQuiz}
+                    style={[styles.fullGreenBtn, { flex: 1, backgroundColor: colors.mintDark }]}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '900' }}>Start Quiz</Text>
+                  </AnimatedPressable>
+                  <AnimatedPressable
+                    onPress={() => setAdminModalOpen(true)}
+                    style={[styles.fullGreenBtn, { paddingHorizontal: 14, backgroundColor: colors.coral }]}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>Admin &amp; AI</Text>
+                  </AnimatedPressable>
                 </View>
+              ) : quizFinished ? (
+                <View style={{ gap: 10, marginTop: 8 }}>
+                  {(() => {
+                    const correctCount = GROUP_QUIZ_BANK.reduce(
+                      (acc, q, idx) => acc + (quizAnswers[idx] === q.correctIndex ? 1 : 0),
+                      0
+                    );
+                    const grade = Math.round((correctCount / GROUP_QUIZ_BANK.length) * 100);
+                    return (
+                      <>
+                        <Text style={{ color: colors.text, fontSize: 16, fontWeight: '900' }}>
+                          Quiz Complete: {grade} / 100
+                        </Text>
+                        <Text style={{ color: colors.textSecondary, fontSize: 12.5 }}>
+                          You answered {correctCount} of {GROUP_QUIZ_BANK.length} correctly. Your group ranking has been updated!
+                        </Text>
+                        <AnimatedPressable
+                          onPress={startFreshQuiz}
+                          style={[styles.fullGreenBtn, { backgroundColor: colors.mintDark }]}
+                        >
+                          <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '900' }}>Redo Quiz</Text>
+                        </AnimatedPressable>
+                      </>
+                    );
+                  })()}
+                </View>
+              ) : (
+                (() => {
+                  const q = GROUP_QUIZ_BANK[quizIndex];
+                  const chosen = quizAnswers[quizIndex];
+                  const isAnswered = chosen !== undefined;
+                  return (
+                    <View style={{ gap: 8, marginTop: 8 }}>
+                      <Text style={{ color: colors.textMuted, fontSize: 11.5, fontWeight: '800' }}>
+                        QUESTION {quizIndex + 1} OF {GROUP_QUIZ_BANK.length}
+                      </Text>
+                      <Text style={{ color: colors.text, fontSize: 14, fontWeight: '800' }}>{q.question}</Text>
+                      {q.options.map((opt, idx) => {
+                        const picked = chosen === idx;
+                        const right = isAnswered && idx === q.correctIndex;
+                        const wrongPicked = isAnswered && picked && idx !== q.correctIndex;
+                        return (
+                          <AnimatedPressable
+                            key={opt}
+                            disabled={isAnswered}
+                            onPress={() => {
+                              if (isAnswered) return;
+                              setQuizAnswers((prev) => ({ ...prev, [quizIndex]: idx }));
+                            }}
+                            style={{
+                              padding: 11,
+                              borderRadius: 12,
+                              borderWidth: 1,
+                              borderColor: right
+                                ? colors.brandGreen
+                                : wrongPicked
+                                  ? colors.danger
+                                  : colors.border,
+                              backgroundColor: right
+                                ? colors.surfaceMint
+                                : wrongPicked
+                                  ? colors.surfaceCoralSoft
+                                  : colors.surface,
+                            }}
+                          >
+                            <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>{opt}</Text>
+                          </AnimatedPressable>
+                        );
+                      })}
+                      {isAnswered && (
+                        <>
+                          <Text style={{ color: colors.mintDark, fontSize: 12.5, fontWeight: '700' }}>
+                            {q.explanation}
+                          </Text>
+                          <AnimatedPressable
+                            onPress={() => {
+                              if (quizIndex + 1 < GROUP_QUIZ_BANK.length) {
+                                setQuizIndex((i) => i + 1);
+                              } else {
+                                const correctCount = GROUP_QUIZ_BANK.reduce(
+                                  (acc, item, i) => acc + (quizAnswers[i] === item.correctIndex ? 1 : 0),
+                                  0
+                                );
+                                const grade = Math.round((correctCount / GROUP_QUIZ_BANK.length) * 100);
+                                setMyGroupGrade(grade);
+                                setQuizFinished(true);
+                              }
+                            }}
+                            style={[styles.fullGreenBtn, { backgroundColor: colors.coral, marginTop: 4 }]}
+                          >
+                            <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '900' }}>
+                              {quizIndex + 1 < GROUP_QUIZ_BANK.length ? 'Next Question →' : 'Finish & Grade (/100)'}
+                            </Text>
+                          </AnimatedPressable>
+                        </>
+                      )}
+                    </View>
+                  );
+                })()
               )}
             </View>
 
-            {/* Group Leaderboard — This Week */}
+            {/* Group Ranking — Grades out of 100 (Expandable in-card, never jumps to global leaderboard) */}
             <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Ionicons name="medal" size={16} color="#F59E0B" />
                 <Text style={{ color: colors.text, fontSize: 15, fontWeight: '900' }}>
-                  Group Leaderboard — This Week
+                  Group Ranking (Grades / 100)
                 </Text>
               </View>
-              {[
-                { rank: 1, name: 'Tami (A-Level)', pts: '1,450 pts', isMe: false },
-                { rank: 2, name: 'David', pts: '1,390 pts', isMe: false },
-                { rank: 3, name: `${profile.displayName} (You)`, pts: `${Math.max(1200, profile.xp)} pts`, isMe: true },
-              ].map((row) => (
-                <View
-                  key={row.rank}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    paddingHorizontal: 10,
-                    paddingVertical: 9,
-                    borderRadius: 12,
-                    backgroundColor: row.isMe ? colors.surfaceCoralSoft : 'transparent',
-                  }}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <View
-                      style={{
-                        width: 24,
-                        height: 24,
-                        borderRadius: 12,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        backgroundColor:
-                          row.rank === 1 ? '#F59E0B' : row.rank === 2 ? '#94A3B8' : colors.coral,
-                      }}
+              {(() => {
+                const allRows = [
+                  { name: `${profile.displayName} (You)`, grade: myGroupGrade, isMe: true },
+                  { name: 'Tami (A-Level)', grade: 92, isMe: false },
+                  { name: 'David', grade: 88, isMe: false },
+                  { name: 'Amina', grade: 81, isMe: false },
+                  { name: 'Brice', grade: 76, isMe: false },
+                ].sort((a, b) => b.grade - a.grade);
+                const visibleRows = leaderboardExpanded ? allRows : allRows.slice(0, 3);
+                return (
+                  <>
+                    {visibleRows.map((row, idx) => (
+                      <View
+                        key={row.name}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          paddingHorizontal: 10,
+                          paddingVertical: 9,
+                          borderRadius: 12,
+                          backgroundColor: row.isMe ? colors.surfaceCoralSoft : 'transparent',
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                          <View
+                            style={{
+                              width: 24,
+                              height: 24,
+                              borderRadius: 12,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              backgroundColor:
+                                idx === 0 ? '#F59E0B' : idx === 1 ? '#94A3B8' : colors.coral,
+                            }}
+                          >
+                            <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '900' }}>{idx + 1}</Text>
+                          </View>
+                          <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: row.isMe ? '900' : '700' }}>
+                            {row.name}
+                          </Text>
+                        </View>
+                        <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: '800' }}>
+                          {row.grade} / 100
+                        </Text>
+                      </View>
+                    ))}
+                    <AnimatedPressable
+                      onPress={() => setLeaderboardExpanded((v) => !v)}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}
                     >
-                      <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '900' }}>{row.rank}</Text>
-                    </View>
-                    <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: row.isMe ? '900' : '700' }}>
-                      {row.name}
-                    </Text>
-                  </View>
-                  <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: '800' }}>{row.pts}</Text>
-                </View>
-              ))}
-              <AnimatedPressable
-                onPress={() => router.push('/leaderboard' as never)}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}
-              >
-                <Text style={{ color: colors.textSecondary, fontSize: 12.5, fontWeight: '700' }}>
-                  View Full Leaderboard
-                </Text>
-                <Ionicons name="chevron-forward" size={14} color={colors.textSecondary} />
-              </AnimatedPressable>
+                      <Text style={{ color: colors.coral, fontSize: 12.5, fontWeight: '800' }}>
+                        {leaderboardExpanded ? 'Show Less' : `View All ${allRows.length} Members`}
+                      </Text>
+                      <Ionicons
+                        name={leaderboardExpanded ? 'chevron-up' : 'chevron-down'}
+                        size={14}
+                        color={colors.coral}
+                      />
+                    </AnimatedPressable>
+                  </>
+                );
+              })()}
             </View>
 
             {/* Past Practice Quizzes */}
@@ -876,9 +1121,9 @@ export default function StudyGroupWorkspaceScreen() {
               PAST PRACTICE QUIZZES
             </Text>
             {[
-              { title: `Quiz 3: ${group.subject} Core Problem Set`, qs: '10 Questions', score: '85%', ago: '2 days ago', cta: 'Retake' },
-              { title: `Quiz 2: Worked Applications`, qs: '12 Questions', score: '92%', ago: '5 days ago', cta: 'Retake' },
-              { title: `Quiz 1: Foundations & Formulas`, qs: '15 Questions', score: '100%', ago: '1 week ago', cta: 'Review' },
+              { title: `Quiz 3: ${group.subject} Core Problem Set`, qs: '5 Questions', score: `${myGroupGrade}/100`, ago: '2 days ago', cta: 'Retake' },
+              { title: `Quiz 2: Worked Applications`, qs: '5 Questions', score: '92/100', ago: '5 days ago', cta: 'Retake' },
+              { title: `Quiz 1: Foundations & Formulas`, qs: '5 Questions', score: '100/100', ago: '1 week ago', cta: 'Retake' },
             ].map((q) => (
               <View
                 key={q.title}
@@ -893,11 +1138,11 @@ export default function StudyGroupWorkspaceScreen() {
                     Practice Quiz · {q.qs}
                   </Text>
                   <Text style={{ color: colors.textSecondary, fontSize: 11.5 }}>
-                    Score: <Text style={{ color: colors.brandGreen, fontWeight: '800' }}>{q.score}</Text> · Completed {q.ago}
+                    Grade: <Text style={{ color: colors.brandGreen, fontWeight: '800' }}>{q.score}</Text> · Completed {q.ago}
                   </Text>
                 </View>
                 <AnimatedPressable
-                  onPress={() => setQuizActive(true)}
+                  onPress={startFreshQuiz}
                   style={{
                     paddingHorizontal: 14,
                     paddingVertical: 8,
@@ -1029,21 +1274,51 @@ export default function StudyGroupWorkspaceScreen() {
           </View>
         )}
 
-        {/* UPLOAD RESOURCE MODAL */}
+        {/* UPLOAD RESOURCE MODAL (Links + 24h Plan-Limited Images; No Video Uploads) */}
         <Modal visible={uploadOpen} transparent animationType="slide" onRequestClose={() => setUploadOpen(false)}>
           <View style={styles.modalBackdrop}>
-            <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
-              <Text style={{ color: colors.text, fontSize: 17, fontWeight: '900', marginBottom: 10 }}>
+            <View style={[styles.modalCard, { backgroundColor: colors.surface, gap: 10 }]}>
+              <Text style={{ color: colors.text, fontSize: 17, fontWeight: '900' }}>
                 Share Study Material
+              </Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                Share YouTube/article links or study images (images expire after 24h · {todayImageUploads}/{planPolicy.dailyImageLimit} used today on {planPolicy.planLabel}). Video files are not uploaded — use links.
               </Text>
               <TextInput
                 value={uploadTitle}
                 onChangeText={setUploadTitle}
-                placeholder="Resource title (e.g. 2024 Past Paper PDF)"
+                placeholder="Resource title (e.g. Organic Bonding YouTube Lesson)"
                 placeholderTextColor={colors.textMuted}
                 style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceMuted }]}
               />
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 10 }}>
+              <TextInput
+                value={uploadUrl}
+                onChangeText={setUploadUrl}
+                placeholder="Optional link (YouTube URL or article https://...)"
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceMuted }]}
+              />
+              <AnimatedPressable
+                onPress={handlePickResourceImage}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  paddingVertical: 10,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  backgroundColor: colors.surfaceMuted,
+                }}
+              >
+                <Ionicons name="image-outline" size={18} color={colors.coral} />
+                <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>
+                  {uploadImageUri ? 'Image Attached (Expires in 24h)' : 'Attach Image (Expires in 24h)'}
+                </Text>
+              </AnimatedPressable>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {(['Past Papers', 'Study Notes', 'Video Tutorial', 'Cheat Sheet'] as const).map((tg) => (
                   <AnimatedPressable
                     key={tg}
@@ -1073,6 +1348,62 @@ export default function StudyGroupWorkspaceScreen() {
                   style={[styles.fullGreenBtn, { flex: 1, backgroundColor: colors.mintDark }]}
                 >
                   <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>Share</Text>
+                </AnimatedPressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        {/* ADMIN & AI CONTROLS MODAL */}
+        <Modal visible={adminModalOpen} transparent animationType="slide" onRequestClose={() => setAdminModalOpen(false)}>
+          <View style={styles.modalBackdrop}>
+            <View style={[styles.modalCard, { backgroundColor: colors.surface, gap: 12 }]}>
+              <Text style={{ color: colors.text, fontSize: 17, fontWeight: '900' }}>
+                Admin &amp; Group AI Controls
+              </Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                Schedule a group quiz with automatic member reminders and configure what the Group AI is allowed to do.
+              </Text>
+              <TextInput
+                value={adminQuizTitle}
+                onChangeText={setAdminQuizTitle}
+                placeholder={`Quiz title (e.g. ${group.subject} Mock Test)`}
+                placeholderTextColor={colors.textMuted}
+                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceMuted }]}
+              />
+              <TextInput
+                value={adminQuizReminder}
+                onChangeText={setAdminQuizReminder}
+                placeholder="Reminder time (e.g. Tonight at 19:00)"
+                placeholderTextColor={colors.textMuted}
+                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surfaceMuted }]}
+              />
+              <View style={{ gap: 8 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>AI gives hints before full answers</Text>
+                  <Switch value={aiRuleHintsOnly} onValueChange={setAiRuleHintsOnly} />
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>Allow AI past-paper solutions</Text>
+                  <Switch value={aiRuleAllowPastPapers} onValueChange={setAiRuleAllowPastPapers} />
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>Auto-remind members for quizzes</Text>
+                  <Switch value={aiRuleAutoRemind} onValueChange={setAiRuleAutoRemind} />
+                </View>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <AnimatedPressable
+                  onPress={() => setAdminModalOpen(false)}
+                  style={[styles.fullGreenBtn, { flex: 1, backgroundColor: colors.surfaceMuted }]}
+                >
+                  <Text style={{ color: colors.text, fontWeight: '800' }}>Close</Text>
+                </AnimatedPressable>
+                <AnimatedPressable
+                  onPress={handleScheduleAdminQuiz}
+                  style={[styles.fullGreenBtn, { flex: 1, backgroundColor: colors.coral }]}
+                >
+                  <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>Set Quiz &amp; Notify</Text>
                 </AnimatedPressable>
               </View>
             </View>
