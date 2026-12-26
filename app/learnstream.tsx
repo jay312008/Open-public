@@ -213,6 +213,7 @@ export default function LearnStreamScreen() {
               topic={activeTopic}
               level={activeSubject.level === 'A-Level' ? 'A-Level' : 'O-Level'}
               mode="lesson"
+              layout="vertical"
             />
           )}
         </ScrollView>

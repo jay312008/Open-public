@@ -36,6 +36,7 @@ interface YouTubeVideoSectionProps {
   subject: string;
   level?: string;
   mode: 'lesson' | 'practical';
+  layout?: 'horizontal' | 'vertical';
 }
 
 const YT_CACHE_PREFIX = '@learnymol_yt_v2_';
@@ -61,7 +62,13 @@ iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}</style>
 </body></html>`;
 }
 
-export function YouTubeVideoSection({ topic, subject, level = 'O-Level', mode }: YouTubeVideoSectionProps) {
+export function YouTubeVideoSection({
+  topic,
+  subject,
+  level = 'O-Level',
+  mode,
+  layout = 'horizontal',
+}: YouTubeVideoSectionProps) {
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
   const [videos, setVideos] = useState<EducationalVideoItem[]>([]);
@@ -281,7 +288,7 @@ export function YouTubeVideoSection({ topic, subject, level = 'O-Level', mode }:
         </View>
       )}
 
-      {videos.length > 0 && (
+      {videos.length > 0 && layout === 'vertical' && (
         <View style={{ gap: 14 }}>
           {videos.map((v) => {
             const playing = activeVideo?.videoId === v.videoId;
@@ -330,6 +337,43 @@ export function YouTubeVideoSection({ topic, subject, level = 'O-Level', mode }:
             );
           })}
         </View>
+      )}
+
+      {videos.length > 0 && layout === 'horizontal' && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+          {videos.map((v) => {
+            const playing = activeVideo?.videoId === v.videoId;
+            return (
+              <AnimatedPressable
+                key={v.videoId}
+                onPress={() => handlePlay(v)}
+                style={[
+                  styles.videoCardHorizontal,
+                  {
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: playing ? colors.coral : colors.border,
+                    borderWidth: playing ? 2 : 1,
+                  },
+                ]}
+              >
+                <View style={styles.thumbWrapHorizontal}>
+                  <Image source={{ uri: v.thumbnailUrl }} style={styles.thumb} resizeMode="cover" />
+                  <View style={styles.playOverlayHorizontal}>
+                    <Ionicons name={playing ? 'pause' : 'play'} size={18} color="#FFFFFF" />
+                  </View>
+                </View>
+                <View style={{ padding: 9, gap: 3 }}>
+                  <Text style={{ color: colors.text, fontSize: 12.5, fontWeight: '800', lineHeight: 17 }} numberOfLines={2}>
+                    {v.title}
+                  </Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '600' }} numberOfLines={1}>
+                    {v.channelTitle}
+                  </Text>
+                </View>
+              </AnimatedPressable>
+            );
+          })}
+        </ScrollView>
       )}
 
       {/* In-App Native Video Player (stays inside LearnyMol, supports landscape) */}
@@ -468,7 +512,9 @@ const styles = StyleSheet.create({
   },
   iframeBox: { borderRadius: 12, overflow: 'hidden', backgroundColor: '#000000' },
   videoCard: { width: '100%', borderRadius: 14, overflow: 'hidden' },
+  videoCardHorizontal: { width: 224, borderRadius: 14, overflow: 'hidden' },
   thumbWrap: { width: '100%', aspectRatio: 16 / 9, backgroundColor: '#0F172A', justifyContent: 'center', alignItems: 'center' },
+  thumbWrapHorizontal: { width: '100%', height: 122, backgroundColor: '#0F172A', justifyContent: 'center', alignItems: 'center' },
   thumb: { width: '100%', height: '100%' },
   playOverlay: {
     position: 'absolute',
@@ -476,6 +522,15 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 24,
     backgroundColor: 'rgba(220,38,38,0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playOverlayHorizontal: {
+    position: 'absolute',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(220,38,38,0.9)',
     alignItems: 'center',
     justifyContent: 'center',
   },
