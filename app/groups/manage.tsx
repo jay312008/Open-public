@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
+import { AvatarBadge, MetricTile } from '@/components/ui/UXPrimitives';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import {
@@ -495,24 +496,18 @@ export default function GroupClassPassManageScreen() {
                     </View>
 
                     <View style={styles.statsGrid}>
-                      <View style={[styles.statBox, { backgroundColor: colors.surfaceMuted }]}>
-                        <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '700' }}>Members</Text>
-                        <Text style={{ color: colors.text, fontSize: 16, fontWeight: '900' }}>
-                          {activeMembers.length} / {pass.maxSeats}
-                        </Text>
-                        <Text style={{ color: colors.mintDark, fontSize: 11, fontWeight: '700' }}>
-                          {availableSeats} seats left
-                        </Text>
-                      </View>
-                      <View style={[styles.statBox, { backgroundColor: colors.surfaceMuted }]}>
-                        <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: '700' }}>Shared Coins</Text>
-                        <Text style={{ color: colors.coral, fontSize: 16, fontWeight: '900' }}>
-                          {pass.sharedCoinsBalance} / {pass.monthlyTotalCoins}
-                        </Text>
-                        <Text style={{ color: colors.textSecondary, fontSize: 11 }}>
-                          Expires {new Date(pass.expiresAt).toLocaleDateString()}
-                        </Text>
-                      </View>
+                      <MetricTile
+                        label="Members"
+                        value={`${activeMembers.length} / ${pass.maxSeats}`}
+                        sublabel={`${availableSeats} seats left`}
+                        accentColor={colors.text}
+                      />
+                      <MetricTile
+                        label="Shared Coins"
+                        numericValue={pass.sharedCoinsBalance}
+                        sublabel={`of ${pass.monthlyTotalCoins.toLocaleString()} · Exp ${new Date(pass.expiresAt).toLocaleDateString()}`}
+                        accentColor={colors.coral}
+                      />
                     </View>
 
                     {isOwner && (
