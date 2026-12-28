@@ -53,7 +53,7 @@
           "backgroundColor": "#FFF5F8",
           "dark": {
             "image": "./assets/images/splash-blank.png",
-            "backgroundColor": "#081C10"
+            "backgroundColor": "#13161A"
           }
         }
       ],

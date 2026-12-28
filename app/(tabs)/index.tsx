@@ -210,7 +210,7 @@ export default function HomeScreen() {
             return (
               <View style={{ gap: 8 }}>
                 <LinearGradient
-                  colors={isDark ? ['#24352D', '#1B2822'] : ['#8B7BF5', '#6E5CE6']}
+                  colors={isDark ? ['#1C2128', '#171B21'] : ['#8B7BF5', '#6E5CE6']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={[
@@ -359,7 +359,7 @@ export default function HomeScreen() {
                     style={[
                       styles.pillDropdown,
                       {
-                        backgroundColor: isDark ? 'rgba(26, 34, 30, 0.96)' : 'rgba(255, 255, 255, 0.97)',
+                        backgroundColor: isDark ? 'rgba(28, 33, 40, 0.96)' : 'rgba(255, 255, 255, 0.97)',
                         borderColor: colors.border,
                       },
                     ]}
@@ -399,7 +399,7 @@ export default function HomeScreen() {
                     style={[
                       styles.pillDropdown,
                       {
-                        backgroundColor: isDark ? 'rgba(26, 34, 30, 0.96)' : 'rgba(255, 255, 255, 0.97)',
+                        backgroundColor: isDark ? 'rgba(28, 33, 40, 0.96)' : 'rgba(255, 255, 255, 0.97)',
                         borderColor: colors.border,
                       },
                     ]}
@@ -482,7 +482,7 @@ export default function HomeScreen() {
             <LinearGradient
               colors={
                 isDark
-                  ? ['rgba(21,27,25,0.85)', 'rgba(21,27,25,0.62)', 'rgba(21,27,25,0.28)']
+                  ? ['rgba(19,22,26,0.85)', 'rgba(19,22,26,0.62)', 'rgba(19,22,26,0.28)']
                   : ['rgba(255,255,255,0.72)', 'rgba(255,255,255,0.42)', 'rgba(255,255,255,0.08)']
               }
               start={{ x: 0, y: 0.5 }}
@@ -543,7 +543,7 @@ export default function HomeScreen() {
                   styles.inputRow,
                   {
                     backgroundColor: isDark
-                      ? 'rgba(21,27,25,0.88)'
+                      ? 'rgba(19,22,26,0.88)'
                       : 'rgba(255,255,255,0.94)',
                     borderColor: isDark
                       ? 'rgba(255,255,255,0.16)'

@@ -150,10 +150,22 @@ export function RichText({ text, style, color }: RichTextProps) {
         if (b.kind === 'space') return <View key={i} style={{ height: Math.round(fontSize * 0.45) }} />;
         if (b.kind === 'h') {
           return (
-            <View key={i} style={{ marginTop: i === 0 ? 0 : 4, marginBottom: 2 }}>
+            <View
+              key={i}
+              style={{
+                marginTop: i === 0 ? 0 : 10,
+                marginBottom: 6,
+                paddingHorizontal: 10,
+                paddingVertical: 6,
+                borderRadius: 8,
+                borderLeftWidth: 3.5,
+                borderLeftColor: colors.coral,
+                backgroundColor: colors.surfaceCoralSoft,
+              }}
+            >
               <Inline
                 text={b.text}
-                baseStyle={[base, styles.heading, { color: textColor }]}
+                baseStyle={[base, styles.heading, { color: colors.coral }]}
                 codeBg={codeBg}
                 codeColor={codeColor}
               />

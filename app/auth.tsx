@@ -326,16 +326,12 @@ export default function AuthScreen() {
 
               <AnimatedPressable
                 onPress={handleManualSync}
-                disabled={syncing}
-                style={[styles.primaryBtn, { backgroundColor: colors.coral }]}
+                disabled={true}
+                style={[styles.primaryBtn, { backgroundColor: colors.surfaceMuted, opacity: 0.5 }]}
               >
-                {syncing ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Ionicons name="cloud-upload-outline" size={18} color="#FFFFFF" />
-                )}
-                <Text style={styles.primaryBtnText}>
-                  {syncing ? 'Syncing...' : 'Sync Progress Now'}
+                <Ionicons name="checkmark-done-outline" size={18} color={colors.textSecondary} />
+                <Text style={[styles.primaryBtnText, { color: colors.textSecondary }]}>
+                  Already Synchronized
                 </Text>
               </AnimatedPressable>
 

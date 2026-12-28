@@ -26,7 +26,7 @@ const SUPERSCRIPT_MAP: Record<string, string> = {
   i: 'ⁱ',
   j: 'ʲ',
   x: 'ˣ',
-  y: 'ʸ',
+  y: 'ʸ', z: 'ᶻ',
   a: 'ᵃ',
   b: 'ᵇ',
   c: 'ᶜ',

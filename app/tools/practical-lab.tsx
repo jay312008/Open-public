@@ -806,27 +806,42 @@ export default function PracticalLabScreen() {
 
           {/* Active Experiment Banner + Safety Warning */}
           <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-              <View style={[styles.badge, { backgroundColor: colors.surfaceMint }]}>
-                <Text style={{ color: colors.mintDark, fontSize: 11, fontWeight: '800' }}>{guide.subject}</Text>
-              </View>
-              <View style={[styles.badge, { backgroundColor: colors.surfacePurpleSoft }]}>
-                <Text style={{ color: colors.purple, fontSize: 11, fontWeight: '800' }}>{guide.academicLevel}</Text>
-              </View>
-              {manualPages.length > 0 && (
-                <View style={[styles.badge, { backgroundColor: colors.surfaceCoralSoft }]}>
-                  <Text style={{ color: colors.coral, fontSize: 11, fontWeight: '800' }}>
-                    {manualPages.length} Manual Page(s)
-                  </Text>
+            {guide === DEFAULT_PENDULUM_GUIDE_V2 && sessions.length === 0 && stage === 'upload' ? (
+              <>
+                <Text style={{ color: colors.text, fontSize: 16, fontWeight: '900' }}>
+                  Start a Practical in 3 Easy Steps
+                </Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12.5, lineHeight: 19 }}>
+                  1. Pick your subject below (Physics, Chemistry, Biology, ICT).{'\n'}
+                  2. Snap a photo of your lab manual, upload a PDF, or type the experiment.{'\n'}
+                  3. Tap Analyze — Molly guides you through apparatus, steps, tables & graphs.
+                </Text>
+              </>
+            ) : (
+              <>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                  <View style={[styles.badge, { backgroundColor: colors.surfaceMint }]}>
+                    <Text style={{ color: colors.mintDark, fontSize: 11, fontWeight: '800' }}>{guide.subject}</Text>
+                  </View>
+                  <View style={[styles.badge, { backgroundColor: colors.surfacePurpleSoft }]}>
+                    <Text style={{ color: colors.purple, fontSize: 11, fontWeight: '800' }}>{guide.academicLevel}</Text>
+                  </View>
+                  {manualPages.length > 0 && (
+                    <View style={[styles.badge, { backgroundColor: colors.surfaceCoralSoft }]}>
+                      <Text style={{ color: colors.coral, fontSize: 11, fontWeight: '800' }}>
+                        {manualPages.length} Manual Page(s)
+                      </Text>
+                    </View>
+                  )}
                 </View>
-              )}
-            </View>
-            <Text style={{ color: colors.text, fontSize: 17, fontWeight: '900', lineHeight: 23 }}>
-              {guide.experimentTitle}
-            </Text>
-            <Text style={{ color: colors.textSecondary, fontSize: 12.5, lineHeight: 18 }}>
-              {guide.objective}
-            </Text>
+                <Text style={{ color: colors.text, fontSize: 17, fontWeight: '900', lineHeight: 23 }}>
+                  {guide.experimentTitle}
+                </Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12.5, lineHeight: 18 }}>
+                  {guide.objective}
+                </Text>
+              </>
+            )}
 
             {guide.safetyWarning?.isHazardous && (
               <View

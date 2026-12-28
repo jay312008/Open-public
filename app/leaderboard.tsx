@@ -165,7 +165,7 @@ export default function LeaderboardScreen() {
                   {myRank.current.name}
                 </Text>
                 <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
-                  {profile.xp.toLocaleString()} XP · {completedLessonIds.length} lessons completed
+                  {profile.xp.toLocaleString()} XP
                 </Text>
               </View>
             </View>
@@ -193,11 +193,7 @@ export default function LeaderboardScreen() {
                   />
                 </View>
                 <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>
-                  Milestone: {myRank.xpRemaining > 0 ? `+${myRank.xpRemaining.toLocaleString()} XP` : 'XP Ready ✓'}
-                  {'  ·  '}
-                  {myRank.lessonsRemaining > 0
-                    ? `+${myRank.lessonsRemaining} lesson${myRank.lessonsRemaining === 1 ? '' : 's'}`
-                    : 'Lessons Ready ✓'}
+                  Milestone: {profile.xp.toLocaleString()} / {myRank.next.minXp.toLocaleString()} XP (+{myRank.xpRemaining.toLocaleString()} XP to go)
                 </Text>
               </View>
             ) : (
