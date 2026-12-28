@@ -5,15 +5,27 @@ import { useSharedValue, withTiming, SharedValue, Easing } from 'react-native-re
 import { DARK_COLORS, LIGHT_COLORS, ThemeColors, ThemeMode } from './tokens';
 
 const THEME_STORAGE_KEY = 'learnymol_theme_mode_v1';
+const BG_STYLE_STORAGE_KEY = 'learnymol_bg_style_v1';
+
+export type BackgroundStyleId = 'pink' | 'blue' | 'red' | 'yellow';
+
+export const BACKGROUND_STYLE_OPTIONS: { id: BackgroundStyleId; label: string; swatch: string }[] = [
+  { id: 'pink', label: 'Light Pink', swatch: '#FFE3DC' },
+  { id: 'blue', label: 'Light Blue', swatch: '#DCEEFF' },
+  { id: 'red', label: 'Light Red', swatch: '#FFD6D6' },
+  { id: 'yellow', label: 'Light Yellow', swatch: '#FFF0B8' },
+];
 
 interface ThemeContextValue {
   mode: ThemeMode;
   resolvedMode: 'light' | 'dark';
   isDark: boolean;
   colors: ThemeColors;
+  backgroundStyle: BackgroundStyleId;
   reducedMotion: boolean;
   themeProgress: SharedValue<number>; // 0 = light, 1 = dark
   setMode: (mode: ThemeMode) => void;
+  setBackgroundStyle: (style: BackgroundStyleId) => void;
   toggleTheme: () => void;
 }
 
@@ -22,6 +34,7 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
   const [mode, setModeState] = useState<ThemeMode>('light');
+  const [backgroundStyle, setBackgroundStyleState] = useState<BackgroundStyleId>('pink');
   const [reducedMotion, setReducedMotion] = useState(false);
 
   const resolvedMode: 'light' | 'dark' =
@@ -35,6 +48,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.getItem(THEME_STORAGE_KEY).then((saved) => {
       if (saved === 'light' || saved === 'dark' || saved === 'system') {
         setModeState(saved);
+      }
+    });
+    AsyncStorage.getItem(BG_STYLE_STORAGE_KEY).then((saved) => {
+      if (saved === 'pink' || saved === 'blue' || saved === 'red' || saved === 'yellow') {
+        setBackgroundStyleState(saved);
       }
     });
     AccessibilityInfo.isReduceMotionEnabled().then(setReducedMotion).catch(() => {});
@@ -72,6 +90,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   };
 
+  const setBackgroundStyle = (next: BackgroundStyleId) => {
+    setBackgroundStyleState(next);
+    AsyncStorage.setItem(BG_STYLE_STORAGE_KEY, next).catch(() => {});
+  };
+
   const toggleTheme = () => {
     setMode(isDark ? 'light' : 'dark');
   };
@@ -82,12 +105,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       resolvedMode,
       isDark,
       colors,
+      backgroundStyle,
       reducedMotion,
       themeProgress,
       setMode,
+      setBackgroundStyle,
       toggleTheme,
     }),
-    [mode, resolvedMode, isDark, colors, reducedMotion, themeProgress]
+    [mode, resolvedMode, isDark, colors, backgroundStyle, reducedMotion, themeProgress]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

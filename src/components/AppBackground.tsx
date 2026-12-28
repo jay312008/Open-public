@@ -22,8 +22,44 @@ export function AppBackground({ children, style }: AppBackgroundProps) {
   return <AppBackgroundCanvas style={style}>{children}</AppBackgroundCanvas>;
 }
 
+const LIGHT_BG_PALETTES = {
+  pink: {
+    g0: '#FFF5F3',
+    g1: '#FFF8F4',
+    g2: '#FDEEEB',
+    w1: '#FFE3DC',
+    w2: '#FDE3EC',
+    w3: '#FCE8E2',
+  },
+  blue: {
+    g0: '#F2F8FF',
+    g1: '#F7FBFF',
+    g2: '#EBF4FF',
+    w1: '#DCEEFF',
+    w2: '#E2F0FF',
+    w3: '#D9EBFF',
+  },
+  red: {
+    g0: '#FFF4F4',
+    g1: '#FFF7F7',
+    g2: '#FDECEC',
+    w1: '#FFD9D9',
+    w2: '#FFE2E5',
+    w3: '#FDDCDC',
+  },
+  yellow: {
+    g0: '#FFFDF2',
+    g1: '#FFFEF6',
+    g2: '#FEF7DF',
+    w1: '#FFF0BD',
+    w2: '#FEF3C7',
+    w3: '#FDEEB8',
+  },
+};
+
 function AppBackgroundCanvas({ children, style }: AppBackgroundProps) {
-  const { themeProgress, isDark } = useTheme();
+  const { themeProgress, isDark, backgroundStyle } = useTheme();
+  const pal = LIGHT_BG_PALETTES[backgroundStyle] ?? LIGHT_BG_PALETTES.pink;
 
   const containerStyle = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(
@@ -43,60 +79,50 @@ function AppBackgroundCanvas({ children, style }: AppBackgroundProps) {
 
   return (
     <Animated.View style={[styles.root, containerStyle, style]}>
-      {/* Light mode soft pink-peach atmospheric waves */}
+      {/* Light mode selectable soft atmospheric waves (Pink default, Blue, Red, Yellow) */}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, lightOpacity]}>
         <Svg width="100%" height="100%" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice">
           <Defs>
             <LinearGradient id="lightGrad" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0%" stopColor="#FFF5F3" />
-              <Stop offset="50%" stopColor="#FFF8F4" />
-              <Stop offset="100%" stopColor="#FDEEEB" />
+              <Stop offset="0%" stopColor={pal.g0} />
+              <Stop offset="50%" stopColor={pal.g1} />
+              <Stop offset="100%" stopColor={pal.g2} />
             </LinearGradient>
           </Defs>
           <Path d="M0 0 H390 V844 H0 Z" fill="url(#lightGrad)" />
           <Path
             d="M0 110 C95 60, 220 175, 390 95 L390 290 C250 340, 110 230, 0 300 Z"
-            fill="#FFE3DC"
+            fill={pal.w1}
             opacity={0.55}
           />
           <Path
             d="M0 440 C130 390, 260 510, 390 430 L390 660 C250 710, 110 590, 0 650 Z"
-            fill="#FDE3EC"
+            fill={pal.w2}
             opacity={0.5}
           />
           <Path
             d="M0 710 C120 670, 270 760, 390 700 L390 844 L0 844 Z"
-            fill="#FCE8E2"
+            fill={pal.w3}
             opacity={0.65}
           />
         </Svg>
       </Animated.View>
 
-      {/* Dark mode charcoal/forest-green with subtle pink atmospheric waves */}
+      {/* Dark mode pure clean obsidian/black (matching the Android widget — zero green tint) */}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, darkOpacity]}>
         <Svg width="100%" height="100%" viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice">
           <Defs>
             <LinearGradient id="darkGrad" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0%" stopColor="#151B19" />
-              <Stop offset="55%" stopColor="#19241F" />
-              <Stop offset="100%" stopColor="#131917" />
+              <Stop offset="0%" stopColor="#13161A" />
+              <Stop offset="55%" stopColor="#101318" />
+              <Stop offset="100%" stopColor="#0C0F14" />
             </LinearGradient>
           </Defs>
           <Path d="M0 0 H390 V844 H0 Z" fill="url(#darkGrad)" />
           <Path
-            d="M0 90 C110 40, 230 170, 390 80 L390 280 C240 330, 110 220, 0 290 Z"
-            fill="#FF7D8C"
-            opacity={0.07}
-          />
-          <Path
             d="M0 420 C130 370, 260 490, 390 410 L390 650 C250 700, 110 580, 0 640 Z"
-            fill="#2E5940"
-            opacity={0.22}
-          />
-          <Path
-            d="M0 700 C120 660, 270 750, 390 690 L390 844 L0 844 Z"
-            fill="#FF7557"
-            opacity={0.06}
+            fill="#1C2128"
+            opacity={0.35}
           />
         </Svg>
       </Animated.View>

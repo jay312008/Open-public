@@ -23,7 +23,7 @@ import { isAdminAccount } from '@/services/challenge/OfficialChallengeService';
 import { useProductTour } from '@/tour/TourContext';
 
 export default function SettingsScreen() {
-  const { colors, mode, setMode } = useTheme();
+  const { colors, mode, setMode, backgroundStyle, setBackgroundStyle } = useTheme();
   const { profile, learningMemory, updateLearningMemory } = useApp();
   const { replayTour } = useProductTour();
   const [soundSettings, updateSoundSettings] = useSoundSettings();
@@ -70,6 +70,12 @@ export default function SettingsScreen() {
   };
 
   const modes: ThemeMode[] = ['light', 'dark', 'system'];
+  const bgOptions = [
+    { id: 'pink' as const, label: 'Pink (Default)', swatch: '#FFE3DC' },
+    { id: 'blue' as const, label: 'Light Blue', swatch: '#DCEEFF' },
+    { id: 'red' as const, label: 'Light Red', swatch: '#FFD6D6' },
+    { id: 'yellow' as const, label: 'Light Yellow', swatch: '#FFF0B8' },
+  ];
 
   return (
     <AppBackground>
@@ -103,6 +109,47 @@ export default function SettingsScreen() {
                     >
                       {m}
                     </Text>
+                  </AnimatedPressable>
+                );
+              })}
+            </View>
+
+            <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700', marginTop: 12 }}>
+              Light Background Style
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+              {bgOptions.map((opt) => {
+                const active = backgroundStyle === opt.id;
+                return (
+                  <AnimatedPressable
+                    key={opt.id}
+                    onPress={() => {
+                      setBackgroundStyle(opt.id);
+                      if (mode === 'dark') setMode('light');
+                    }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 7,
+                      paddingHorizontal: 11,
+                      paddingVertical: 8,
+                      borderRadius: 999,
+                      borderWidth: 1.5,
+                      borderColor: active ? colors.coral : colors.border,
+                      backgroundColor: colors.surfaceMuted,
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: 14,
+                        height: 14,
+                        borderRadius: 7,
+                        backgroundColor: opt.swatch,
+                        borderWidth: 1,
+                        borderColor: 'rgba(0,0,0,0.15)',
+                      }}
+                    />
+                    <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800' }}>{opt.label}</Text>
                   </AnimatedPressable>
                 );
               })}

@@ -25,7 +25,7 @@ export function SummaryStep({
   onEditStep: (step: OnboardingStepId) => void;
   onContinue: () => void;
 }) {
-  const { isDark } = useTheme();
+  const { isDark, backgroundStyle, setBackgroundStyle, setMode } = useTheme();
   const palette = getOnboardingPalette(isDark);
 
   return (
@@ -137,6 +137,63 @@ export function SummaryStep({
                   </Text>
                 </View>
               ))}
+            </View>
+          </View>
+        </StaggeredEntrance>
+
+        {/* App Theme & Background Style Picker */}
+        <StaggeredEntrance delay={240} style={{ marginTop: 12 }}>
+          <View style={[styles.card, { backgroundColor: palette.white, borderColor: palette.border }]}>
+            <Text style={[ONBOARDING_FONT.eyebrow, { color: palette.textSecondary, marginBottom: 8 }]}>
+              Background Style
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {(
+                [
+                  { id: 'pink', label: 'Pink (Default)', swatch: '#FFE3DC', dark: false },
+                  { id: 'blue', label: 'Light Blue', swatch: '#DCEEFF', dark: false },
+                  { id: 'red', label: 'Light Red', swatch: '#FFD6D6', dark: false },
+                  { id: 'yellow', label: 'Light Yellow', swatch: '#FFF0B8', dark: false },
+                  { id: 'dark', label: 'Dark Mode', swatch: '#13161A', dark: true },
+                ] as const
+              ).map((opt) => {
+                const active = opt.dark ? isDark : !isDark && backgroundStyle === opt.id;
+                return (
+                  <AnimatedPressable
+                    key={opt.id}
+                    onPress={() => {
+                      if (opt.dark) {
+                        setMode('dark');
+                      } else {
+                        setBackgroundStyle(opt.id);
+                        setMode('light');
+                      }
+                    }}
+                    style={[
+                      styles.subjectChip,
+                      {
+                        backgroundColor: palette.softNeutral,
+                        borderColor: active ? palette.coral : palette.border,
+                        borderWidth: active ? 1.8 : 1,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={{
+                        width: 13,
+                        height: 13,
+                        borderRadius: 7,
+                        backgroundColor: opt.swatch,
+                        borderWidth: 1,
+                        borderColor: 'rgba(0,0,0,0.2)',
+                      }}
+                    />
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: palette.text }}>
+                      {opt.label}
+                    </Text>
+                  </AnimatedPressable>
+                );
+              })}
             </View>
           </View>
         </StaggeredEntrance>
