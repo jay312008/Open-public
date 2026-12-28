@@ -6,6 +6,11 @@ import { useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
+import {
+  AnimatedCounterText,
+  AnimatedProgressBar,
+  SoftSpringCard,
+} from '@/components/motion/MotionPrimitives';
 import { RankBadgeEmblem } from '@/components/RankBadgeEmblem';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
@@ -164,9 +169,11 @@ export default function LeaderboardScreen() {
                 <Text style={{ color: colors.text, fontSize: 18, fontWeight: '900' }}>
                   {myRank.current.name}
                 </Text>
-                <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
-                  {profile.xp.toLocaleString()} XP
-                </Text>
+                <AnimatedCounterText
+                  value={profile.xp}
+                  suffix=" XP"
+                  style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}
+                />
               </View>
             </View>
 
@@ -181,17 +188,12 @@ export default function LeaderboardScreen() {
                     {myRank.overallPct}%
                   </Text>
                 </View>
-                <View style={[styles.progressTrack, { backgroundColor: colors.surfaceMuted }]}>
-                  <View
-                    style={[
-                      styles.progressFill,
-                      {
-                        width: `${Math.max(4, myRank.overallPct)}%`,
-                        backgroundColor: myRank.current.primaryColor,
-                      },
-                    ]}
-                  />
-                </View>
+                <AnimatedProgressBar
+                  percent={myRank.overallPct}
+                  color={myRank.current.primaryColor}
+                  trackColor={colors.surfaceMuted}
+                  height={8}
+                />
                 <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>
                   Milestone: {profile.xp.toLocaleString()} / {myRank.next.minXp.toLocaleString()} XP (+{myRank.xpRemaining.toLocaleString()} XP to go)
                 </Text>

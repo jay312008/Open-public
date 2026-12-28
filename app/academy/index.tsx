@@ -15,6 +15,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AppBackground } from '@/components/AppBackground';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
+import { AnimatedProgressBar, SoftSpringCard } from '@/components/motion/MotionPrimitives';
 import { useTheme } from '@/theme/ThemeContext';
 import { ACADEMY_TRACKS, AcademyModule, AcademyTrack } from '@/data/academyCatalog';
 import { YouTubeVideoSection } from '@/components/YouTubeVideoSection';
@@ -118,7 +119,7 @@ export default function CareerAcademyScreen() {
 
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           {/* 1. Video Player Hero Area (matching mockup top video section) */}
-          <View
+          <SoftSpringCard
             style={[
               styles.videoHeroCard,
               {
@@ -149,7 +150,13 @@ export default function CareerAcademyScreen() {
                 </Text>
               </View>
             </View>
-          </View>
+            <AnimatedProgressBar
+              percent={trackPct}
+              color={colors.coral}
+              trackColor={colors.surfaceMuted}
+              height={6}
+            />
+          </SoftSpringCard>
 
           {/* 2. Segmented 3-Tab Bar: Information | Content | Project */}
           <View
