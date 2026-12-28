@@ -462,15 +462,27 @@ export interface RankProgressInfo {
 }
 
 /**
- * Computes the student's current Rank Tier (1..30) based on BOTH XP and Completed Lessons milestones.
- * For leaderboard peer entries that only expose XP, pass completedLessons = undefined to rank by XP.
+ * Standard XP earning rules across Learnly:
+ * - Completing a quiz: +2 XP
+ * - Reading a topic for 20+ minutes: +15 XP
+ * - Active study in the app (30-60 minutes): +20 XP
+ * - Molly AI Chat study session (20+ minutes): +30 XP (higher than normal reading)
  */
-export function getRankProgress(xp: number, completedLessons?: number): RankProgressInfo {
+export const XP_REWARD_RULES = {
+  quizCompleted: 2,
+  reading20Min: 15,
+  appActive30To60Min: 20,
+  mollyChat20Min: 30,
+};
+
+/**
+ * Computes the student's current Rank Tier (1..30) purely based on XP.
+ * No lesson-count gate blocks climbing to the next rank.
+ */
+export function getRankProgress(xp: number, _completedLessons?: number): RankProgressInfo {
   let current = RANK_TIERS[0];
   for (const tier of RANK_TIERS) {
-    const xpOk = xp >= tier.minXp;
-    const lessonsOk = completedLessons === undefined ? true : completedLessons >= tier.minLessons;
-    if (xpOk && lessonsOk) {
+    if (xp >= tier.minXp) {
       current = tier;
     } else {
       break;
@@ -490,20 +502,14 @@ export function getRankProgress(xp: number, completedLessons?: number): RankProg
   }
   const xpSpan = Math.max(1, next.minXp - current.minXp);
   const xpProgressPct = Math.min(100, Math.max(0, Math.round(((xp - current.minXp) / xpSpan) * 100)));
-  const lessonSpan = Math.max(1, next.minLessons - current.minLessons);
-  const lessonProgressPct =
-    completedLessons === undefined
-      ? xpProgressPct
-      : Math.min(100, Math.max(0, Math.round(((completedLessons - current.minLessons) / lessonSpan) * 100)));
 
-  const overallPct = Math.round((xpProgressPct + lessonProgressPct) / 2);
   return {
     current,
     next,
     xpProgressPct,
-    lessonProgressPct,
-    overallPct,
+    lessonProgressPct: xpProgressPct,
+    overallPct: xpProgressPct,
     xpRemaining: Math.max(0, next.minXp - xp),
-    lessonsRemaining: completedLessons === undefined ? 0 : Math.max(0, next.minLessons - completedLessons),
+    lessonsRemaining: 0,
   };
 }

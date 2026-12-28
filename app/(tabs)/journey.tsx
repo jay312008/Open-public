@@ -56,9 +56,11 @@ export default function JourneyScreen() {
     transform: [{ translateX: worldOffset.value }],
   }));
 
-  // Sync Journey levels directly with the user's Timetable when timetable entries exist
-  const timetableLevels: JourneyLevelNode[] = React.useMemo(() => {
-    if (!timetableSlots || timetableSlots.length === 0) return [];
+  // Sync Journey levels directly with the user's Timetable & Exam countdown (1 level per day up to exam, distinct topics)
+  const { timetableLevels, overdueLevelsCount } = React.useMemo(() => {
+    if (!timetableSlots || timetableSlots.length === 0) {
+      return { timetableLevels: [] as JourneyLevelNode[], overdueLevelsCount: 0 };
+    }
     const dayOrder = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     const sorted = [...timetableSlots].sort((a, b) => {
       const da = dayOrder.indexOf(a.day);
@@ -66,42 +68,63 @@ export default function JourneyScreen() {
       if (da !== db) return (da === -1 ? 99 : da) - (db === -1 ? 99 : db);
       return (a.timeRange || '').localeCompare(b.timeRange || '');
     });
+
+    const examDays = journeyPlan?.examDate
+      ? Math.max(7, Math.min(30, Math.ceil((new Date(journeyPlan.examDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))))
+      : Math.max(sorted.length, 7);
+
     const todayIdx = (new Date().getDay() + 6) % 7; // Mon=0 .. Sun=6
     const todayTasks = journeyPlan?.todayTasks || [];
-    return sorted.map((slot, idx) => {
+    let overdue = 0;
+
+    const built: JourneyLevelNode[] = [];
+    for (let dayNum = 0; dayNum < examDays; dayNum += 1) {
+      const slot = sorted[dayNum % sorted.length];
       const matchedSub = subjects.find(
         (s) => s.name.toLowerCase() === (slot.subjectName || '').toLowerCase()
       );
-      const slotDayIdx = dayOrder.indexOf(slot.day);
+      // Pick a distinct suggested topic for each day from the subject's topics or user notes
+      const subTopics = matchedSub?.topics ?? [];
+      const suggestedTopic =
+        subTopics.length > 0
+          ? subTopics[dayNum % subTopics.length].title
+          : slot.topic || `${slot.subjectName} — Day ${dayNum + 1} Revision`;
+
       const matchedTask = todayTasks.find((t) =>
         t.title.toLowerCase().includes((slot.subjectName || '').toLowerCase())
       );
-      const isDoneForCycle = Boolean(matchedTask?.completed || slot.completed);
-      const isUnlocked = slotDayIdx === -1 ? true : slotDayIdx <= todayIdx || idx === 0;
-      const lvlId = `tt-lvl-${slot.id}`;
-      return {
+      const isDoneForCycle = Boolean(
+        (dayNum < sorted.length && slot.completed) || (dayNum === todayIdx && matchedTask?.completed)
+      );
+      const isPastDay = dayNum < todayIdx;
+      if (isPastDay && !isDoneForCycle) {
+        overdue += 1;
+      }
+
+      const lvlId = `tt-day-${dayNum + 1}-${slot.id}`;
+      built.push({
         id: lvlId,
-        levelNumber: idx + 1,
-        subjectId: matchedSub?.id || `sub-${idx}`,
-        subjectName: `${slot.day.toUpperCase()} ${slot.timeRange} · ${(slot.subjectName || 'Study').toUpperCase()}`,
-        topicId: `tt-topic-${slot.id}`,
-        topicTitle: slot.topic || slot.subjectName || 'Scheduled Study Session',
+        levelNumber: dayNum + 1,
+        subjectId: matchedSub?.id || `sub-${dayNum}`,
+        subjectName: `DAY ${dayNum + 1} · ${slot.day.toUpperCase()} · ${(slot.subjectName || 'Study').toUpperCase()}`,
+        topicId: `tt-topic-${dayNum + 1}-${slot.id}`,
+        topicTitle: suggestedTopic,
         estimatedMinutes: 45,
-        unlocked: isUnlocked,
         lessons: [
           {
-            id: `tt-node-${slot.id}`,
+            id: `tt-node-${dayNum + 1}-${slot.id}`,
             levelId: lvlId,
-            lessonId: `tt-lesson-${slot.id}`,
-            title: slot.topic || `${slot.subjectName} (${slot.day} ${slot.timeRange})`,
+            lessonId: `tt-lesson-${dayNum + 1}-${slot.id}`,
+            title: `${suggestedTopic} (${slot.timeRange})`,
             durationMinutes: 45,
             order: 1,
             completed: isDoneForCycle,
           },
         ],
-      };
-    });
-  }, [timetableSlots, subjects, journeyPlan?.todayTasks]);
+      });
+    }
+    return { timetableLevels: built, overdueLevelsCount: overdue };
+  }, [timetableSlots, subjects, journeyPlan?.todayTasks, journeyPlan?.examDate]);
 
   const levels = timetableLevels.length > 0 ? timetableLevels : (journeyPlan?.levels ?? []);
   const totalLessons = levels.reduce((acc, l) => acc + l.lessons.length, 0);
@@ -212,6 +235,25 @@ export default function JourneyScreen() {
                     <View style={[styles.pctBadge, { backgroundColor: colors.surfaceMint }]}>
                       <Text style={[styles.pctText, { color: colors.mintDark }]}>
                         {overallPercent}%
+                      </Text>
+                    </View>
+                  </View>
+                )}
+
+                {overdueLevelsCount > 0 && (
+                  <View
+                    style={[
+                      styles.compactSummary,
+                      { backgroundColor: colors.surfaceCoralSoft, borderColor: colors.coral },
+                    ]}
+                  >
+                    <Ionicons name="warning-outline" size={20} color={colors.coral} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: colors.coral, fontSize: 13, fontWeight: '900' }}>
+                        {overdueLevelsCount} Overdue {overdueLevelsCount === 1 ? 'Level' : 'Levels'} · Catch-Up Required
+                      </Text>
+                      <Text style={{ color: colors.textSecondary, fontSize: 11.5, marginTop: 2 }}>
+                        Complete missed timetable topics before your exam to clear the study penalty.
                       </Text>
                     </View>
                   </View>
