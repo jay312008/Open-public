@@ -19,6 +19,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
+import { PulseStatusDot } from '@/components/motion/MotionPrimitives';
+import { SearchBarField } from '@/components/ui/UXPrimitives';
 import { useTheme } from '@/theme/ThemeContext';
 import { useApp } from '@/store/AppContext';
 import { computeMessageCoinCost, requireCoins } from '@/lib/coinGuard';
@@ -415,9 +417,12 @@ export default function StudyGroupWorkspaceScreen() {
             <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
               {group.name}
             </Text>
-            <Text style={{ color: colors.textSecondary, fontSize: 11.5 }} numberOfLines={1}>
-              {group.subject} · {groupLevel} · {group.memberCount} members · Active
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <PulseStatusDot color={colors.brandGreen} size={7} />
+              <Text style={{ color: colors.textSecondary, fontSize: 11.5, flex: 1 }} numberOfLines={1}>
+                {group.subject} · {groupLevel} · {group.memberCount} members · Active
+              </Text>
+            </View>
           </View>
           <AnimatedPressable
             onPress={() => setChatSearchOpen((v) => !v)}
@@ -765,21 +770,11 @@ export default function StudyGroupWorkspaceScreen() {
         {tab === 'Resources' && (
           <View style={{ flex: 1 }}>
             <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-              <View
-                style={[
-                  styles.searchBar,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
-                ]}
-              >
-                <Ionicons name="search" size={16} color={colors.textMuted} />
-                <TextInput
-                  value={resourceSearch}
-                  onChangeText={setResourceSearch}
-                  placeholder="Search group study materials..."
-                  placeholderTextColor={colors.textMuted}
-                  style={{ flex: 1, color: colors.text, fontSize: 13.5 }}
-                />
-              </View>
+              <SearchBarField
+                value={resourceSearch}
+                onChangeText={setResourceSearch}
+                placeholder="Search group study materials..."
+              />
 
               {filteredResources.length === 0 ? (
                 <View

@@ -8,6 +8,7 @@ import { useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
 import { MollyCanvasMascot } from '@/studio-animations/MollyCanvasMascot';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
+import { PulseStatusDot } from '@/components/motion/MotionPrimitives';
 import { LayeredFeatureCard } from '@/components/LayeredFeatureCard';
 import { StudentAvatar } from '@/components/StudentAvatar';
 import { HomeSkeleton } from '@/components/SkeletonLoader';
@@ -515,7 +516,7 @@ export default function HomeScreen() {
                 accessibilityLabel="Open Chat with Molly"
               >
                 <View style={styles.mollyOnlinePill}>
-                  <View style={[styles.onlineDot, { backgroundColor: colors.brandGreen }]} />
+                  <PulseStatusDot color={colors.brandGreen} size={8} />
                   <Text
                     style={[
                       styles.onlineText,

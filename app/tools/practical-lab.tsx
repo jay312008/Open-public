@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
+import { StepIndicator } from '@/components/ui/UXPrimitives';
 import { CompanionAvatar } from '@/components/CompanionAvatar';
 import { HorizontalScrollHint } from '@/components/HorizontalScrollHint';
 import { Interactive3DPendulumSim } from '@/components/practical/Interactive3DPendulumSim';
@@ -803,6 +804,14 @@ export default function PracticalLabScreen() {
               </HorizontalScrollHint>
             </View>
           )}
+
+          {/* Visual 5-Step Progress Indicator */}
+          <View style={{ marginBottom: 4 }}>
+            <StepIndicator
+              steps={['Manual', 'Explain', 'Visual', 'Data', 'Report']}
+              currentIndex={Math.max(0, STAGES.findIndex((s) => s.id === stage))}
+            />
+          </View>
 
           {/* Active Experiment Banner + Safety Warning */}
           <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>

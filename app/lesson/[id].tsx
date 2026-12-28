@@ -7,6 +7,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppBackground } from '@/components/AppBackground';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
+import { ReadingProgressTrack } from '@/components/ui/UXPrimitives';
 import { ChatVisualWidget } from '@/components/chat/ChatVisualWidget';
 import { OnDemandImagePlaceholder } from '@/components/visuals/OnDemandImagePlaceholder';
 import { EducationalCodePreview } from '@/components/visuals/EducationalCodePreview';
@@ -64,6 +65,7 @@ export default function LessonViewerScreen() {
   const router = useRouter();
 
   const [activeTab, setActiveTab] = useState<LessonTab>('notes');
+  const [readProgressPct, setReadProgressPct] = useState(0);
   const [fontScale, setFontScale] = useState<number>(1);
   const [revealedSolutions, setRevealedSolutions] = useState<Record<string, boolean>>({});
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
@@ -476,7 +478,19 @@ export default function LessonViewerScreen() {
           />
         </View>
 
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ReadingProgressTrack progressPct={readProgressPct} />
+
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+          scrollEventThrottle={32}
+          onScroll={(e) => {
+            const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+            const maxScroll = Math.max(1, contentSize.height - layoutMeasurement.height);
+            const pct = Math.min(100, Math.max(0, Math.round((contentOffset.y / maxScroll) * 100)));
+            setReadProgressPct(pct);
+          }}
+        >
           <View style={styles.tagRow}>
             <View style={[styles.pill, { backgroundColor: colors.surfaceMint }]}>
               <Text style={[styles.pillText, { color: colors.mintDark }]}>
