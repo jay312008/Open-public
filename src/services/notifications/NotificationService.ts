@@ -424,3 +424,52 @@ export async function scheduleDailyFreeCoinsReminder(): Promise<void> {
   }
 }
 
+/**
+ * Schedules MTN MoMo subscription expiry reminders at 14 days (2 weeks),
+ * 7 days (1 week), and 1 day before the subscription end date.
+ */
+export async function scheduleSubscriptionExpiryReminders(params: {
+  planName: string;
+  expiresAtIso: string;
+}): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    const Notifications = await import('expo-notifications');
+    const expiryMs = new Date(params.expiresAtIso).getTime();
+    if (!Number.isFinite(expiryMs)) return;
+
+    const expiryLabel = new Date(expiryMs).toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+
+    const checkpoints = [
+      { id: 'sub-expiry-14d', daysBefore: 14, label: '2 weeks' },
+      { id: 'sub-expiry-7d', daysBefore: 7, label: '1 week' },
+      { id: 'sub-expiry-1d', daysBefore: 1, label: '1 day' },
+    ];
+
+    for (const cp of checkpoints) {
+      const triggerDate = new Date(expiryMs - cp.daysBefore * 24 * 60 * 60 * 1000);
+      if (triggerDate.getTime() <= Date.now() + 60_000) continue;
+      await Notifications.cancelScheduledNotificationAsync(cp.id).catch(() => {});
+      await Notifications.scheduleNotificationAsync({
+        identifier: cp.id,
+        content: {
+          title: `${params.planName} ends in ${cp.label}`,
+          body: `Your subscription expires on ${expiryLabel}. Renew easily via MTN MoMo in the Coins Store to keep your VIP perks.`,
+          data: { route: '/wallet' },
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: triggerDate,
+        },
+      });
+    }
+  } catch {
+    // non-fatal if notifications are disabled
+  }
+}
+
+

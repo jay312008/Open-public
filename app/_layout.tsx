@@ -159,6 +159,7 @@ function RootNavigator() {
           <Stack.Screen name="academy/index" />
           <Stack.Screen name="referral" />
           <Stack.Screen name="moments" />
+          <Stack.Screen name="subscription-success" />
         </Stack>
       </Suspense>
       <FloatingCalculator />

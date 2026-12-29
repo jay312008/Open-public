@@ -10,10 +10,10 @@ export interface GroupPlanPolicy {
 }
 
 export const GROUP_PLAN_POLICIES: Record<PlanTierId, GroupPlanPolicy> = {
-  free: { dailyImageLimit: 5, maxCoverImageKb: 200, planLabel: 'Free Starter' },
-  scholar: { dailyImageLimit: 15, maxCoverImageKb: 400, planLabel: 'Scholar' },
-  pro: { dailyImageLimit: 30, maxCoverImageKb: 800, planLabel: 'Pro' },
-  group_pass: { dailyImageLimit: 50, maxCoverImageKb: 1024, planLabel: 'Group Pass' },
+  free: { dailyImageLimit: 3, maxCoverImageKb: 200, planLabel: 'Free Starter' },
+  scholar: { dailyImageLimit: 8, maxCoverImageKb: 400, planLabel: 'Scholar' },
+  pro: { dailyImageLimit: 15, maxCoverImageKb: 800, planLabel: 'Pro' },
+  group_pass: { dailyImageLimit: 25, maxCoverImageKb: 1024, planLabel: 'Group Pass' },
 };
 
 export function getGroupPlanPolicy(plan?: string): GroupPlanPolicy {
