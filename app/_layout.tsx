@@ -12,6 +12,8 @@ import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { RouteTransitionSkeleton } from '@/components/SkeletonLoader';
 import { FloatingCalculator } from '@/components/FloatingCalculator';
 import { AppUpdateSheet } from '@/components/AppUpdateSheet';
+import { RemoteAnnouncementModal } from '@/components/RemoteAnnouncementModal';
+import { scheduleDailyFreeCoinsReminder } from '@/services/notifications/NotificationService';
 import { AnimatedSplashScreen } from '@/components/AnimatedSplashScreen';
 import { TourProvider } from '@/tour/TourContext';
 import { CommunityCloudSync } from '@/components/CommunityCloudSync';
@@ -79,6 +81,7 @@ function RootNavigator() {
   // Activity-based XP heartbeat: +2 XP per active foreground minute + 10m Molly + 60m (+50 XP & +2 Coins)
   useEffect(() => {
     if (!hydrated) return;
+    void scheduleDailyFreeCoinsReminder();
     const interval = setInterval(() => {
       if (AppState.currentState !== 'active') return;
       const p = pathnameRef.current || '';
@@ -160,6 +163,7 @@ function RootNavigator() {
       </Suspense>
       <FloatingCalculator />
       <AppUpdateSheet />
+      <RemoteAnnouncementModal />
       <ProductTourOverlay />
       <CommunityCloudSync />
       <AnimatedSplashScreen ready={hydrated} />

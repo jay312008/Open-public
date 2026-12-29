@@ -394,3 +394,33 @@ export async function checkAndAnnounceNewFeatures(
     // non-fatal
   }
 }
+
+/**
+ * Schedules a repeating daily phone notification at 09:00 AM reminding the student
+ * to open Learnly and claim their +5 free daily check-in Coins.
+ */
+export async function scheduleDailyFreeCoinsReminder(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    const Notifications = await import('expo-notifications');
+    const existing = await Notifications.getAllScheduledNotificationsAsync();
+    const alreadySet = existing.some((n) => n.identifier === 'daily-free-coins-reminder');
+    if (alreadySet) return;
+    await Notifications.scheduleNotificationAsync({
+      identifier: 'daily-free-coins-reminder',
+      content: {
+        title: 'Claim Your +5 Free Daily Coins',
+        body: 'Open Learnly now to check in and claim your 5 free daily Coins for Molly AI & quizzes!',
+        data: { route: '/wallet' },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DAILY,
+        hour: 9,
+        minute: 0,
+      },
+    });
+  } catch {
+    // non-fatal if notifications are disabled
+  }
+}
+

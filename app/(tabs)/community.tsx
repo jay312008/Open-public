@@ -19,6 +19,11 @@ import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { AppBackground } from '@/components/AppBackground';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
+import {
+  loadUserFeedAffinity,
+  rankCommunityPosts,
+  UserFeedAffinity,
+} from '@/services/community/FeedAlgorithm';
 import { StudentAvatar } from '@/components/StudentAvatar';
 import { CommunitySkeleton } from '@/components/SkeletonLoader';
 import { useTheme } from '@/theme/ThemeContext';
@@ -94,9 +99,18 @@ export default function CommunityScreen() {
     [posts, activePostIdForComments]
   );
 
+  const [feedAffinity, setFeedAffinity] = useState<UserFeedAffinity>({
+    likedSubjects: {},
+    likedAuthors: {},
+  });
+
+  React.useEffect(() => {
+    void loadUserFeedAffinity().then(setFeedAffinity);
+  }, []);
+
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return posts.filter((p) => {
+    const base = posts.filter((p) => {
       if (hiddenPostIds.includes(p.id)) return false;
       if (blockedUserIds.includes(p.authorId)) return false;
       if (activeTab === 'Following') {
@@ -114,7 +128,13 @@ export default function CommunityScreen() {
       }
       return true;
     });
-  }, [posts, activeTab, searchQuery, profile.following, profile.id, hiddenPostIds, blockedUserIds]);
+    return rankCommunityPosts(base, {
+      userId: profile.id,
+      enrolledSubjects: profile.selectedSubjectIds || [],
+      educationLevel: profile.educationLevel,
+      affinity: feedAffinity,
+    });
+  }, [posts, activeTab, searchQuery, profile.following, profile.id, profile.selectedSubjectIds, profile.educationLevel, hiddenPostIds, blockedUserIds, feedAffinity]);
 
   const filteredGroups = useMemo(() => {
     const q = grpSearch.trim().toLowerCase();
