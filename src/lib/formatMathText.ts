@@ -202,6 +202,19 @@ export function formatMathText(input: unknown): string {
     return match;
   });
 
+  // 6b. Convert programmer/LaTeX scientific notation & words into ordinary school math symbols
+  // e.g. 1.67e-27 -> 1.67 × 10⁻²⁷, 8.0e-20 -> 8.0 × 10⁻²⁰, 3.0e8 -> 3.0 × 10⁸
+  s = s.replace(/\b(\d+(?:\.\d+)?)[eE]([+-]?\d+)\b/g, (_, mantissa: string, exp: string) => {
+    const cleanExp = exp.replace(/^\+/, '');
+    return `${mantissa} × 10${toSuperscript(cleanExp)}`;
+  });
+  s = s.replace(/\bsqrt\s*\(/gi, '√(');
+  s = s.replace(/\bsqrt\b/gi, '√');
+  s = s.replace(/\bhbar\b/gi, 'ħ');
+  s = s.replace(/\bmu\b/g, 'μ');
+  s = s.replace(/\bnu\b/g, 'ν');
+  s = s.replace(/\bexp\s*\(/gi, 'e^(');
+
   // 7. Convert math multiplication `*` into clean `×` and ASCII arrows `->` into `→`
   s = s.replace(/([A-Za-z0-9)\u2070-\u209F²³¹πθ])[ \t]*\*[ \t]*([A-Za-z0-9(√πθ])/g, '$1 × $2');
   s = s.replace(/\s->\s/g, ' → ');
